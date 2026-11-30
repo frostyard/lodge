@@ -313,10 +313,11 @@ them rather than improvising, whichever agent you are:
   series, such as `kit/vX.Y.Z`. Each series follows semver, picked by hand
   from what changed in its folder (for the kit, `git log --no-merges
   "$(git describe --tags --abbrev=0 --match 'kit/v*' origin/main)"..origin/main
-  -- kit/`). Before 1.0, a change that breaks a use that worked before
-  is a minor, not a patch. This includes a check that gets stricter and
-  refuses what an older lodge release accepted: compare the change with
-  older lodge tags (`git show vX.Y.Z:<path>`) before you pick the version.
+  -- kit/`). For the client before 1.0, a change that breaks a use that
+  worked before is a minor, not a patch. This includes a check that gets
+  stricter and refuses what an older lodge release accepted: compare the
+  change with older lodge tags (`git show vX.Y.Z:<path>`) before you pick
+  the version. The UI package keeps its own rules (rule 7 below).
   The PR before
   the tag adds the version to [client/CHANGELOG.md](client/CHANGELOG.md)
   or [ui/CHANGELOG.md](ui/CHANGELOG.md); the UI package's semver rules are
