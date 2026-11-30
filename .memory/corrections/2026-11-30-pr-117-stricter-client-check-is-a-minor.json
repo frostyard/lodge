@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "client: picking the version of a client release",
+  "correction": "The release PR first named the client release 0.3.3, a patch. Its one change makes validApp refuse gateway, nats and oauth, so an app with one of those ids that ran on lodge v0.3.0 or older fails in connectLodge with the new client. A change that breaks a use that worked before is a minor before 1.0: the release is 0.4.0, and the changelog gives that reason.",
+  "evidence": "cross-review of frostyard/lodge#117 at 924f300: the stricter validApp needs a minor version, not a patch",
+  "promoted_to": "AGENTS.md: Releases and dependencies, a library's release: a stricter check is a minor before 1.0"
+}
