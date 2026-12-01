@@ -11,7 +11,7 @@
     "inspector": "node inspector.mjs"
   },
   "devDependencies": {
-    "@earendil-works/pi-mcp": "1.5.2",
-    "@modelcontextprotocol/inspector": "2.16.0"
+    "@earendil-works/pi-mcp": "1.7.0",
+    "@modelcontextprotocol/inspector": "2.17.0"
   }
 }
