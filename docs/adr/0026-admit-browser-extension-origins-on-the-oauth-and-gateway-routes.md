@@ -52,6 +52,15 @@
   403, with the same lines as today:
   - `chrome-extension://` and 32 characters `a` to `p`;
   - `moz-extension://` and a UUID in lower-case hexadecimal, 8-4-4-4-12.
+- **The routes are exactly these:**
+  - `GET` and `HEAD` on `/.well-known/oauth-authorization-server` and
+    `/.well-known/oauth-protected-resource`, with its path forms such as
+    `/.well-known/oauth-protected-resource/gateway/mcp`;
+  - `POST` on `/oauth/register`, `/oauth/token` and `/oauth/revoke`;
+  - `POST`, `GET` and `DELETE` on `/gateway/mcp`.
+
+  `/oauth/authorize`, the consent and grants pages and `/gateway/events`
+  are not among them.
 - **Nothing else changes for such a request.** It passes the same Host,
   method and peer checks (identity checks a and b), and needs the same
   token, as one without an `Origin`.
