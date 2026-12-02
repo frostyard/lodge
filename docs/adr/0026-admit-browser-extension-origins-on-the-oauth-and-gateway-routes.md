@@ -12,8 +12,9 @@
   and `/gateway/mcp`
   ([ADR-0024](0024-agents-reach-apps-on-hearth-through-one-mcp-gateway.md)),
   are for MCP clients. Step 2 of each route's checks answers 403 to a
-  request that has an `Origin` header. A web page's `fetch` always sends one.
-  A web page on a tailnet device therefore cannot register a client, swap
+  request that has an `Origin` header. A browser sends one on every
+  cross-origin request and every `POST`, so a page from another site always
+  does. Such a page on a tailnet device therefore cannot register a client, swap
   a code or call the gateway with that device's tailnet identity.
 - **A browser extension sends its own origin.** A `fetch` from an extension
   page sends `Origin: chrome-extension://<id>` in Chromium and
@@ -36,9 +37,10 @@
     `Origin: moz-extension://…`, and lodge refused that too.
   - The extension declared a host permission on lodge. The spike did not
     record whether Firefox had granted it.
-  - Each browser's redirect URI (`https://<id>.chromiumapp.org/`,
-    `https://<hash>.extensions.allizom.org/`) passed registration from a
-    client that sent no `Origin`.
+  - Chromium's redirect URI (`https://<id>.chromiumapp.org/`) passed
+    registration from a client that sent no `Origin`. Firefox's
+    (`https://<hash>.extensions.allizom.org/`) was observed, but not
+    registered.
 - **The consent page is the gate for every client.** Only an admin approves
   a sign-in or an access request, from lodge's own page
   ([ADR-0023](0023-lodge-issues-agent-access-through-oauth-and-a-consent-page.md)).
