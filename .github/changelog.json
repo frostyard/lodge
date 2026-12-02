@@ -6,8 +6,13 @@
       "directory": "client/changelog.d",
       "mode": "client",
       "tag_pattern": "^client/v[0-9]+\\.[0-9]+\\.[0-9]+$",
-      "scope": ["client/src/**"],
-      "ignore": ["**/*.test.*", "**/__tests__/**"],
+      "scope": [
+        "client/src/**"
+      ],
+      "ignore": [
+        "**/*.test.*",
+        "**/__tests__/**"
+      ],
       "runtime_json": {
         "client/package.json": [
           "name",
@@ -24,7 +29,13 @@
           "dependencies",
           "optionalDependencies",
           "peerDependencies",
-          "peerDependenciesMeta"
+          "peerDependenciesMeta",
+          "browser",
+          "typesVersions",
+          "typings",
+          "publishConfig",
+          "bundleDependencies",
+          "bundledDependencies"
         ]
       }
     }

@@ -168,6 +168,24 @@ function firstParentCommits(root, base, end) {
   return output.split("\n").filter(Boolean);
 }
 
+function mergeBase(root, base, head) {
+  try {
+    return git(root, ["merge-base", base, head]).trim() || base;
+  } catch {
+    return base;
+  }
+}
+
+function runtimeJsonProblem(root, commit, path) {
+  if (!existsAt(root, commit, path)) return null;
+  try {
+    JSON.parse(readAt(root, commit, path));
+    return null;
+  } catch {
+    return `invalid JSON in ${path} at ${commit.slice(0, 12)}; treating the change as in scope`;
+  }
+}
+
 export function globToRegExp(glob) {
   let source = "^";
   for (let index = 0; index < glob.length; index++) {
@@ -429,6 +447,7 @@ export function checkFragments({ root, manifest, base, head, labels, event }) {
   const streams = manifest.streams;
   const changedRecords = changedPaths(root, base, head);
   const changed = flattenChanged(changedRecords);
+  const comparisonBase = mergeBase(root, base, head);
   const changedSet = new Set(changed);
   const diagnostics = [];
   const streamResults = [];
@@ -452,6 +471,24 @@ export function checkFragments({ root, manifest, base, head, labels, event }) {
     counts.fragments += entries.length;
     const ids = new Map();
     const streamDiagnostics = [];
+
+    for (const record of changedRecords) {
+      for (const path of [record.from, record.path]) {
+        if (!path || !Object.prototype.hasOwnProperty.call(stream.runtime_json, path)) continue;
+        if (pathMatches(path, stream.ignore)) continue;
+        for (const [commit, label] of [[comparisonBase, "merge base"], [head, "head"]]) {
+          const problem = runtimeJsonProblem(root, commit, path);
+          if (problem) {
+            streamDiagnostics.push({
+              stream: stream.name,
+              path,
+              line: 1,
+              message: `${label}: ${problem}`,
+            });
+          }
+        }
+      }
+    }
 
     for (const entry of entries) {
       if (FRAGMENT_NAME.test(basename(entry.path)) === false) {
@@ -492,7 +529,7 @@ export function checkFragments({ root, manifest, base, head, labels, event }) {
 
     const changedFragments = entries.filter((entry) => changedSet.has(entry.path));
     counts.changed_fragments += changedFragments.length;
-    const inScope = changed.filter((path) => pathInStream(stream, path, root, base, head));
+    const inScope = changed.filter((path) => pathInStream(stream, path, root, comparisonBase, head));
     counts.in_scope += inScope.length;
 
     let presence = "none";
@@ -529,7 +566,7 @@ export function checkFragments({ root, manifest, base, head, labels, event }) {
   }
 
   counts.out_of_scope = changed.filter(
-    (path) => !anyFragmentPath(streams, path) && !streams.some((stream) => pathInStream(stream, path, root, base, head))
+    (path) => !anyFragmentPath(streams, path) && !streams.some((stream) => pathInStream(stream, path, root, comparisonBase, head))
   ).length;
   // The per-stream loop above counted invalid entries once per stream; keep
   // the total at the number of distinct invalid paths.
@@ -766,10 +803,10 @@ function main(argv) {
   } catch (error) {
     if (error instanceof ChangelogError) {
       process.stderr.write(`changelog: ${escapeTerminal(error.message)}\n`);
-      return values.advisory ? 0 : 2;
+      return 2;
     }
     process.stderr.write(`changelog: ${escapeTerminal(error?.stack || error)}\n`);
-    return values.advisory ? 0 : 2;
+    return 2;
   }
   return 2;
 }

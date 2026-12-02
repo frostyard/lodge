@@ -528,14 +528,16 @@ test("path comparison is locale independent", () => {
 
 test("advisory workflow limits label events and keeps meaningful checks", () => {
   const workflow = readFileSync(join(repo, ".github/workflows/changelog.yml"), "utf8");
-  for (const event of ["opened", "synchronize", "reopened", "labeled", "unlabeled"]) {
-    assert.ok(workflow.includes(`types: [opened, synchronize, reopened, labeled, unlabeled]`) || workflow.includes(event), event);
-  }
+  assert.match(workflow, /types: \[opened, synchronize, reopened, labeled, unlabeled\]/);
   assert.match(workflow, /merge_group:\s*\n\s*types: \[checks_requested\]/);
-  assert.match(workflow, /github\.event\.action == 'opened'/);
+  for (const action of ["opened", "synchronize", "reopened", "labeled", "unlabeled"]) {
+    assert.match(workflow, new RegExp(`github\\.event\\.action == '${action}'`), action);
+  }
   assert.match(workflow, /github\.event\.label\.name == 'no-changelog'/);
   assert.match(workflow, /concurrency:/);
   assert.match(workflow, /group: (?:client-)?changelog-.*github\.event\.action/);
+  assert.match(workflow, /scripts\/client-changelog-ci\.sh/);
+  assert.doesNotMatch(workflow, /changelog\.mjs render/);
 });
 
 
@@ -550,8 +552,10 @@ function clientStream(overrides = {}) {
     runtime_json: {
       "client/package.json": [
         "name", "type", "sideEffects", "exports", "imports", "files", "main",
-        "module", "types", "bin", "engines", "dependencies",
-        "optionalDependencies", "peerDependencies", "peerDependenciesMeta",
+        "module", "types", "typings", "typesVersions", "browser", "bin",
+        "engines", "publishConfig", "dependencies", "optionalDependencies",
+        "peerDependencies", "peerDependenciesMeta", "bundleDependencies",
+        "bundledDependencies",
       ],
     },
     ...overrides,
@@ -594,6 +598,15 @@ function clientCheck(root, base, extra = []) {
   return check(root, base, ["--event", "pull_request", "--labels-json", "[]", ...extra]);
 }
 
+function clientCheckAt(root, base, head, extra = []) {
+  return spawnSync(
+    process.execPath,
+    [script, "check", "--manifest", ".github/changelog.json", "--base", base, "--head", head,
+     "--event", "pull_request", "--labels-json", "[]", ...extra],
+    { cwd: root, encoding: "utf8" }
+  );
+}
+
 test("client scope ignores version, dev-only, formatting, docs, tests, locks and other streams", () => {
   const repo1 = clientRepo();
   commit(repo1.root, "chore: version only", {
@@ -620,6 +633,42 @@ test("client scope ignores version, dev-only, formatting, docs, tests, locks and
   payload = JSON.parse(clientCheck(repo1.root, repo1.base, ["--json"]).stdout);
   assert.equal(payload.counts.in_scope, 0);
   assert.equal(payload.counts.out_of_scope, 6);
+});
+
+test("client runtime fields compare at the three-dot merge base", () => {
+  const repo1 = clientRepo();
+  git(repo1.root, "checkout", "-q", "-b", "pr", repo1.base);
+  commit(repo1.root, "chore: PR dev-only edit", {
+    "client/package.json": clientPackage({ devDependencies: { vitest: "5.3.0" } }),
+  });
+  const prHead = git(repo1.root, "rev-parse", "HEAD").trim();
+  git(repo1.root, "checkout", "-q", "main");
+  commit(repo1.root, "chore: base-only runtime edit", {
+    "client/package.json": clientPackage({ browser: "./src/browser.ts" }),
+  });
+  const movedBase = git(repo1.root, "rev-parse", "HEAD").trim();
+  let payload = JSON.parse(
+    clientCheckAt(repo1.root, movedBase, prHead, ["--json"]).stdout
+  );
+  assert.equal(payload.counts.in_scope, 0);
+  assert.equal(payload.counts.missing, 0);
+
+  const repo2 = clientRepo();
+  git(repo2.root, "checkout", "-q", "-b", "pr", repo2.base);
+  commit(repo2.root, "feat: PR runtime edit", {
+    "client/package.json": clientPackage({ exports: { ".": "./src/next.ts" } }),
+  });
+  const runtimeHead = git(repo2.root, "rev-parse", "HEAD").trim();
+  git(repo2.root, "checkout", "-q", "main");
+  commit(repo2.root, "chore: base-only runtime edit", {
+    "client/package.json": clientPackage({ browser: "./src/browser.ts" }),
+  });
+  const movedBase2 = git(repo2.root, "rev-parse", "HEAD").trim();
+  payload = JSON.parse(
+    clientCheckAt(repo2.root, movedBase2, runtimeHead, ["--json"]).stdout
+  );
+  assert.equal(payload.counts.in_scope, 1);
+  assert.equal(payload.counts.missing, 1);
 });
 
 test("client runtime and export fields are in scope and need a fragment", () => {
@@ -699,6 +748,33 @@ test("client conditional-order changes are semantic and subpath/format changes a
   commit(repo3.root, "chore: formatting only", { "client/package.json": reformatted });
   payload = JSON.parse(clientCheck(repo3.root, repo3.base, ["--json"]).stdout);
   assert.equal(payload.counts.in_scope, 0);
+});
+
+test("client consumer metadata and publication fields are in scope", () => {
+  const repo1 = clientRepo();
+  commit(repo1.root, "feat: browser and types metadata", {
+    "client/package.json": clientPackage({
+      browser: { "./src/index.ts": "./src/browser.ts" },
+      typings: "./src/index.d.ts",
+      typesVersions: { "*": { rpc: ["./src/rpc.ts"] } },
+      publishConfig: { access: "public" },
+      bundleDependencies: ["dep"],
+      bundledDependencies: ["dep"],
+    }),
+  });
+  const payload = JSON.parse(clientCheck(repo1.root, repo1.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 1);
+  assert.equal(payload.counts.missing, 1);
+});
+
+test("client package JSON normalization failure is reported and in scope", () => {
+  const repo1 = clientRepo();
+  commit(repo1.root, "feat: malformed package metadata", {
+    "client/package.json": "{ not json\n",
+  });
+  const payload = JSON.parse(clientCheck(repo1.root, repo1.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 1);
+  assert.ok(payload.diagnostics.some((diagnostic) => /invalid JSON/.test(diagnostic.message)));
 });
 
 test("client label add and remove switch exempt and missing", () => {
@@ -782,9 +858,76 @@ test("client advisory workflow is read-only, label-filtered and never renders", 
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /github\.event\.label\.name == 'no-changelog'/);
   assert.match(workflow, /group: client-changelog-.*github\.event\.action/);
-  assert.match(workflow, /node scripts\/changelog\.mjs check/);
+  assert.match(workflow, /scripts\/client-changelog-ci\.sh/);
   assert.doesNotMatch(workflow, /changelog\.mjs render/);
+  const wrapper = readFileSync(join(repo, "scripts/client-changelog-ci.sh"), "utf8");
+  assert.match(wrapper, /node scripts\/changelog\.mjs check/);
   const makefile = readFileSync(join(repo, "Makefile"), "utf8");
   assert.match(makefile, /client-changelog-advisory/);
   assert.match(makefile, /test-changelog:.*node --test scripts\/test-changelog\.mjs/s);
+});
+
+
+function advisoryWrapper(environment) {
+  const env = { ...process.env, ...environment };
+  delete env.NODE_TEST_CONTEXT;
+  return spawnSync("sh", [join(repo, "scripts", "client-changelog-ci.sh")], {
+    cwd: repo,
+    encoding: "utf8",
+    env,
+  });
+}
+
+test("client advisory wrapper reports pass and forced failures without failing", () => {
+  const directory = mkdtempSync(join(tmpdir(), "client-changelog-wrapper-"));
+  temporary.push(directory);
+  const pass = join(directory, "pass.test.mjs");
+  const fail = join(directory, "fail.test.mjs");
+  writeFileSync(pass, 'import { test } from "node:test";\ntest("pass", () => {});\n');
+  writeFileSync(fail, 'import assert from "node:assert/strict";\nimport { test } from "node:test";\ntest("fail", () => assert.fail("harmless forced fixture failure"));\n');
+  const manifest = join(repo, ".github/changelog.json");
+
+  const passSummary = join(directory, "pass-summary.md");
+  writeFileSync(passSummary, "");
+  const passRun = advisoryWrapper({
+    CLIENT_CHANGELOG_FIXTURE_FILE: pass,
+    CLIENT_CHANGELOG_MANIFEST: manifest,
+    GITHUB_STEP_SUMMARY: passSummary,
+    RUNNER_TEMP: directory,
+    BASE: "HEAD",
+    HEAD: "HEAD",
+    EVENT: "local",
+  });
+  assert.equal(passRun.status, 0, passRun.stderr);
+  assert.doesNotMatch(passRun.stdout, /::warning::/);
+  assert.equal(readFileSync(passSummary, "utf8"), "");
+
+  const fixtureSummary = join(directory, "fixture-summary.md");
+  const fixtureRun = advisoryWrapper({
+    CLIENT_CHANGELOG_FIXTURE_FILE: fail,
+    CLIENT_CHANGELOG_MANIFEST: manifest,
+    GITHUB_STEP_SUMMARY: fixtureSummary,
+    RUNNER_TEMP: directory,
+    BASE: "HEAD",
+    HEAD: "HEAD",
+    EVENT: "local",
+  });
+  assert.equal(fixtureRun.status, 0, fixtureRun.stderr);
+  assert.match(fixtureRun.stdout, /harmless forced fixture failure/);
+  assert.match(fixtureRun.stdout, /::warning::Client changelog fixtures failed/);
+  assert.match(readFileSync(fixtureSummary, "utf8"), /Client changelog fixtures failed/);
+
+  const checkSummary = join(directory, "check-summary.md");
+  const checkRun = advisoryWrapper({
+    CLIENT_CHANGELOG_FIXTURE_FILE: pass,
+    CLIENT_CHANGELOG_MANIFEST: join(directory, "missing-manifest.json"),
+    GITHUB_STEP_SUMMARY: checkSummary,
+    RUNNER_TEMP: directory,
+    BASE: "HEAD",
+    HEAD: "HEAD",
+    EVENT: "local",
+  });
+  assert.equal(checkRun.status, 0, checkRun.stderr);
+  assert.match(checkRun.stdout, /::warning::Client changelog check failed/);
+  assert.match(readFileSync(checkSummary, "utf8"), /Client changelog check failed/);
 });

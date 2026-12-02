@@ -146,10 +146,8 @@ client-check: ## Lint (Biome), typecheck and test client/ (nsl)
 
 CLIENT_CHANGELOG_BASE ?= origin/main
 
-client-changelog-advisory: ## Check client changelog fragments in advisory mode (nsl; never gating)
-	@if [ -f .github/changelog.json ]; then \
-		$(IN_NSL) 'node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(if $(BASE),$(BASE),$(CLIENT_CHANGELOG_BASE))" --head HEAD --event local --advisory' || echo "client changelog advisory failed (non-gating)"; \
-	else echo "client changelog: no manifest; advisory check skipped"; fi
+client-changelog-advisory: ## Run client changelog fixtures and advisory check (nsl; never gating)
+	@$(IN_NSL) 'BASE="$(if $(BASE),$(BASE),$(CLIENT_CHANGELOG_BASE))" HEAD=HEAD EVENT=local sh scripts/client-changelog-ci.sh'
 
 client-changelog-check: ## Strict client changelog check against BASE (nsl)
 	@if [ -z "$(BASE)" ]; then echo "client-changelog-check requires BASE=<ref> (for example client/v0.3.2)"; exit 2; fi

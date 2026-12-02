@@ -358,13 +358,15 @@ changes, tests, docs, UI, kit and host are out of scope. An owner or designated
 maintainer may apply `no-changelog` with one sentence of rationale; no author
 or bot is exempt by identity. The checker is advisory: `make test-changelog`
 runs the strict fixtures, `make client-changelog-check BASE=<ref>` the strict
-local check, and `make ci` the same check in non-gating mode. The standalone
-read-only `.github/workflows/changelog.yml` job runs on pull requests and merge
-groups, skips unrelated labels such as `ready-for-human` without a runner, and
-renders no user Markdown in its logs. The existing client version PR folds the
-preview into `client/CHANGELOG.md` and removes exactly the consumed fragments;
-the human release owner keeps the annotated `client/vX.Y.Z` tag and the pre-1.0
-minor rule for a breaking formerly accepted use.
+local check, and `make ci` runs the strict fixtures and the checker through a
+non-blocking wrapper. The standalone read-only
+`.github/workflows/changelog.yml` job runs on pull requests and merge groups,
+skips unrelated labels such as `ready-for-human` without a runner, runs the
+same wrapper (failure printed, summarized and annotated while the job stays
+successful), and renders no user Markdown in its logs. The existing client
+version PR folds the preview into `client/CHANGELOG.md` and removes exactly the
+consumed fragments; the human release owner keeps the annotated `client/vX.Y.Z`
+tag and the pre-1.0 minor rule for a breaking formerly accepted use.
 
 ## Repository baseline
 

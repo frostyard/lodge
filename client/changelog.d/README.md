@@ -39,8 +39,9 @@ The manifest is `.github/changelog.json`, with one `client` stream at
 a changed runtime/export field of `client/package.json`:
 
 `name`, `type`, `sideEffects`, `exports`, `imports`, `files`, `main`,
-`module`, `types`, `bin`, `engines`, `dependencies`, `optionalDependencies`,
-`peerDependencies`, `peerDependenciesMeta`.
+`module`, `types`, `typings`, `typesVersions`, `browser`, `bin`, `engines`,
+`publishConfig`, `dependencies`, `optionalDependencies`, `peerDependencies`,
+`peerDependenciesMeta`, `bundleDependencies`, `bundledDependencies`.
 
 For conditional `exports` and `imports`, condition order is semantic and is
 preserved; subpath key order, ordinary object key order and whitespace are not
@@ -49,7 +50,9 @@ meaningful and are ignored. Arrays of fallback conditions keep their order.
 A version-only package change, `scripts`, `devDependencies`, formatting or
 lockfile churn, `client/test/**`, `client/README.md`, `client/CHANGELOG.md`,
 `ui/**`, `kit/**` and the rest of the repository are out of scope. The checker
-compares parsed field values, so a JSON reorder alone is not a client change.
+compares parsed field values at the same three-dot merge base as the
+changed-file list, so a base-only runtime edit does not become a PR finding.
+A JSON reorder alone is not a client change.
 
 ## Presence and exemptions
 
@@ -88,7 +91,11 @@ node scripts/changelog.mjs render \
 ```
 
 `check` counts missing, invalid, exempt, out-of-scope and unclassified changes
-and prints file/line diagnostics. `render` validates the supplied fragments,
+and prints file/line diagnostics. Its exit codes are 0 for a completed
+advisory check (including missing, invalid, exempt and out-of-scope findings),
+1 for `--strict` with an invalid fragment or manifest, and 2 for a usage or
+tool error. The hosted wrapper always exits 0 and reports a failure in its log,
+the step summary and a warning. `render` validates the supplied fragments,
 orders consumed paths by first inclusion on the first-parent main history and
 then by path, and writes deterministic Markdown plus the consumed-path
 manifest. An empty range renders an empty file. The release owner, not this
@@ -97,15 +104,27 @@ PR adds the dated section and removes exactly the consumed fragment paths. The
 manual annotated `client/vX.Y.Z` tag path and the pre-1.0 minor rule for a
 breaking formerly accepted use stay with the human release owner.
 
+When folding, the renderer's `## X.Y.Z — YYYY-MM-DD` heading becomes the
+existing file's `## X.Y.Z (YYYY-MM-DD)` form; wrap each long bullet to the
+file's width and keep the bold upgrade sentence as its own bullet. The
+comparison with #117 is semantic: the same effect, upgrade instruction and
+minor rationale. The byte-for-byte comparison is only between repeated renders
+of the same base, end, version and date; it is not a byte comparison with the
+historical `client/CHANGELOG.md` prose.
+
 ## Local and hosted checks
 
 `make test-changelog` is the strict fixture gate; `make client-changelog-check
-BASE=<ref>` is the strict local check. `make ci` runs the same checker in
-advisory mode without making findings required. The standalone
+BASE=<ref>` is the strict local check. `make ci` runs the strict fixtures and
+the same checker through a non-blocking wrapper, so neither a fixture failure
+nor a policy finding becomes a required result. The standalone
 `.github/workflows/changelog.yml` job is read-only, advisory and not a required
-status. It runs on `opened`, `synchronize`, `reopened`, `labeled` and
+status. It runs the same wrapper: failures are printed and summarized with a
+warning while the job stays successful. It runs on `opened`, `synchronize`,
+`reopened`, `labeled` and
 `unlabeled` pull-request events and on `merge_group`; labeled/unlabeled runs
 only for the exact `no-changelog` label, so an unrelated label such as
 `ready-for-human` settles as a skipped job without a runner, and the
 concurrency group includes the event action so it cannot cancel a meaningful
-check. The hosted job checks fragments only: it never renders user Markdown.
+check. The hosted job runs fixtures and the fragment check only: it never
+renders user Markdown.
