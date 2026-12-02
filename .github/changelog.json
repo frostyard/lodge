@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "streams": [
+    {
+      "name": "client",
+      "directory": "client/changelog.d",
+      "mode": "client",
+      "tag_pattern": "^client/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "scope": [
+        "client/src/**"
+      ],
+      "ignore": [
+        "**/*.test.*",
+        "**/__tests__/**"
+      ],
+      "runtime_json": {
+        "client/package.json": [
+          "name",
+          "type",
+          "sideEffects",
+          "exports",
+          "imports",
+          "files",
+          "main",
+          "module",
+          "types",
+          "bin",
+          "engines",
+          "dependencies",
+          "optionalDependencies",
+          "peerDependencies",
+          "peerDependenciesMeta",
+          "browser",
+          "typesVersions",
+          "typings",
+          "publishConfig",
+          "bundleDependencies",
+          "bundledDependencies"
+        ]
+      }
+    }
+  ]
+}

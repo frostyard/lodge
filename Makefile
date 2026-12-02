@@ -1,4 +1,4 @@
-.PHONY: help build e2e-build mcp-e2e dist install fmt lint lint-version-check test race cross verify check ci clean client-check client-fmt ui-check ui-fmt shell-check shell-fmt shell-build site site-serve vulncheck deb deb-check bump svu-version-check
+.PHONY: help build e2e-build mcp-e2e dist install fmt lint lint-version-check test race cross verify check ci clean client-check client-fmt client-changelog-advisory client-changelog-check test-changelog ui-check ui-fmt shell-check shell-fmt shell-build site site-serve vulncheck deb deb-check bump svu-version-check
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -130,7 +130,7 @@ vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
 
 check: fmt verify ## Format, then verify (the developer gate)
 
-ci: verify race cross client-check ui-check shell-check ## verify plus the race detector, cross-builds, client/, ui/ and shell/ (nsl)
+ci: verify race cross client-check ui-check shell-check client-changelog-advisory ## verify plus the race detector, cross-builds, client/, ui/, shell/ and the advisory client changelog (nsl)
 
 clean: ## Remove build output
 	rm -rf build dist coverage.out coverage.html
@@ -143,6 +143,18 @@ IN_NSL ?= nsl run -m $(NSL_MACHINE) sh -lc
 
 client-check: ## Lint (Biome), typecheck and test client/ (nsl)
 	$(IN_NSL) 'cd client && pnpm install --frozen-lockfile --silent && pnpm run check'
+
+CLIENT_CHANGELOG_BASE ?= origin/main
+
+client-changelog-advisory: ## Run client changelog fixtures and advisory check (nsl; never gating)
+	@$(IN_NSL) 'BASE="$(if $(BASE),$(BASE),$(CLIENT_CHANGELOG_BASE))" HEAD=HEAD EVENT=local sh scripts/client-changelog-ci.sh'
+
+client-changelog-check: ## Strict client changelog check against BASE (nsl)
+	@if [ -z "$(BASE)" ]; then echo "client-changelog-check requires BASE=<ref> (for example client/v0.3.2)"; exit 2; fi
+	$(IN_NSL) 'node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --strict'
+
+test-changelog: ## Run the strict client changelog fixtures (nsl)
+	$(IN_NSL) 'node --test scripts/test-changelog.mjs'
 
 client-fmt: ## Format client/ and organize its imports with Biome (nsl)
 	$(IN_NSL) 'cd client && pnpm install --frozen-lockfile --silent && pnpm run fmt'
