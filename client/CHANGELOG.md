@@ -5,6 +5,10 @@ Every release of `@frostyard/lodge-client`, newest first
 commits' dates. A release is a lodge tag `client/vX.Y.Z`. Older versions
 are in the git tags `client/vX.Y.Z`, each with the code it shipped.
 
+Unreleased client fragments live in `client/changelog.d/`; the client version
+PR folds the ordered preview here and removes exactly the consumed fragment
+files. The manual `client/vX.Y.Z` tag remains the release record.
+
 ## 0.4.0 (2026-11-21)
 
 - `validApp` refuses the ids `gateway`, `nats` and `oauth`, as well as

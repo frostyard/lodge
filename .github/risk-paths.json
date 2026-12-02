@@ -18,6 +18,11 @@
       "why": "publication: the .deb release, its attestation and the GitHub release"
     },
     {
+      "glob": "scripts/changelog.mjs",
+      "level": "L2",
+      "why": "publication: the advisory client changelog checker and release-note renderer"
+    },
+    {
       "glob": "Makefile",
       "level": "L2",
       "why": "governance: the verify, check and ci gate, and make bump, which tags a release"

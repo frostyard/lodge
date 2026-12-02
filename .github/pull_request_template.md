@@ -29,6 +29,9 @@ Risk tier: 1 — <!-- justification -->
 <!-- Paste evidence for every applicable gate. Delete rows that do not apply. -->
 
 - [ ] `make check` green (host)
+- [ ] Client change: a fragment was added to `client/changelog.d/`, or an owner
+      applied `no-changelog` with a one-sentence rationale (advisory, not a
+      required status)
 - [ ] `make client-check`, `make ui-check` or `make shell-check` green (nsl), for a change under `client/`, `ui/` or `shell/`
 - [ ] `make race` and `make cross` green, for a change to concurrency, a build constraint or the kit's `!linux` files
 - [ ] `make deb` green (after `make shell-build`, nsl), for a change under `packaging/`
