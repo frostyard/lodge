@@ -10,15 +10,21 @@
       "ignore": ["**/*.test.*", "**/__tests__/**"],
       "runtime_json": {
         "client/package.json": [
+          "name",
           "type",
           "sideEffects",
           "exports",
+          "imports",
           "files",
           "main",
           "module",
           "types",
           "bin",
-          "engines"
+          "engines",
+          "dependencies",
+          "optionalDependencies",
+          "peerDependencies",
+          "peerDependenciesMeta"
         ]
       }
     }

@@ -23,6 +23,11 @@
       "why": "publication: the advisory client changelog checker and release-note renderer"
     },
     {
+      "glob": ".github/changelog.json",
+      "level": "L2",
+      "why": "publication: the advisory client changelog stream policy, scope and runtime fields"
+    },
+    {
       "glob": "Makefile",
       "level": "L2",
       "why": "governance: the verify, check and ci gate, and make bump, which tags a release"

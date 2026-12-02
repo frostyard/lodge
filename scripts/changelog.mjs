@@ -207,7 +207,29 @@ function canonicalJson(value) {
       .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
       .join(",")}}`;
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "undefined";
+}
+
+// Conditional exports/imports depend on the order of their condition keys.
+// Subpath keys (exports ".", imports "#") are unordered, so sort those while
+// preserving every nested condition order. Array fallback order is semantic.
+function canonicalConditional(value, subpathPrefix) {
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalConditional(item, subpathPrefix)).join(",")}]`;
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value);
+    const subpaths = keys.filter((key) => key.startsWith(subpathPrefix)).sort();
+    const conditions = keys.filter((key) => !key.startsWith(subpathPrefix));
+    return `{${[...subpaths, ...conditions]
+      .map((key) => `${JSON.stringify(key)}:${canonicalConditional(value[key], subpathPrefix)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
+function canonicalField(field, value) {
+  if (field === "exports") return canonicalConditional(value, ".");
+  if (field === "imports") return canonicalConditional(value, "#");
+  return canonicalJson(value);
 }
 
 function readJsonAt(root, commit, path) {
@@ -224,7 +246,7 @@ function runtimeFieldsChanged(root, base, head, path, fields) {
   if (!before || !after || typeof before !== "object" || typeof after !== "object") {
     return true;
   }
-  return fields.some((field) => canonicalJson(before[field]) !== canonicalJson(after[field]));
+  return fields.some((field) => canonicalField(field, before[field]) !== canonicalField(field, after[field]));
 }
 
 function pathInStream(stream, path, root = null, base = null, head = null) {

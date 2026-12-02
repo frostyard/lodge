@@ -548,7 +548,11 @@ function clientStream(overrides = {}) {
     scope: ["client/src/**"],
     ignore: ["**/*.test.*", "**/__tests__/**"],
     runtime_json: {
-      "client/package.json": ["type", "sideEffects", "exports", "files"],
+      "client/package.json": [
+        "name", "type", "sideEffects", "exports", "imports", "files", "main",
+        "module", "types", "bin", "engines", "dependencies",
+        "optionalDependencies", "peerDependencies", "peerDependenciesMeta",
+      ],
     },
     ...overrides,
   };
@@ -560,8 +564,16 @@ function clientPackage(overrides = {}) {
     version: "0.3.2",
     type: "module",
     sideEffects: false,
-    exports: { ".": "./src/index.ts" },
+    exports: {
+      ".": { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" },
+      "./rpc": { types: "./src/rpc.ts", import: "./src/rpc.ts", default: "./src/rpc.ts" },
+    },
+    imports: { "#internal": { import: "./src/internal.ts", default: "./src/internal.ts" } },
     files: ["src"],
+    dependencies: { dep: "1.0.0" },
+    optionalDependencies: { fsevents: "2.3.3" },
+    peerDependencies: { typescript: ">=7" },
+    peerDependenciesMeta: { typescript: { optional: true } },
     scripts: { check: "vitest run" },
     devDependencies: { vitest: "5.1.2" },
     ...overrides,
@@ -628,6 +640,67 @@ test("client runtime and export fields are in scope and need a fragment", () => 
   assert.equal(payload.counts.changed_fragments, 1);
 });
 
+test("client runtime dependencies and imports require a fragment", () => {
+  const repo1 = clientRepo();
+  commit(repo1.root, "feat: runtime dependency", {
+    "client/package.json": clientPackage({ dependencies: { dep: "2.0.0" } }),
+  });
+  let payload = JSON.parse(clientCheck(repo1.root, repo1.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 1);
+  assert.equal(payload.counts.missing, 1);
+
+  const repo2 = clientRepo();
+  commit(repo2.root, "feat: optional and peer metadata", {
+    "client/package.json": clientPackage({
+      optionalDependencies: { fsevents: "3.0.0" },
+      peerDependenciesMeta: { typescript: { optional: false } },
+    }),
+  });
+  payload = JSON.parse(clientCheck(repo2.root, repo2.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 1);
+
+  const repo3 = clientRepo();
+  commit(repo3.root, "feat: imports condition", {
+    "client/package.json": clientPackage({
+      imports: { "#internal": { default: "./src/internal.ts", import: "./src/internal.ts" } },
+    }),
+  });
+  payload = JSON.parse(clientCheck(repo3.root, repo3.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 1);
+});
+
+test("client conditional-order changes are semantic and subpath/format changes are not", () => {
+  const repo1 = clientRepo();
+  commit(repo1.root, "feat: reorder nested conditions", {
+    "client/package.json": clientPackage({
+      exports: {
+        ".": { default: "./src/index.ts", types: "./src/index.ts", import: "./src/index.ts" },
+        "./rpc": { default: "./src/rpc.ts", types: "./src/rpc.ts", import: "./src/rpc.ts" },
+      },
+    }),
+  });
+  let payload = JSON.parse(clientCheck(repo1.root, repo1.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 1);
+
+  const repo2 = clientRepo();
+  commit(repo2.root, "chore: reorder subpaths only", {
+    "client/package.json": clientPackage({
+      exports: {
+        "./rpc": { types: "./src/rpc.ts", import: "./src/rpc.ts", default: "./src/rpc.ts" },
+        ".": { types: "./src/index.ts", import: "./src/index.ts", default: "./src/index.ts" },
+      },
+    }),
+  });
+  payload = JSON.parse(clientCheck(repo2.root, repo2.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 0);
+
+  const repo3 = clientRepo();
+  const reformatted = JSON.stringify(JSON.parse(clientPackage()), null, 4) + "\n";
+  commit(repo3.root, "chore: formatting only", { "client/package.json": reformatted });
+  payload = JSON.parse(clientCheck(repo3.root, repo3.base, ["--json"]).stdout);
+  assert.equal(payload.counts.in_scope, 0);
+});
+
 test("client label add and remove switch exempt and missing", () => {
   const repo1 = clientRepo();
   commit(repo1.root, "feat: shipped source", { "client/src/a.ts": "export const a = 2;\n" });
@@ -667,6 +740,38 @@ test("client render uses the client stream and ordered consumed paths", () => {
   const second = spawnSync(process.execPath, [script, ...args], { cwd: repo1.root, encoding: "utf8" });
   assert.equal(second.status, 0, second.stderr);
   assert.equal(readFileSync(notes, "utf8"), firstNotes);
+});
+
+test("client drift before tag changes the consumed inventory", () => {
+  const repo1 = clientRepo();
+  commit(repo1.root, "feat: first candidate", {
+    "client/src/a.ts": "export const a = 2;\n",
+    "client/changelog.d/first-11111111.md": "### Changed\n- First candidate.\n",
+  });
+  const out = join(repo1.root, "out");
+  const notes = join(out, "candidate.md");
+  const manifest = join(out, "candidate.json");
+  const args = [
+    "render", "--manifest", ".github/changelog.json", "--stream", "client",
+    "--base", repo1.base, "--end", "HEAD", "--version", "0.4.0",
+    "--date", "2026-11-21", "--output", notes, "--manifest-output", manifest,
+  ];
+  assert.equal(spawnSync(process.execPath, [script, ...args], { cwd: repo1.root, encoding: "utf8" }).status, 0);
+  const firstConsumed = JSON.parse(readFileSync(manifest, "utf8")).consumed;
+  assert.deepEqual(firstConsumed, ["client/changelog.d/first-11111111.md"]);
+
+  commit(repo1.root, "feat: intervening shipped change", {
+    "client/src/a.ts": "export const a = 3;\n",
+    "client/changelog.d/second-22222222.md": "### Fixed\n- Intervening fix.\n",
+  });
+  assert.equal(spawnSync(process.execPath, [script, ...args], { cwd: repo1.root, encoding: "utf8" }).status, 0);
+  const secondConsumed = JSON.parse(readFileSync(manifest, "utf8")).consumed;
+  assert.deepEqual(secondConsumed, [
+    "client/changelog.d/first-11111111.md",
+    "client/changelog.d/second-22222222.md",
+  ]);
+  assert.notDeepEqual(firstConsumed, secondConsumed);
+  assert.match(readFileSync(notes, "utf8"), /Intervening fix/);
 });
 
 test("client advisory workflow is read-only, label-filtered and never renders", () => {

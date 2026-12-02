@@ -38,8 +38,13 @@ The manifest is `.github/changelog.json`, with one `client` stream at
 `client/changelog.d`. An in-scope change is a change under `client/src/**` or
 a changed runtime/export field of `client/package.json`:
 
-`type`, `sideEffects`, `exports`, `files`, `main`, `module`, `types`, `bin`,
-`engines`.
+`name`, `type`, `sideEffects`, `exports`, `imports`, `files`, `main`,
+`module`, `types`, `bin`, `engines`, `dependencies`, `optionalDependencies`,
+`peerDependencies`, `peerDependenciesMeta`.
+
+For conditional `exports` and `imports`, condition order is semantic and is
+preserved; subpath key order, ordinary object key order and whitespace are not
+meaningful and are ignored. Arrays of fallback conditions keep their order.
 
 A version-only package change, `scripts`, `devDependencies`, formatting or
 lockfile churn, `client/test/**`, `client/README.md`, `client/CHANGELOG.md`,
