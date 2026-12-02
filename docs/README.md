@@ -46,6 +46,7 @@ frostyard/core's
 - [0023 — lodge issues agent access through OAuth and a consent page](adr/0023-lodge-issues-agent-access-through-oauth-and-a-consent-page.md) (Proposed)
 - [0024 — Agents reach apps on hearth through 1 MCP gateway](adr/0024-agents-reach-apps-on-hearth-through-one-mcp-gateway.md) (Proposed)
 - [0025 — Allow WebAssembly in app frames](adr/0025-allow-webassembly-in-app-frames.md) (Proposed)
+- [0026 — Admit browser-extension origins on the OAuth and gateway routes](adr/0026-admit-browser-extension-origins-on-the-oauth-and-gateway-routes.md) (Proposed)
 
 ### Design
 
