@@ -131,3 +131,6 @@
   [browser extension design](https://github.com/frostyard/frostmarks/blob/main/docs/design/browser-extension.md)
   and its
   [ADR-0010](https://github.com/frostyard/frostmarks/blob/main/docs/adr/0010-save-from-a-browser-extension-that-signs-in-through-lodge.md)
+- Built in: frostmarks'
+  [plan 0002](https://github.com/frostyard/frostmarks/blob/main/docs/plans/0002-browser-extension.md),
+  Phase 1
