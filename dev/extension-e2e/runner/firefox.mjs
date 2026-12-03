@@ -114,6 +114,9 @@ export class FirefoxDriver {
 			{ what: "the harness page's script" },
 		);
 		this.harnessContext = ctx.context;
+		const u = new URL(ctx.url);
+		this.extensionOrigin = `${u.protocol}//${u.host}`;
+		this.runtimeUUID = u.hostname;
 		return { context: ctx.context, url: ctx.url };
 	}
 

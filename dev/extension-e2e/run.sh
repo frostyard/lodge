@@ -64,7 +64,8 @@ incus exec "$name" -- env DEBIAN_FRONTEND=noninteractive sh -c '
 	apt-get install -y -q --no-install-recommends chromium firefox-esr nodejs ca-certificates >/dev/null' >/dev/null
 
 echo "run.sh: staging the build and the harness"
-incus exec "$name" -- mkdir -p /srv/lodge/build /srv/lodge/dev /srv/out /srv/runner /srv/ext/chromium /srv/ext/firefox
+incus exec "$name" -- mkdir -p /srv/lodge/build /srv/lodge/dev /srv/out /srv/runner \
+	/srv/ext/chromium /srv/ext/chromium-nogrant /srv/ext/firefox
 for b in lodge-e2e lodgectl lodge-fakeapp lodge-hearthapp extension-e2e-forwarder; do
 	incus file push "$repo/build/$b" "$name/srv/lodge/build/$b" >/dev/null
 done
@@ -77,6 +78,12 @@ for b in chromium firefox; do
 	for f in background.js harness.html harness.js; do
 		incus file push "$repo/dev/extension-e2e/extension/$f" "$name/srv/ext/$b/$f" >/dev/null
 	done
+done
+# The negative control: the same extension with no host permission granted.
+incus file push "$repo/dev/extension-e2e/extension/manifest.chromium-nogrant.json" \
+	"$name/srv/ext/chromium-nogrant/manifest.json" >/dev/null
+for f in background.js harness.html harness.js; do
+	incus file push "$repo/dev/extension-e2e/extension/$f" "$name/srv/ext/chromium-nogrant/$f" >/dev/null
 done
 incus file push -r "$repo/dev/extension-e2e/runner/." "$name/srv/runner/" >/dev/null
 for f in /srv/ext/background.js /srv/ext/harness.js; do
@@ -120,6 +127,7 @@ incus exec "$name" -- env \
 	FORWARDER_LOG=/srv/out/forwarder.jsonl \
 	FORWARDER_ADDR="http://127.0.0.1:$proxy_port" \
 	EXTENSION_CHROMIUM=/srv/ext/chromium \
+	EXTENSION_CHROMIUM_NOGRANT=/srv/ext/chromium-nogrant \
 	EXTENSION_FIREFOX=/srv/ext/firefox \
 	REPORT_DIR=/srv/out \
 	LODGE_BASE="$base" \

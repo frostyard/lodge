@@ -88,14 +88,26 @@ function short(text, n = 300) {
 // request sends 1 request to lodge. It checks permissions.contains for
 // lodge's host first, records the check and the answer, and never sends
 // without the permission.
-async function request(state, method, path, { headers = {}, body, raw = false } = {}) {
+//
+// The negative control (requirePermission: false) is the same request with
+// no host permission: the check is still made and recorded, but the fetch
+// goes ahead, so the browser's own answer is what the report shows. The
+// harness does not add a preflight or change the server's checks.
+async function request(state, method, path, { headers = {}, body, raw = false, requirePermission = true } = {}) {
 	const pattern = hostPattern(state.origin);
 	const granted = await api.permissions.contains({ origins: [pattern] });
 	event(state, "permission", { path, pattern, granted });
-	if (!granted) {
+	if (!granted && requirePermission) {
 		throw new Error(`no host permission ${pattern} for ${state.origin}`);
 	}
-	const res = await fetch(state.origin + path, { method, headers, body, redirect: "manual" });
+	let res;
+	try {
+		res = await fetch(state.origin + path, { method, headers, body, redirect: "manual" });
+	} catch (err) {
+		// A request the browser blocked, before or after its preflight.
+		event(state, "fetch-blocked", { method, path, granted, message: String(err?.message ?? err) });
+		return { blocked: true, status: 0, text: "", error: String(err?.message ?? err) };
+	}
 	const text = await res.text();
 	event(state, "answer", { method, path, status: res.status, body: raw ? undefined : short(text) });
 	return { status: res.status, headers: res.headers, text };
@@ -107,10 +119,11 @@ function form(fields) {
 	return body.toString();
 }
 
-async function register(state) {
+async function register(state, { requirePermission = true } = {}) {
 	const redirectUri = api.identity.getRedirectURL();
 	state.redirectUri = redirectUri;
 	const res = await request(state, "POST", "/oauth/register", {
+		requirePermission,
 		headers: { "Content-Type": "application/json", Accept: "application/json" },
 		body: JSON.stringify({
 			client_name: `lodge extension e2e (${browserName})`,
@@ -118,6 +131,9 @@ async function register(state) {
 			token_endpoint_auth_method: "none",
 		}),
 	});
+	if (res.blocked) {
+		return { ok: false, step: "register", blocked: true, status: 0, message: res.error };
+	}
 	if (res.status !== 201) {
 		return { ok: false, step: "register", status: res.status, message: res.text.trim() };
 	}
@@ -353,7 +369,7 @@ async function run(op, params) {
 				return { ok: true, step: "permission", pattern, granted };
 			}
 			case "register":
-				return await register(state);
+				return await register(state, params);
 			case "signin":
 				return await signin(state);
 			case "initialize":

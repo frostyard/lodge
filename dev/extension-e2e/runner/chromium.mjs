@@ -151,6 +151,8 @@ export class ChromiumDriver {
 			{ what: "the harness page's script" },
 		);
 		this.harnessSession = session;
+		const u = new URL(target.url);
+		this.extensionOrigin = `${u.protocol}//${u.host}`;
 		return { targetId: target.targetId, session };
 	}
 

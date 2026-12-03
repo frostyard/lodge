@@ -9,8 +9,18 @@
 // admits the extension's origin, the flow goes on through the sign-in, the
 // access request, the tools, a call and revoke.
 //
-// It fails visibly on an unexpected status, a missing host permission, or
-// an OPTIONS request from either browser: ADR-0026 stops at that point.
+// Each browser runs twice:
+//   - positive: the host permission is held, permissions.contains is
+//     asserted true, and the same POST must be refused with 403 and no
+//     OPTIONS (an OPTIONS with the permission held stops ADR-0026);
+//   - negative control: a fresh profile and an extension install that holds
+//     no host permission, permissions.contains is asserted false, and the
+//     same POST shows what the browser itself does: a preflight OPTIONS
+//     that lodge refuses, and no POST sent.
+//
+// It fails visibly on an unexpected status, a missing host permission, an
+// OPTIONS request in a positive run, or a POST the browser sends without
+// the permission.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -36,8 +46,12 @@ const env = process.env;
 const origins = (env.LODGE_ORIGINS ?? "http://127.0.0.1:8600,http://127.0.0.1:8610").split(",");
 const forwarderLog = env.FORWARDER_LOG;
 const reportDir = env.REPORT_DIR ?? ".";
-const chromiumDir = env.EXTENSION_CHROMIUM ?? "../extension-chromium";
-const firefoxDir = env.EXTENSION_FIREFOX ?? "../extension-firefox";
+const extensionDirs = {
+	"chromium-positive": env.EXTENSION_CHROMIUM ?? "../extension-chromium",
+	"chromium-negative": env.EXTENSION_CHROMIUM_NOGRANT ?? "../extension-chromium-nogrant",
+	"firefox-positive": env.EXTENSION_FIREFOX ?? "../extension-firefox",
+	"firefox-negative": env.EXTENSION_FIREFOX ?? "../extension-firefox",
+};
 const proxy = env.FORWARDER_ADDR ?? "http://127.0.0.1:8608";
 
 const failures = [];
@@ -78,11 +92,35 @@ async function waitOutcome(driver, id, what) {
 	}
 }
 
-// runFlow drives the extension at 1 lodge address, and records what was
-// reached.
+function newRun(driver, origin, kind) {
+	return {
+		kind,
+		origin,
+		extensionOrigin: driver.extensionOrigin,
+		runtimeUUID: driver.runtimeUUID,
+		stages: [],
+		requests: [],
+		options: 0,
+		permission: {},
+		register: {},
+		pass: true,
+	};
+}
+
+function finishRun(run, started) {
+	const ended = new Date().toISOString();
+	const entries = turns(run.origin, started, ended);
+	run.requests = rows(entries);
+	run.options = entries.filter((e) => e.method === "OPTIONS").length;
+	run.posts = entries.filter((e) => e.method === "POST").length;
+	return run;
+}
+
+// runFlow drives the extension at 1 lodge address with the host permission
+// held, and records what was reached.
 async function runFlow(driver, origin, { grant }) {
 	const started = new Date().toISOString();
-	const run = { origin, stages: [], requests: [], options: 0, permission: {}, register: {}, pass: true };
+	const run = newRun(driver, origin, "positive");
 	const reached = new Set();
 	const stage = (name, status, detail = {}) => {
 		run.stages.push({ stage: name, status, ...detail });
@@ -93,7 +131,7 @@ async function runFlow(driver, origin, { grant }) {
 	if (!addr.ok) {
 		fail(`${driver.name} ${origin}: address refused: ${addr.message}`);
 		run.pass = false;
-		return run;
+		return finishRun(run, started);
 	}
 	stage("address", "done", { pattern: addr.pattern });
 
@@ -110,8 +148,9 @@ async function runFlow(driver, origin, { grant }) {
 			}
 		})();
 		run.permission.asked = true;
-		run.permission.gesture = driver.permissionNote;
-		run.permission.grant = got.granted === true;
+		run.permission.how = driver.permissionNote;
+		run.permission.requested = true;
+		run.permission.requestResult = got.granted === true;
 		if (got.error) run.permission.error = got.error;
 		if (got.granted !== true) fail(`${driver.name} ${origin}: the browser did not grant the host permission: ${got.error ?? ""}`);
 	}
@@ -190,34 +229,94 @@ async function runFlow(driver, origin, { grant }) {
 		}
 	}
 
-	const ended = new Date().toISOString();
-	const entries = turns(origin, started, ended);
-	run.requests = rows(entries);
-	run.options = entries.filter((e) => e.method === "OPTIONS").length;
-	if (run.options > 0) {
-		fail(`${driver.name} ${origin}: ${run.options} OPTIONS request(s) with the host permission granted; ADR-0026 stops here`);
+	finishRun(run, started);
+	if (reached.has("register")) {
+		if (run.options > 0) {
+			fail(`${driver.name} ${origin}: ${run.options} OPTIONS request(s) with the host permission granted; ADR-0026 stops here`);
+		}
+		if (run.posts !== 1) {
+			fail(`${driver.name} ${origin}: ${run.posts} POST requests reached lodge with the host permission held, want 1`);
+		}
 	}
-	run.pass = run.pass && failures.length === 0;
 	return run;
 }
 
-async function runBrowser(driver, extDir) {
-	const report = { name: driver.name, runs: [] };
+// runNegative is the control: the same POST with no host permission. The
+// browser's own answer is the evidence: a preflight OPTIONS that lodge
+// refuses, and no POST sent.
+async function runNegative(driver, origin) {
+	const started = new Date().toISOString();
+	const run = newRun(driver, origin, "negative");
+	const stage = (name, status, detail = {}) => run.stages.push({ stage: name, status, ...detail });
+
+	const addr = await driver.eval(`window.e2e.run("address", { origin: ${JSON.stringify(origin)} })`);
+	stage("address", addr.ok ? "done" : "failed", addr.ok ? { pattern: addr.pattern } : { message: addr.message });
+
+	const perm = await driver.eval('window.e2e.run("permission")');
+	run.permission = {
+		asked: false,
+		how: driver.negativeNote,
+		pattern: perm.pattern,
+		contains: perm.granted === true,
+	};
+	if (perm.granted !== false) {
+		fail(`${driver.name} ${origin}: the negative control holds the host permission ${perm.pattern}`);
+		run.pass = false;
+	}
+	stage("permission", perm.granted === false ? "done" : "failed", { pattern: perm.pattern, contains: perm.granted === true });
+
+	const reg = await driver.eval('window.e2e.run("register", { requirePermission: false })');
+	run.register = { ok: reg.ok, blocked: reg.blocked === true, status: reg.status, message: reg.message };
+	stage("register", reg.blocked ? "blocked-by-browser" : "answered", {
+		status: reg.status,
+		message: reg.message,
+	});
+
+	finishRun(run, started);
+	// Lodge never sees the POST: the browser stops at the refused
+	// preflight. A POST that reached lodge would mean the browser sent a
+	// request it has no permission for.
+	if (reg.ok) {
+		fail(`${driver.name} ${origin}: register was accepted without a host permission; the browser did not enforce it`);
+	}
+	if (run.posts > 0) {
+		fail(`${driver.name} ${origin}: ${run.posts} POST request(s) reached lodge without a host permission`);
+	}
+	if (run.options === 0) {
+		run.stages.push({ stage: "preflight", status: "none", why: "the browser blocked the request before any OPTIONS" });
+	}
+	return run;
+}
+
+async function runInstance(kind, driver) {
+	const report = {
+		name: driver.name,
+		kind,
+		extensionOrigin: driver.extensionOrigin,
+		runtimeUUID: driver.runtimeUUID,
+		runs: [],
+	};
 	try {
 		await driver.start();
 		report.version = driver.version;
 		report.extension = driver.extension;
-		step(`${driver.name} ${driver.version} started`);
+		step(`${driver.name} ${kind} ${driver.version} started`);
 		await driver.harness();
-		let granted = false;
-		for (const [i, origin] of origins.entries()) {
-			const run = await runFlow(driver, origin, { grant: i === 0 && !granted });
-			granted = granted || run.permission.contains === true;
-			report.runs.push(run);
+		report.extensionOrigin = driver.extensionOrigin;
+		report.runtimeUUID = driver.runtimeUUID;
+		if (kind === "positive") {
+			let granted = false;
+			for (const [i, origin] of origins.entries()) {
+				const run = await runFlow(driver, origin, { grant: i === 0 && !granted });
+				granted = granted || run.permission.contains === true;
+				report.runs.push(run);
+			}
+		} else {
+			report.runs.push(await runNegative(driver, origins[0]));
 		}
 	} catch (err) {
 		report.error = String(err?.message ?? err);
-		fail(`${driver.name}: ${report.error}`);
+		fail(`${driver.name} ${kind}: ${report.error}`);
 	} finally {
 		await driver.stop().catch(() => {});
 	}
@@ -226,27 +325,31 @@ async function runBrowser(driver, extDir) {
 
 function markdown(report) {
 	const lines = [];
-	lines.push(`# Browser-extension checks: P1-S1`);
+	lines.push("# Browser-extension checks: P1-S1");
 	lines.push("");
 	lines.push(`- lodge base: ${env.LODGE_BASE ?? "unknown"}`);
 	lines.push(`- lodge head: ${env.LODGE_HEAD ?? "unknown"}`);
 	lines.push(`- forwarder: ${proxy} (the browsers' proxy; it rewrites no header)`);
 	lines.push("");
 	for (const b of report.browsers) {
-		lines.push(`## ${b.name} ${b.version ?? ""}`);
+		lines.push(`## ${b.name} ${b.version ?? ""} — ${b.kind}`);
+		if (b.extensionOrigin) lines.push(`- extension origin: ${b.extensionOrigin}`);
+		if (b.runtimeUUID) lines.push(`- Firefox runtime extension UUID: ${b.runtimeUUID}`);
 		if (b.error) lines.push(`- error: ${b.error}`);
 		for (const run of b.runs) {
 			lines.push("");
 			lines.push(`### ${run.origin}`);
+			if (run.extensionOrigin) lines.push(`- extension origin: ${run.extensionOrigin}`);
+			if (run.runtimeUUID) lines.push(`- Firefox runtime extension UUID: ${run.runtimeUUID}`);
 			lines.push(
-				`- host permission: asked=${Boolean(run.permission.asked)} (${run.permission.gesture ?? "not asked"}), ` +
+				`- host permission: asked=${Boolean(run.permission.asked)} (${run.permission.how ?? "not asked"}), ` +
 					`pattern=${run.permission.pattern ?? ""}, permissions.contains=${run.permission.contains}`,
 			);
 			lines.push(
-				`- register: ${run.register.ok ? "accepted" : "refused"} status=${run.register.status ?? ""} ` +
-					`message=${JSON.stringify(run.register.message ?? "")}`,
+				`- register: ${run.kind === "negative" ? (run.register.blocked ? "blocked by the browser" : "reached lodge") : run.register.ok ? "accepted" : "refused"} ` +
+					`status=${run.register.status ?? ""} message=${JSON.stringify(run.register.message ?? "")}`,
 			);
-			lines.push(`- OPTIONS requests: ${run.options}`);
+			lines.push(`- OPTIONS requests: ${run.options}; POST requests that reached lodge: ${run.posts}`);
 			lines.push("");
 			lines.push("| method | path | Origin | Sec-Fetch-Site | status |");
 			lines.push("| --- | --- | --- | --- | --- |");
@@ -257,7 +360,7 @@ function markdown(report) {
 			lines.push("| stage | status |");
 			lines.push("| --- | --- |");
 			for (const s of run.stages) {
-				const detail = s.message ? `: ${s.message}` : s.status === "unexercised" ? `: ${s.why}` : "";
+				const detail = s.message ? `: ${s.message}` : s.why ? `: ${s.why}` : "";
 				lines.push(`| ${s.stage} | ${s.status}${detail} |`);
 			}
 		}
@@ -275,27 +378,16 @@ async function main() {
 		proxy,
 		browsers: [],
 	};
-	report.browsers.push(
-		await runBrowser(
-			new ChromiumDriver({
-				executable: env.CHROMIUM ?? "chromium",
-				extensionDir: chromiumDir,
-				proxy,
-			}),
-			chromiumDir,
-		),
-	);
-	report.browsers.push(
-		await runBrowser(
-			new FirefoxDriver({
-				executable: env.FIREFOX ?? "firefox-esr",
-				extensionDir: firefoxDir,
-				proxy,
-				port: Number(env.FIREFOX_PORT ?? 9222),
-			}),
-			firefoxDir,
-		),
-	);
+	const instances = [
+		["positive", new ChromiumDriver({ executable: env.CHROMIUM ?? "chromium", extensionDir: extensionDirs["chromium-positive"], proxy })],
+		["negative", new ChromiumDriver({ executable: env.CHROMIUM ?? "chromium", extensionDir: extensionDirs["chromium-negative"], proxy })],
+		["positive", new FirefoxDriver({ executable: env.FIREFOX ?? "firefox-esr", extensionDir: extensionDirs["firefox-positive"], proxy, port: Number(env.FIREFOX_PORT ?? 9222) })],
+		["negative", new FirefoxDriver({ executable: env.FIREFOX ?? "firefox-esr", extensionDir: extensionDirs["firefox-negative"], proxy, port: Number((env.FIREFOX_PORT ?? 9222) + 1) })],
+	];
+	for (const [kind, driver] of instances) {
+		if (kind === "negative") driver.negativeNote = "fresh profile and a no-grant install; no permissions.request is made";
+		report.browsers.push(await runInstance(kind, driver));
+	}
 	report.pass = failures.length === 0;
 	report.failures = failures;
 	mkdirSync(reportDir, { recursive: true });
