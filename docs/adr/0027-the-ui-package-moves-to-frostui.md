@@ -73,3 +73,5 @@
   [design/overview.md](../design/overview.md)
 - Decided with: [frostui ADR-0015](https://github.com/frostyard/frostui/blob/main/docs/adr/0015-one-suite-kit-for-wails-apps-with-the-web-look.md),
   [frostui's suite design](https://github.com/frostyard/frostui/blob/main/docs/design/suite.md)
+- Built in: [frostui's plan for the suite kit](https://github.com/frostyard/frostui/blob/main/docs/plans/suite.md),
+  Phase 1 (lodge's steps P1-S4, P1-S9 and P1-S10)
