@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JsonRpc } from "./ws.mjs";
+import { waitDecision } from "./decision.mjs";
 
 function sleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
@@ -212,14 +213,30 @@ export class ChromiumDriver {
 			},
 			{ what: "the consent page to load", timeoutMs: 15_000 },
 		);
+		await this.rpc.request("Page.bringToFront", {}, session).catch(() => {});
 		const rect = await this.#evaluate(
 			session,
 			`(() => { const e = document.querySelector("button.approve"); if (!e) return null;
-				const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+				e.scrollIntoView({block: "center"}); const r = e.getBoundingClientRect();
+				return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
 		);
 		if (!rect) throw new Error("the consent page has no Approve button");
 		await this.#clickAt(session, rect.x, rect.y);
-		return target.url;
+		// The click starts the decision; wait until its redirect has left
+		// the consent page, so a grant read afterwards is the decided one.
+		try {
+			const decided = await waitDecision(
+				async () => {
+					const t = (await this.#listTargets()).find((x) => x.targetId === target.targetId);
+					return t ? t.url : "";
+				},
+				{ what: "the consent decision", timeoutMs },
+			);
+			return decided.url;
+		} catch (err) {
+			const text = await this.#evaluate(session, "document.body.innerText.slice(0, 300)").catch(() => "");
+			throw new Error(`${err.message}; the page says: ${text}`);
+		}
 	}
 
 	async stop() {

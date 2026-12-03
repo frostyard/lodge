@@ -8,6 +8,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { JsonRpc } from "./ws.mjs";
+import { waitDecision } from "./decision.mjs";
 
 function sleep(ms) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
@@ -185,7 +186,8 @@ export class FirefoxDriver {
 		const rect = await this.#evaluate(
 			ctx.context,
 			`(() => { const e = document.querySelector("button.approve"); if (!e) return null;
-				const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+				e.scrollIntoView({block: "center"}); const r = e.getBoundingClientRect();
+				return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
 		);
 		if (!rect) throw new Error("the consent page has no Approve button");
 		await this.rpc.request("input.performActions", {
@@ -203,7 +205,19 @@ export class FirefoxDriver {
 				},
 			],
 		});
-		return ctx.url;
+		// The click starts the decision; wait until its redirect has left
+		// the consent page (or closed it), so a grant read afterwards is the
+		// decided one.
+		try {
+			const decided = await waitDecision(
+				async () => (await this.#tree()).find((c) => c.context === ctx.context)?.url ?? "",
+				{ what: "the consent decision", timeoutMs },
+			);
+			return decided.url;
+		} catch (err) {
+			const text = await this.#evaluate(ctx.context, "document.body.innerText.slice(0, 300)").catch(() => "");
+			throw new Error(`${err.message}; the page says: ${text}`);
+		}
 	}
 
 	async stop() {

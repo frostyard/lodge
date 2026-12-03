@@ -48,8 +48,10 @@ func (g *Gateway) gatewayMCP(w http.ResponseWriter, r *http.Request, who peer.Wh
 		fail(w, http.StatusForbidden, "this is not lodge's address", gatewayHeaders)
 		return
 	}
-	// 2. No Origin.
-	if _, ok := r.Header["Origin"]; ok {
+	// 2. Origin: absent, or exactly 1 header of an extension's origin
+	// (ADR-0026). A web page's, an empty value, a list and more than 1
+	// header are refused.
+	if origins := r.Header["Origin"]; len(origins) > 0 && (len(origins) > 1 || !extensionOrigin(origins[0])) {
 		fail(w, http.StatusForbidden, "browsers may not call the MCP gateway", gatewayHeaders)
 		return
 	}

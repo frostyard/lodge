@@ -2388,3 +2388,177 @@ func TestOAuthRequestRevokedDuringCreation(t *testing.T) {
 		t.Error("the client is not revoked")
 	}
 }
+
+// The extension origins of ADR-0026: a Chromium extension's 32 letters a to
+// p, and a Firefox install's lower-case UUID.
+const (
+	chromeExtensionOrigin  = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+	firefoxExtensionOrigin = "moz-extension://01234567-89ab-cdef-0123-456789abcdef"
+)
+
+// originRequest builds a request with the Origin headers as given: 1 header
+// for 1 value, and 1 header each for more.
+func originRequest(t *testing.T, h *oauthHarness, method, path, body string, origins ...string) *http.Request {
+	t.Helper()
+	r := h.req(method, path, body, nil)
+	for _, o := range origins {
+		r.Header.Add("Origin", o)
+	}
+	return r
+}
+
+// oauthOriginRoutes is every OAuth route of ADR-0026 and each method it
+// takes.
+var oauthOriginRoutes = []struct{ method, path, body string }{
+	{http.MethodGet, "/.well-known/oauth-authorization-server", ""},
+	{http.MethodHead, "/.well-known/oauth-authorization-server", ""},
+	{http.MethodGet, "/.well-known/oauth-protected-resource", ""},
+	{http.MethodHead, "/.well-known/oauth-protected-resource", ""},
+	{http.MethodGet, "/.well-known/oauth-protected-resource/gateway/mcp", ""},
+	{http.MethodHead, "/.well-known/oauth-protected-resource/gateway/mcp", ""},
+	{http.MethodPost, "/oauth/register", "{}"},
+	{http.MethodPost, "/oauth/token", ""},
+	{http.MethodPost, "/oauth/revoke", ""},
+}
+
+// invalidOrigins are the Origin values step 2 still refuses, with the reason
+// each is refused. The comma list and the empty value are 1 header whose
+// whole value is not an extension origin.
+var invalidOrigins = []struct{ name, value string }{
+	{"an external https origin", "https://example.com"},
+	{"null", "null"},
+	{"a short Chromium ID", "chrome-extension://abc"},
+	{"a Chromium ID off the a-p alphabet", "chrome-extension://qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"},
+	{"a Chromium origin with a path", chromeExtensionOrigin + "/x"},
+	{"an upper-case Firefox UUID", "moz-extension://01234567-89AB-CDEF-0123-456789ABCDEF"},
+	{"a Firefox UUID with a suffix", firefoxExtensionOrigin + "-suffix"},
+	{"a comma list of extension origins", chromeExtensionOrigin + "," + firefoxExtensionOrigin},
+}
+
+// TestOAuthRoutesOriginRule drives step 2 of every OAuth route of ADR-0026:
+// absent Origin and both extension forms reach the next check, and every
+// other value keeps today's 403 and line. OPTIONS stays 405.
+func TestOAuthRoutesOriginRule(t *testing.T) {
+	h := newOAuthHarness(t)
+	const refused = "browsers may not call lodge's OAuth routes"
+	for _, rt := range oauthOriginRoutes {
+		name := rt.method + " " + rt.path
+		t.Run(name, func(t *testing.T) {
+			for _, origins := range [][]string{nil, {chromeExtensionOrigin}, {firefoxExtensionOrigin}} {
+				a := h.do(originRequest(t, h, rt.method, rt.path, rt.body, origins...))
+				if a.status == http.StatusForbidden && strings.Contains(a.body, refused) {
+					t.Errorf("Origin %q is refused at step 2: %d %q", origins, a.status, a.body)
+				}
+				if a.status == http.StatusMethodNotAllowed || a.status >= 500 {
+					t.Errorf("Origin %q: %d %q, want the next check's answer", origins, a.status, a.body)
+				}
+			}
+			for _, bad := range invalidOrigins {
+				a := h.do(originRequest(t, h, rt.method, rt.path, rt.body, bad.value))
+				if a.status != http.StatusForbidden {
+					t.Errorf("%s: %d %q, want 403", bad.name, a.status, a.body)
+				}
+				if rt.method != http.MethodHead && a.body != refused+"\n" {
+					t.Errorf("%s: body %q, want %q", bad.name, a.body, refused+"\n")
+				}
+			}
+			// An empty value is a header, not an absent header.
+			r := h.req(rt.method, rt.path, rt.body, nil)
+			r.Header["Origin"] = []string{""}
+			a := h.do(r)
+			if a.status != http.StatusForbidden {
+				t.Errorf("a present empty Origin: %d %q, want 403", a.status, a.body)
+			}
+			if rt.method != http.MethodHead && a.body != refused+"\n" {
+				t.Errorf("a present empty Origin: body %q", a.body)
+			}
+			// 2 headers are refused, each a valid extension origin.
+			a = h.do(originRequest(t, h, rt.method, rt.path, rt.body, chromeExtensionOrigin, chromeExtensionOrigin))
+			if a.status != http.StatusForbidden {
+				t.Errorf("2 Origin headers: %d %q, want 403", a.status, a.body)
+			}
+			if rt.method != http.MethodHead && a.body != refused+"\n" {
+				t.Errorf("2 Origin headers: body %q", a.body)
+			}
+			// OPTIONS stays refused, as a method the route does not take.
+			opt := h.do(originRequest(t, h, http.MethodOptions, rt.path, rt.body, chromeExtensionOrigin))
+			if opt.status != http.StatusMethodNotAllowed || opt.header.Get("Allow") == "" {
+				t.Errorf("OPTIONS: %d %v, want 405 with Allow", opt.status, opt.header)
+			}
+		})
+	}
+}
+
+// TestGatewayOriginRule drives step 2 of /gateway/mcp: absent Origin and both
+// extension forms reach the missing-token 401, every other value keeps
+// today's 403 and line, and OPTIONS stays 405.
+func TestGatewayOriginRule(t *testing.T) {
+	h := newOAuthHarness(t)
+	const refused = "browsers may not call the MCP gateway"
+	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
+		t.Run(method, func(t *testing.T) {
+			for _, origins := range [][]string{nil, {chromeExtensionOrigin}, {firefoxExtensionOrigin}} {
+				a := h.do(originRequest(t, h, method, "/gateway/mcp", "", origins...))
+				if a.status != http.StatusUnauthorized {
+					t.Errorf("Origin %q: %d %q, want the missing token's 401", origins, a.status, a.body)
+				}
+				if !strings.HasPrefix(a.header.Get("WWW-Authenticate"), "Bearer") {
+					t.Errorf("Origin %q: WWW-Authenticate %q", origins, a.header.Get("WWW-Authenticate"))
+				}
+			}
+			for _, bad := range invalidOrigins {
+				a := h.do(originRequest(t, h, method, "/gateway/mcp", "", bad.value))
+				if a.status != http.StatusForbidden || a.body != refused+"\n" {
+					t.Errorf("%s: %d %q, want 403 %q", bad.name, a.status, a.body, refused)
+				}
+			}
+			r := h.req(method, "/gateway/mcp", "", nil)
+			r.Header["Origin"] = []string{""}
+			if a := h.do(r); a.status != http.StatusForbidden || a.body != refused+"\n" {
+				t.Errorf("a present empty Origin: %d %q, want 403 %q", a.status, a.body, refused)
+			}
+			if a := h.do(originRequest(t, h, method, "/gateway/mcp", "", chromeExtensionOrigin, firefoxExtensionOrigin)); a.status != http.StatusForbidden || a.body != refused+"\n" {
+				t.Errorf("2 Origin headers: %d %q, want 403 %q", a.status, a.body, refused)
+			}
+			opt := h.do(originRequest(t, h, http.MethodOptions, "/gateway/mcp", "", chromeExtensionOrigin))
+			if opt.status != http.StatusMethodNotAllowed || opt.header.Get("Allow") != "POST, GET, DELETE" {
+				t.Errorf("OPTIONS: %d %q, want 405 with Allow", opt.status, opt.header.Get("Allow"))
+			}
+		})
+	}
+}
+
+// TestExtensionOriginStaysRefusedElsewhere checks that a valid extension
+// Origin gets today's refusal on the routes ADR-0026 does not change.
+func TestExtensionOriginStaysRefusedElsewhere(t *testing.T) {
+	h := newOAuthHarness(t)
+	h.g.cfg.Events = newFakeEvents()
+	h.g.cfg.Broker = &fakeBroker{}
+	for name, tt := range map[string]struct {
+		method, path, body string
+		hdr                map[string]string
+		status             int
+		line               string
+	}{
+		"a consent POST": {method: http.MethodPost, path: "/oauth/consent/abc", body: "",
+			hdr: map[string]string{"Sec-Fetch-Site": "same-origin"}, status: http.StatusForbidden,
+			line: "requests from another origin are refused"},
+		"/gateway/events": {method: http.MethodGet, path: "/gateway/events", status: http.StatusForbidden,
+			line: "browsers may not keep event subscriptions"},
+		"/nats": {method: http.MethodGet, path: "/nats", status: http.StatusForbidden,
+			line: "browsers may not call /nats"},
+		"/app/<id>/connect/": {method: http.MethodPost, path: "/app/marks/connect/Marks.Create/Bookmark",
+			status: http.StatusForbidden, line: "requests from another origin are refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := originRequest(t, h, tt.method, tt.path, tt.body, chromeExtensionOrigin)
+			for k, v := range tt.hdr {
+				r.Header.Set(k, v)
+			}
+			a := h.do(r)
+			if a.status != tt.status || a.body != tt.line+"\n" {
+				t.Errorf("%d %q, want %d %q", a.status, a.body, tt.status, tt.line)
+			}
+		})
+	}
+}

@@ -10,6 +10,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { onConsentPage, waitDecision } from "./decision.mjs";
 import { runFlow, runNegative, turns } from "./flow.mjs";
 
 const NOW = 1_800_000_000_000;
@@ -170,4 +171,52 @@ test("wire window: requests are ordered by the forwarder's nanoseconds", () => {
 		got.map((e) => e.status),
 		[1, 2, 3],
 	);
+});
+
+// The consent decision (#126 item 1): the tools list is refreshed only after
+// the decision's redirect, and a page that stays is a refusal, not a wait.
+test("decision wait: reading the tools after the click alone is too early", async () => {
+	// The consent POST commits on its third poll, then answers its redirect.
+	let polls = 0;
+	let url = "http://lodge/oauth/consent/r1";
+	let grantLive = false;
+	const lodge = () => {
+		polls++;
+		if (polls >= 3) {
+			url = "http://lodge/oauth/grants";
+			grantLive = true;
+		}
+		return url;
+	};
+	// Old behavior: approveConsent returned on the click, and tools/list read
+	// the grant at once. The decision had not committed, so the tool was
+	// missing: this is the failure the wait exists to prevent.
+	lodge();
+	assert.equal(onConsentPage(url), true);
+	assert.equal(grantLive, false, "the old flow's tools/list ran before the decision committed");
+
+	const decided = await waitDecision(lodge, { stepMs: 0, sleep: async () => {}, timeoutMs: 1_000 });
+	assert.equal(grantLive, true, "the wait returns after the decision committed");
+	assert.match(decided.url, /\/oauth\/grants$/);
+	assert.ok(decided.waitedMs >= 0);
+});
+
+test("decision wait: a consent page that stays is refused, not waited out", async () => {
+	let clock = 0;
+	await assert.rejects(
+		waitDecision(() => "http://lodge/oauth/consent/r1", {
+			timeoutMs: 250,
+			stepMs: 100,
+			sleep: async (ms) => {
+				clock += ms;
+			},
+			now: () => clock,
+		}),
+		/timeout waiting for the consent decision: the page is still http:\/\/lodge\/oauth\/consent\/r1/,
+	);
+});
+
+test("decision wait: a closed consent page counts as answered", async () => {
+	const decided = await waitDecision(() => "", { stepMs: 0, sleep: async () => {} });
+	assert.equal(decided.url, "");
 });

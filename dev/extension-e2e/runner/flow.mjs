@@ -119,7 +119,16 @@ async function waitOutcome(driver, id, what) {
 
 // runFlow drives the extension at 1 lodge address with the host permission
 // held, and records what was reached.
-export async function runFlow({ driver, origin, grant, readEntries, now, fail }) {
+export async function runFlow({
+	driver,
+	origin,
+	grant,
+	readEntries,
+	now,
+	fail,
+	approvalDelayMs = 0,
+	sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+}) {
 	const started = now();
 	const run = newRun(driver, origin, "positive");
 	run.browser = driver.name;
@@ -128,7 +137,7 @@ export async function runFlow({ driver, origin, grant, readEntries, now, fail })
 	// beside it, never in place of it.
 	const stage = (name, state, detail = {}) => {
 		run.stages.push({ stage: name, state, ...detail });
-		if (state === "done" || state === "refused") reached.add(name);
+		if (state === "done" || state === "refused" || state === "success") reached.add(name);
 	};
 
 	const addr = await driver.eval(`window.e2e.run("address", { origin: ${JSON.stringify(origin)} })`);
@@ -215,14 +224,30 @@ export async function runFlow({ driver, origin, grant, readEntries, now, fail })
 			if (!before.ok) fail(`${driver.name} ${origin}: tools/list failed: ${before.message}`);
 
 			const access = await driver.eval('window.e2e.start("access")');
-			await driver.approveConsent();
+			// The admin may approve long after the request: wait that long,
+			// then let approveConsent return only once the decision is
+			// answered. The tools list is refreshed after that, never on the
+			// click alone (#126 item 1).
+			const delayedMs = approvalDelayMs;
+			if (delayedMs > 0) await sleep(delayedMs);
+			const decisionUrl = await driver.approveConsent();
 			const asked = await waitOutcome(driver, access, "the access request");
-			stage("access", asked.ok ? "done" : "failed", asked.ok ? { request: asked.request } : { message: asked.message });
+			run.approval = { delayedMs, decisionUrl };
+			stage(
+				"access",
+				asked.ok ? "done" : "failed",
+				asked.ok
+					? { request: asked.request, delayedMs, decisionUrl }
+					: { message: asked.message, delayedMs, decisionUrl },
+			);
 			if (!asked.ok) fail(`${driver.name} ${origin}: request_access failed: ${asked.message}`);
 
 			const after = await driver.eval('window.e2e.run("tools")');
 			const names = after.tools ?? [];
-			stage("tools-after-approval", names.includes("notelite_list_notes") ? "done" : "failed", { tools: names });
+			stage("tools-after-approval", names.includes("notelite_list_notes") ? "done" : "failed", {
+				tools: names,
+				detail: `notelite_list_notes listed: ${names.includes("notelite_list_notes")}`,
+			});
 			if (!names.includes("notelite_list_notes")) {
 				fail(`${driver.name} ${origin}: notelite_list_notes is not listed after the approval: ${JSON.stringify(names)}`);
 			}

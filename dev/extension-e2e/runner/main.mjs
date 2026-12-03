@@ -31,6 +31,9 @@ const extensionDirs = {
 	"firefox-negative": env.EXTENSION_FIREFOX ?? "../extension-firefox",
 };
 const proxy = env.FORWARDER_ADDR ?? "http://127.0.0.1:8608";
+// The admin's approval of the access request comes after a delay, so a run
+// proves the tools list waits for the decision, not for a fast click.
+const approvalDelayMs = Number(env.E2E_APPROVAL_DELAY_MS ?? 3000);
 
 const failures = [];
 const fail = (text) => {
@@ -76,6 +79,7 @@ async function runInstance(kind, driver) {
 					readEntries,
 					now,
 					fail,
+					approvalDelayMs,
 				});
 				granted = granted || run.permission.contains === true;
 				report.runs.push(run);
@@ -123,6 +127,12 @@ function markdown(report) {
 					`POST /oauth/register requests reaching lodge: ${run.registerPosts}` +
 					`${run.adrStop ? "; ADR-0026 stop: an OPTIONS with the permission held" : ""}`,
 			);
+			if (run.approval) {
+				lines.push(
+					`- access approval: delayed ${run.approval.delayedMs} ms after the request, ` +
+						`decision answered at ${run.approval.decisionUrl || "(the page closed)"}`,
+				);
+			}
 			lines.push("");
 			lines.push("| method | path | Origin | Sec-Fetch-Site | status |");
 			lines.push("| --- | --- | --- | --- | --- |");
@@ -133,7 +143,7 @@ function markdown(report) {
 			lines.push("| stage | state | detail |");
 			lines.push("| --- | --- | --- |");
 			for (const s of run.stages) {
-				const detail = s.why ?? s.message ?? "";
+				const detail = s.why ?? s.message ?? s.detail ?? "";
 				const http = s.httpStatus !== undefined ? `HTTP ${s.httpStatus}` : "";
 				lines.push(`| ${s.stage} | ${s.state} | ${[http, detail].filter(Boolean).join("; ")} |`);
 			}

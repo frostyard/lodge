@@ -111,10 +111,14 @@ incus exec "$name" -- sh -c "
 	/srv/lodge/build/extension-e2e-forwarder --listen 127.0.0.1:$proxy_port --log /srv/out/forwarder.jsonl >/srv/out/forwarder.log 2>&1 &
 	echo \$! > /srv/out/forwarder.pid
 "
+# The hearth app's manifest user is a name that is not root: the container
+# runs lodge as root, and lodge disables an app whose user is root. Under a
+# layout root the app's socket may be lodge's own uid, so the name needs no
+# account here.
 for p in "$port1" "$port2"; do
 	cport=$((p + 1))
 	incus exec "$name" -- sh -c "
-		LODGE_PORT=$p LODGE_CONTENT_PORT=$cport /srv/lodge/dev/e2e.sh /srv/lodge/root-$p >/srv/out/lodge-$p.log 2>&1 &
+		LODGE_APP_USER=lodgeapp LODGE_PORT=$p LODGE_CONTENT_PORT=$cport /srv/lodge/dev/e2e.sh /srv/lodge/root-$p >/srv/out/lodge-$p.log 2>&1 &
 		echo \$! > /srv/out/lodge-$p.pid
 	"
 done

@@ -552,7 +552,10 @@ agents of every principal
 server is off. `gateway` is a reserved app ID. The checks, in order:
 
 1. **Host:** `Host` is `LODGE` or `LODGE:443`, else 403.
-2. **Origin:** a request with an `Origin` header is 403.
+2. **Origin:** absent, or exactly 1 `Origin` header whose whole value is a
+   browser extension's: `chrome-extension://` and 32 letters `a` to `p`, or
+   `moz-extension://` and a lower-case UUID, 8-4-4-4-12 (ADR-0026). Any other
+   value, a list, an empty value or more than 1 header is 403.
 3. **Method:** `POST`, `GET` or `DELETE`, else 405.
 4. **Peer:** identity checks a and b, else 403. Tags and allow-lists are
    not consulted.
@@ -949,11 +952,14 @@ lodge's OAuth server and its consent and grants pages
 `oauth` is a reserved app ID.
 
 **OAuth** routes (`/.well-known/oauth-…`, `/oauth/register`,
-`/oauth/token`, `/oauth/revoke`) are for MCP clients. The checks, in
-order:
+`/oauth/token`, `/oauth/revoke`) are for MCP clients, including browser
+**extensions** (ADR-0026). The checks, in order:
 
 1. **Host:** `Host` is `LODGE` or `LODGE:443`, else 403.
-2. **Origin:** a request with an `Origin` header is 403.
+2. **Origin:** absent, or exactly 1 `Origin` header whose whole value is a
+   browser extension's: `chrome-extension://` and 32 letters `a` to `p`, or
+   `moz-extension://` and a lower-case UUID, 8-4-4-4-12 (ADR-0026). Any other
+   value, a list, an empty value or more than 1 header is 403.
 3. **Method:** `GET` or `HEAD` on the metadata, `POST` on the others,
    else 405.
 4. **Peer:** identity checks a and b, else 403. Tags and allow-lists are
