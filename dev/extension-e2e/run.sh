@@ -7,10 +7,11 @@
 #
 #   make extension-e2e
 #
-# The runner writes build/extension-e2e/report.{json,md}. Against unchanged
-# lodge it shows each browser's host permission granted and POST
-# /oauth/register refused with 403 "browsers may not call lodge's OAuth
-# routes"; ADR-0026's later steps are reported as unexercised.
+# The runner writes build/extension-e2e/report.{json,md}. A positive run
+# requires POST /oauth/register to answer 201 and every checked stage through
+# revoke; unchanged lodge refuses register with 403 "browsers may not call
+# lodge's OAuth routes", which is reported as a refusal and fails the run.
+# P1-S1's baseline run is kept at that step's committed revision.
 #
 # The sandbox rules are in /var/lib/openbot/OpenBot/Shared/incus-sandbox.md:
 # an ephemeral instance, deleted at the end; never stop another one. The
@@ -111,10 +112,14 @@ incus exec "$name" -- sh -c "
 	/srv/lodge/build/extension-e2e-forwarder --listen 127.0.0.1:$proxy_port --log /srv/out/forwarder.jsonl >/srv/out/forwarder.log 2>&1 &
 	echo \$! > /srv/out/forwarder.pid
 "
+# The hearth app's manifest user is a name that is not root: the container
+# runs lodge as root, and lodge disables an app whose user is root. Under a
+# layout root the app's socket may be lodge's own uid, so the name needs no
+# account here.
 for p in "$port1" "$port2"; do
 	cport=$((p + 1))
 	incus exec "$name" -- sh -c "
-		LODGE_PORT=$p LODGE_CONTENT_PORT=$cport /srv/lodge/dev/e2e.sh /srv/lodge/root-$p >/srv/out/lodge-$p.log 2>&1 &
+		LODGE_APP_USER=lodgeapp LODGE_PORT=$p LODGE_CONTENT_PORT=$cport /srv/lodge/dev/e2e.sh /srv/lodge/root-$p >/srv/out/lodge-$p.log 2>&1 &
 		echo \$! > /srv/out/lodge-$p.pid
 	"
 done

@@ -5,10 +5,11 @@ approves an agent's access, the grants page, and the state behind them:
 principals, clients, grants and tokens. `internal/oauth` implements it on
 `github.com/ory/fosite`, and `internal/gateway` routes to it after the
 checks of [lodge-http.md](lodge-http.md#oauth-routes). Its clients are MCP
-clients such as pi-pocket's `mcp` module, and lodge's MCP gateway and
-broker, which take its tokens
+clients such as pi-pocket's `mcp` module and browser extensions, and lodge's
+MCP gateway and broker, which take its tokens
 ([lodge-http.md](lodge-http.md#event-subscriptions) for the broker's). Rationale:
-[ADR-0023](../adr/0023-lodge-issues-agent-access-through-oauth-and-a-consent-page.md).
+[ADR-0023](../adr/0023-lodge-issues-agent-access-through-oauth-and-a-consent-page.md),
+[ADR-0026](../adr/0026-admit-browser-extension-origins-on-the-oauth-and-gateway-routes.md).
 Where it fits: [design/overview.md](../design/overview.md#agents).
 
 **Status:** written on 2026-11-16 with the code that implements it.
@@ -40,6 +41,11 @@ Where it fits: [design/overview.md](../design/overview.md#agents).
 - A `resource` parameter (RFC 8707), on the authorization or the token
   request, is either the issuer or starts with the issuer and `/`. Any other
   value is `invalid_request`.
+- **A client may be a browser extension.** Its requests to the OAuth routes
+  and `/gateway/mcp` carry the browser's own extension origin, which only an
+  extension can send; a web page's origin is refused (ADR-0026). It signs in
+  through the consent page as every client does, and gets no access without
+  an admin's approval.
 
 ### Metadata
 

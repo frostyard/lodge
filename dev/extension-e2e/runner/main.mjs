@@ -3,14 +3,15 @@
 // in frostyard/frostmarks, P1-S1).
 //
 // The harness extension does the design's setup through the real lodge
-// development build. On unchanged main it stops at POST /oauth/register,
-// which lodge refuses with 403 "browsers may not call lodge's OAuth
-// routes"; the later steps exist and are reported as unexercised.
+// development build. A positive run requires 201 at POST /oauth/register and
+// every checked stage through revoke; unchanged lodge's 403 is reported as a
+// refusal and fails the run. P1-S1's baseline run is kept at that step's
+// committed revision.
 //
 // Each browser runs twice: a positive run that holds the host permission
-// (exactly 403 or 201 accepted, no OPTIONS, exactly 1 POST on the wire), and
-// a negative control with no host permission (the browser blocks the POST
-// after a refused preflight). flow.mjs holds both, register.mjs decides what
+// (201, every stage through revoke, no OPTIONS, exactly 1 POST on the wire),
+// and a negative control with no host permission (the browser blocks the
+// POST after a refused preflight). flow.mjs holds both, register.mjs decides what
 // a register answer means, and the guards under runner/ check the rules
 // without a browser.
 
@@ -31,6 +32,9 @@ const extensionDirs = {
 	"firefox-negative": env.EXTENSION_FIREFOX ?? "../extension-firefox",
 };
 const proxy = env.FORWARDER_ADDR ?? "http://127.0.0.1:8608";
+// The admin's approval of the access request comes after a delay, so a run
+// proves the tools list waits for the decision, not for a fast click.
+const approvalDelayMs = Number(env.E2E_APPROVAL_DELAY_MS ?? 3000);
 
 const failures = [];
 const fail = (text) => {
@@ -76,6 +80,7 @@ async function runInstance(kind, driver) {
 					readEntries,
 					now,
 					fail,
+					approvalDelayMs,
 				});
 				granted = granted || run.permission.contains === true;
 				report.runs.push(run);
@@ -94,7 +99,7 @@ async function runInstance(kind, driver) {
 
 function markdown(report) {
 	const lines = [];
-	lines.push("# Browser-extension checks: P1-S1");
+	lines.push("# Browser-extension checks: extension origins (P1-S2)");
 	lines.push("");
 	lines.push(`- lodge base: ${env.LODGE_BASE ?? "unknown"}`);
 	lines.push(`- lodge head: ${env.LODGE_HEAD ?? "unknown"}`);
@@ -123,6 +128,12 @@ function markdown(report) {
 					`POST /oauth/register requests reaching lodge: ${run.registerPosts}` +
 					`${run.adrStop ? "; ADR-0026 stop: an OPTIONS with the permission held" : ""}`,
 			);
+			if (run.approval) {
+				lines.push(
+					`- access approval: delayed ${run.approval.delayedMs} ms after the request, ` +
+						`decision answered at ${run.approval.decisionUrl || "(the page closed)"}`,
+				);
+			}
 			lines.push("");
 			lines.push("| method | path | Origin | Sec-Fetch-Site | status |");
 			lines.push("| --- | --- | --- | --- | --- |");
@@ -133,7 +144,7 @@ function markdown(report) {
 			lines.push("| stage | state | detail |");
 			lines.push("| --- | --- | --- |");
 			for (const s of run.stages) {
-				const detail = s.why ?? s.message ?? "";
+				const detail = s.why ?? s.message ?? s.detail ?? "";
 				const http = s.httpStatus !== undefined ? `HTTP ${s.httpStatus}` : "";
 				lines.push(`| ${s.stage} | ${s.state} | ${[http, detail].filter(Boolean).join("; ")} |`);
 			}

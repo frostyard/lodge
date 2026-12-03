@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/frostyard/lodge/internal/oauth"
@@ -81,16 +82,32 @@ func oauthHeaders(h http.Header) {
 	dropCredentialsAndCORS(h)
 }
 
+// extensionOrigin reports whether s is exactly the Origin that a browser
+// extension sends (ADR-0026): a Chromium extension ID, or a Firefox install's
+// extension UUID. A web page cannot send either value.
+func extensionOrigin(s string) bool {
+	return extensionOrigins[0].MatchString(s) || extensionOrigins[1].MatchString(s)
+}
+
+// extensionOrigins are the 2 forms an extension's Origin takes: Chromium's
+// 32 letters a to p, and Firefox's lower-case UUID, 8-4-4-4-12.
+var extensionOrigins = [2]*regexp.Regexp{
+	regexp.MustCompile(`^chrome-extension://[a-p]{32}$`),
+	regexp.MustCompile(`^moz-extension://[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
+}
+
 // oauthRequest runs the OAuth checks in order (docs/specs/lodge-http.md,
-// OAuth routes): the Host, no Origin, the method, and the peer.
+// OAuth routes): the Host, the Origin, the method, and the peer.
 func (g *Gateway) oauthRequest(w http.ResponseWriter, r *http.Request, who peer.WhoIs, target oauthTarget) {
 	// 1. Host.
 	if !g.Names().lodgeHost(r.Host) {
 		fail(w, http.StatusForbidden, "this is not lodge's address", oauthHeaders)
 		return
 	}
-	// 2. No Origin: these routes are for MCP clients, not browsers.
-	if _, ok := r.Header["Origin"]; ok {
+	// 2. Origin: absent, or exactly 1 header of an extension's origin
+	// (ADR-0026). A web page's, an empty value, a list and more than 1
+	// header are refused.
+	if origins := r.Header["Origin"]; len(origins) > 0 && (len(origins) > 1 || !extensionOrigin(origins[0])) {
 		fail(w, http.StatusForbidden, "browsers may not call lodge's OAuth routes", oauthHeaders)
 		return
 	}

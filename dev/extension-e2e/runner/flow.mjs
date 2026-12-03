@@ -3,12 +3,13 @@
 // drive the real path with a fake browser and captured wire input, without a
 // browser or a real lodge.
 //
-// The positive flow accepts exactly 2 register answers: HTTP 403 with the
-// refusal message (unchanged lodge) and HTTP 201 (lodge admits extension
-// origins, for the later steps). A blocked request or a missing answer is a
-// failure, and the wire counts are checked whatever the register verdict
-// was, so a blocked register cannot hide an OPTIONS request or a missing
-// POST.
+// The P1-S2 positive flow requires HTTP 201 and every checked stage through
+// revoke on each held-permission run. HTTP 403 with the refusal message is
+// still classified and reported as a refusal, but it fails the positive run:
+// unchanged lodge is P1-S1's baseline, kept at its committed revision, not a
+// P1-S2 pass. A blocked request or a missing answer is a failure too, and the
+// wire counts are checked whatever the register verdict was, so a blocked
+// register cannot hide an OPTIONS request or a missing POST.
 
 import { classifyRegister } from "./register.mjs";
 
@@ -119,7 +120,16 @@ async function waitOutcome(driver, id, what) {
 
 // runFlow drives the extension at 1 lodge address with the host permission
 // held, and records what was reached.
-export async function runFlow({ driver, origin, grant, readEntries, now, fail }) {
+export async function runFlow({
+	driver,
+	origin,
+	grant,
+	readEntries,
+	now,
+	fail,
+	approvalDelayMs = 0,
+	sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+}) {
 	const started = now();
 	const run = newRun(driver, origin, "positive");
 	run.browser = driver.name;
@@ -128,7 +138,7 @@ export async function runFlow({ driver, origin, grant, readEntries, now, fail })
 	// beside it, never in place of it.
 	const stage = (name, state, detail = {}) => {
 		run.stages.push({ stage: name, state, ...detail });
-		if (state === "done" || state === "refused") reached.add(name);
+		if (state === "done" || state === "refused" || state === "success") reached.add(name);
 	};
 
 	const addr = await driver.eval(`window.e2e.run("address", { origin: ${JSON.stringify(origin)} })`);
@@ -183,15 +193,22 @@ export async function runFlow({ driver, origin, grant, readEntries, now, fail })
 		...(verdict.why ? { why: verdict.why } : {}),
 	});
 
-	// A positive run accepts only the exact refusal or a registration. The
-	// browser blocking the request, or no answer, is a failure even though
-	// the harness held the permission.
+	// P1-S2's positive run requires a registration. The exact 403 is a
+	// refusal, reported as one, and a failure here: on unchanged lodge this
+	// is P1-S1's baseline, not a P1-S2 pass. The browser blocking the
+	// request, or no answer, is a failure even though the harness held the
+	// permission.
 	if (verdict.state === "blocked") {
 		fail(
 			`${driver.name} ${origin}: the browser blocked /oauth/register although the host permission ${perm.pattern} is held: ${verdict.why ?? ""}`,
 		);
 		run.pass = false;
-	} else if (verdict.state !== "refused" && verdict.state !== "success") {
+	} else if (verdict.state === "refused") {
+		fail(
+			`${driver.name} ${origin}: /oauth/register was refused with the P1-S1 403; P1-S2 requires a 201 registration for every held-permission run`,
+		);
+		run.pass = false;
+	} else if (verdict.state !== "success") {
 		fail(`${driver.name} ${origin}: register: ${verdict.why}`);
 		run.pass = false;
 	}
@@ -215,14 +232,30 @@ export async function runFlow({ driver, origin, grant, readEntries, now, fail })
 			if (!before.ok) fail(`${driver.name} ${origin}: tools/list failed: ${before.message}`);
 
 			const access = await driver.eval('window.e2e.start("access")');
-			await driver.approveConsent();
+			// The admin may approve long after the request: wait that long,
+			// then let approveConsent return only once the decision is
+			// answered. The tools list is refreshed after that, never on the
+			// click alone (#126 item 1).
+			const delayedMs = approvalDelayMs;
+			if (delayedMs > 0) await sleep(delayedMs);
+			const decisionUrl = await driver.approveConsent();
 			const asked = await waitOutcome(driver, access, "the access request");
-			stage("access", asked.ok ? "done" : "failed", asked.ok ? { request: asked.request } : { message: asked.message });
+			run.approval = { delayedMs, decisionUrl };
+			stage(
+				"access",
+				asked.ok ? "done" : "failed",
+				asked.ok
+					? { request: asked.request, delayedMs, decisionUrl }
+					: { message: asked.message, delayedMs, decisionUrl },
+			);
 			if (!asked.ok) fail(`${driver.name} ${origin}: request_access failed: ${asked.message}`);
 
 			const after = await driver.eval('window.e2e.run("tools")');
 			const names = after.tools ?? [];
-			stage("tools-after-approval", names.includes("notelite_list_notes") ? "done" : "failed", { tools: names });
+			stage("tools-after-approval", names.includes("notelite_list_notes") ? "done" : "failed", {
+				tools: names,
+				detail: `notelite_list_notes listed: ${names.includes("notelite_list_notes")}`,
+			});
 			if (!names.includes("notelite_list_notes")) {
 				fail(`${driver.name} ${origin}: notelite_list_notes is not listed after the approval: ${JSON.stringify(names)}`);
 			}
@@ -246,8 +279,21 @@ export async function runFlow({ driver, origin, grant, readEntries, now, fail })
 	// Every stage not reached is named as unexercised.
 	for (const name of STAGES) {
 		if (!reached.has(name)) {
-			run.stages.push({ stage: name, state: "unexercised", why: "the flow stopped at register" });
+			run.stages.push({ stage: name, state: "unexercised", why: "the flow stopped before this stage" });
 		}
+	}
+
+	// P1-S2's positive run must complete every checked stage through revoke,
+	// not only reach a verdict at register: a run that stopped early cannot
+	// pass on the wire counts alone.
+	const required = STAGES.slice(STAGES.indexOf("register"));
+	const unfinished = required.filter((name) => {
+		const got = run.stages.findLast((s) => s.stage === name);
+		return !got || (got.state !== "done" && got.state !== "success");
+	});
+	if (unfinished.length > 0) {
+		fail(`${driver.name} ${origin}: P1-S2 requires every stage through revoke; not completed: ${unfinished.join(", ")}`);
+		run.pass = false;
 	}
 
 	finishRun(run, readEntries(), started, now());

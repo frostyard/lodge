@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "dev/extension-e2e: a positive run's pass condition",
+  "correction": "A P1-S2 positive run passes only with HTTP 201 registration and every checked stage through revoke completed; the exact P1-S1 403 is classified and reported as a refusal and fails the positive run, not a pass.",
+  "evidence": "review round 2, owner correction at 1d6054a3: runFlow accepted the P1-S1 exact 403 with 1 POST and 0 OPTIONS as a pass, so an origin regression could skip every approval, MCP and revoke stage while make extension-e2e reported pass. The exact-403 guard in runner/flow.test.mjs fails under the old flow; the full 201 fake flow passes.",
+  "promoted_to": ""
+}
