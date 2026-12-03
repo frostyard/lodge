@@ -187,7 +187,7 @@ mcp-e2e: e2e-build ## Run the MCP gateway's end-to-end tests with pi-mcp and MCP
 # P1-S1): the development build, the logging forwarder and the harness
 # extension, run in an ephemeral Incus sandbox container with Chromium and
 # Firefox ESR. It needs Incus and the network (packages), so no gate runs it.
-build/extension-e2e-forwarder: ## Build the browser-extension checks' logging forwarder
+build/extension-e2e-forwarder: $(wildcard dev/extension-e2e/forwarder/*.go) ## Build the browser-extension checks' logging forwarder
 	CGO_ENABLED=0 go build -trimpath -o build/extension-e2e-forwarder ./dev/extension-e2e/forwarder
 
 extension-e2e: e2e-build build/extension-e2e-forwarder ## Run the browser-extension checks in the Incus sandbox (Chromium, Firefox ESR)

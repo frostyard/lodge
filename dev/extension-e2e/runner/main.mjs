@@ -11,23 +11,25 @@
 //
 // Each browser runs twice:
 //   - positive: the host permission is held, permissions.contains is
-//     asserted true, and the same POST must be refused with 403 and no
-//     OPTIONS (an OPTIONS with the permission held stops ADR-0026);
+//     asserted true, and the same POST must be refused with the exact 403
+//     refusal and no OPTIONS (an OPTIONS with the permission held stops
+//     ADR-0026);
 //   - negative control: a fresh profile and an extension install that holds
 //     no host permission, permissions.contains is asserted false, and the
 //     same POST shows what the browser itself does: a preflight OPTIONS
 //     that lodge refuses, and no POST sent.
 //
-// It fails visibly on an unexpected status, a missing host permission, an
-// OPTIONS request in a positive run, or a POST the browser sends without
-// the permission.
+// register.mjs decides what a register answer means, and guards.test.mjs
+// checks that rule without a browser. It fails visibly on an unexpected
+// status or message, a missing host permission, an OPTIONS request in a
+// positive run, or a POST the browser sends without the permission.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ChromiumDriver } from "./chromium.mjs";
 import { FirefoxDriver } from "./firefox.mjs";
+import { classifyRegister } from "./register.mjs";
 
-const EXPECTED_REFUSAL = "browsers may not call lodge's OAuth routes";
 const STAGES = [
 	"address",
 	"permission",
@@ -61,15 +63,29 @@ const fail = (text) => {
 };
 const step = (text) => console.log(`extension-e2e: ${text}`);
 
-// turns reads the forwarder's JSON lines in [from, to] for one origin.
+// pathname is the request path of 1 forwarder entry, without its query.
+function pathname(entry) {
+	try {
+		return new URL(entry.path ?? "", "http://forwarder").pathname;
+	} catch {
+		return "";
+	}
+}
+
+// turns reads the forwarder's JSON lines in [from, to] (Unix milliseconds)
+// for one origin, in log order. It windows on the forwarder's Unix
+// nanoseconds, so a trimmed Go timestamp cannot misorder 2 requests.
 function turns(origin, from, to) {
 	if (!forwarderLog) return [];
 	const target = new URL(origin).host;
-	const lines = readFileSync(forwarderLog, "utf8")
+	const fromNS = from * 1e6;
+	const toNS = to * 1e6;
+	return readFileSync(forwarderLog, "utf8")
 		.split("\n")
 		.filter(Boolean)
-		.map((line) => JSON.parse(line));
-	return lines.filter((e) => e.target === target && e.time >= from && e.time <= to);
+		.map((line) => JSON.parse(line))
+		.filter((e) => e.target === target && e.time_ns >= fromNS && e.time_ns <= toNS)
+		.sort((a, b) => a.time_ns - b.time_ns);
 }
 
 function rows(entries) {
@@ -101,30 +117,36 @@ function newRun(driver, origin, kind) {
 		stages: [],
 		requests: [],
 		options: 0,
+		registerPosts: 0,
+		registerOptions: 0,
 		permission: {},
 		register: {},
 		pass: true,
 	};
 }
 
+// finishRun windows the forwarder log and records the counts by method and
+// the exact /oauth/register path.
 function finishRun(run, started) {
-	const ended = new Date().toISOString();
-	const entries = turns(run.origin, started, ended);
+	const entries = turns(run.origin, started, Date.now());
 	run.requests = rows(entries);
 	run.options = entries.filter((e) => e.method === "OPTIONS").length;
-	run.posts = entries.filter((e) => e.method === "POST").length;
+	run.registerPosts = entries.filter((e) => e.method === "POST" && pathname(e) === "/oauth/register").length;
+	run.registerOptions = entries.filter((e) => e.method === "OPTIONS" && pathname(e) === "/oauth/register").length;
 	return run;
 }
 
 // runFlow drives the extension at 1 lodge address with the host permission
 // held, and records what was reached.
 async function runFlow(driver, origin, { grant }) {
-	const started = new Date().toISOString();
+	const started = Date.now();
 	const run = newRun(driver, origin, "positive");
 	const reached = new Set();
-	const stage = (name, status, detail = {}) => {
-		run.stages.push({ stage: name, status, ...detail });
-		if (status === "done" || status === "refused") reached.add(name);
+	// stage records the pipeline's own state; the HTTP status is kept
+	// beside it, never in place of it.
+	const stage = (name, state, detail = {}) => {
+		run.stages.push({ stage: name, state, ...detail });
+		if (state === "done" || state === "refused") reached.add(name);
 	};
 
 	const addr = await driver.eval(`window.e2e.run("address", { origin: ${JSON.stringify(origin)} })`);
@@ -165,17 +187,24 @@ async function runFlow(driver, origin, { grant }) {
 	stage("permission", "done", { pattern: perm.pattern, contains: perm.granted === true });
 
 	const reg = await driver.eval('window.e2e.run("register")');
-	run.register = { ok: reg.ok, status: reg.status, message: reg.message };
-	if (reg.ok) {
-		stage("register", "done", { status: reg.status, clientId: reg.clientId, redirectUri: reg.redirectUri });
-	} else {
-		stage("register", "refused", { status: reg.status, message: reg.message });
-		if (reg.status === 403 && reg.message !== EXPECTED_REFUSAL) {
-			fail(`${driver.name} ${origin}: register refused with ${reg.status} "${reg.message}", not "${EXPECTED_REFUSAL}"`);
-		}
+	const verdict = classifyRegister(reg);
+	run.register = {
+		state: verdict.state,
+		httpStatus: verdict.httpStatus,
+		message: reg.message,
+		clientId: reg.clientId,
+	};
+	stage("register", verdict.state, {
+		httpStatus: verdict.httpStatus,
+		...(verdict.state === "success" ? { clientId: reg.clientId, redirectUri: reg.redirectUri } : {}),
+		...(verdict.why ? { why: verdict.why } : {}),
+	});
+	if (verdict.state === "failure") {
+		fail(`${driver.name} ${origin}: register: ${verdict.why}`);
+		run.pass = false;
 	}
 
-	if (reg.ok) {
+	if (verdict.state === "success") {
 		// The sign-in: the background opens the web-auth flow, and the
 		// runner approves lodge's consent page in that window.
 		const signin = await driver.eval('window.e2e.start("signin")');
@@ -225,7 +254,7 @@ async function runFlow(driver, origin, { grant }) {
 	// Every stage not reached is named as unexercised.
 	for (const name of STAGES) {
 		if (!reached.has(name)) {
-			run.stages.push({ stage: name, status: "unexercised", why: "the flow stopped at register" });
+			run.stages.push({ stage: name, state: "unexercised", why: "the flow stopped at register" });
 		}
 	}
 
@@ -234,8 +263,8 @@ async function runFlow(driver, origin, { grant }) {
 		if (run.options > 0) {
 			fail(`${driver.name} ${origin}: ${run.options} OPTIONS request(s) with the host permission granted; ADR-0026 stops here`);
 		}
-		if (run.posts !== 1) {
-			fail(`${driver.name} ${origin}: ${run.posts} POST requests reached lodge with the host permission held, want 1`);
+		if (run.registerPosts !== 1) {
+			fail(`${driver.name} ${origin}: ${run.registerPosts} POST /oauth/register requests reached lodge with the host permission held, want 1`);
 		}
 	}
 	return run;
@@ -245,9 +274,9 @@ async function runFlow(driver, origin, { grant }) {
 // browser's own answer is the evidence: a preflight OPTIONS that lodge
 // refuses, and no POST sent.
 async function runNegative(driver, origin) {
-	const started = new Date().toISOString();
+	const started = Date.now();
 	const run = newRun(driver, origin, "negative");
-	const stage = (name, status, detail = {}) => run.stages.push({ stage: name, status, ...detail });
+	const stage = (name, state, detail = {}) => run.stages.push({ stage: name, state, ...detail });
 
 	const addr = await driver.eval(`window.e2e.run("address", { origin: ${JSON.stringify(origin)} })`);
 	stage("address", addr.ok ? "done" : "failed", addr.ok ? { pattern: addr.pattern } : { message: addr.message });
@@ -266,24 +295,30 @@ async function runNegative(driver, origin) {
 	stage("permission", perm.granted === false ? "done" : "failed", { pattern: perm.pattern, contains: perm.granted === true });
 
 	const reg = await driver.eval('window.e2e.run("register", { requirePermission: false })');
-	run.register = { ok: reg.ok, blocked: reg.blocked === true, status: reg.status, message: reg.message };
-	stage("register", reg.blocked ? "blocked-by-browser" : "answered", {
-		status: reg.status,
+	const verdict = classifyRegister(reg);
+	run.register = {
+		state: verdict.state,
+		httpStatus: verdict.httpStatus,
 		message: reg.message,
+	};
+	stage("register", verdict.state, {
+		httpStatus: verdict.httpStatus,
+		...(verdict.why ? { why: verdict.why } : {}),
 	});
 
 	finishRun(run, started);
-	// Lodge never sees the POST: the browser stops at the refused
-	// preflight. A POST that reached lodge would mean the browser sent a
-	// request it has no permission for.
-	if (reg.ok) {
-		fail(`${driver.name} ${origin}: register was accepted without a host permission; the browser did not enforce it`);
+	// The only expected answer here is the browser blocking the request: no
+	// POST reaches lodge, so lodge's 403 refusal cannot appear either.
+	if (verdict.state !== "blocked") {
+		fail(`${driver.name} ${origin}: the negative control got ${verdict.state} (HTTP ${verdict.httpStatus}), want the browser to block it: ${verdict.why ?? ""}`);
+		run.pass = false;
 	}
-	if (run.posts > 0) {
-		fail(`${driver.name} ${origin}: ${run.posts} POST request(s) reached lodge without a host permission`);
+	if (run.registerPosts > 0) {
+		fail(`${driver.name} ${origin}: ${run.registerPosts} POST /oauth/register request(s) reached lodge without a host permission`);
+		run.pass = false;
 	}
-	if (run.options === 0) {
-		run.stages.push({ stage: "preflight", status: "none", why: "the browser blocked the request before any OPTIONS" });
+	if (run.registerOptions === 0) {
+		run.stages.push({ stage: "preflight", state: "none", why: "the browser blocked the request before any OPTIONS" });
 	}
 	return run;
 }
@@ -346,10 +381,13 @@ function markdown(report) {
 					`pattern=${run.permission.pattern ?? ""}, permissions.contains=${run.permission.contains}`,
 			);
 			lines.push(
-				`- register: ${run.kind === "negative" ? (run.register.blocked ? "blocked by the browser" : "reached lodge") : run.register.ok ? "accepted" : "refused"} ` +
-					`status=${run.register.status ?? ""} message=${JSON.stringify(run.register.message ?? "")}`,
+				`- register: ${run.register.state} (HTTP ${run.register.httpStatus ?? 0}) ` +
+					`message=${JSON.stringify(run.register.message ?? "")}`,
 			);
-			lines.push(`- OPTIONS requests: ${run.options}; POST requests that reached lodge: ${run.posts}`);
+			lines.push(
+				`- OPTIONS requests: ${run.options} (${run.registerOptions} on /oauth/register); ` +
+					`POST /oauth/register requests reaching lodge: ${run.registerPosts}`,
+			);
 			lines.push("");
 			lines.push("| method | path | Origin | Sec-Fetch-Site | status |");
 			lines.push("| --- | --- | --- | --- | --- |");
@@ -357,11 +395,12 @@ function markdown(report) {
 				lines.push(`| ${r.method} | ${r.path} | ${r.origin || "—"} | ${r.secFetchSite || "—"} | ${r.status} |`);
 			}
 			lines.push("");
-			lines.push("| stage | status |");
-			lines.push("| --- | --- |");
+			lines.push("| stage | state | detail |");
+			lines.push("| --- | --- | --- |");
 			for (const s of run.stages) {
-				const detail = s.message ? `: ${s.message}` : s.why ? `: ${s.why}` : "";
-				lines.push(`| ${s.stage} | ${s.status}${detail} |`);
+				const detail = s.why ?? s.message ?? "";
+				const http = s.httpStatus !== undefined ? `HTTP ${s.httpStatus}` : "";
+				lines.push(`| ${s.stage} | ${s.state} | ${[http, detail].filter(Boolean).join("; ")} |`);
 			}
 		}
 	}

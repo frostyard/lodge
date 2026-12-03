@@ -29,8 +29,13 @@ import (
 )
 
 // entry is one request the browsers made through the forwarder.
+//
+// Time is fixed-width (9 fractional digits) and TimeNS is the same instant
+// in Unix nanoseconds, so the runner orders and windows requests without
+// parsing a trimmed RFC 3339 stamp.
 type entry struct {
 	Time         string `json:"time"`
+	TimeNS       int64  `json:"time_ns"`
 	Target       string `json:"target"`
 	Method       string `json:"method"`
 	Path         string `json:"path"`
@@ -76,8 +81,10 @@ var transport = &http.Transport{
 
 func newHandler(log *logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		now := time.Now().UTC()
 		e := entry{
-			Time:         time.Now().UTC().Format(time.RFC3339Nano),
+			Time:         now.Format("2006-01-02T15:04:05.000000000Z07:00"),
+			TimeNS:       now.UnixNano(),
 			Method:       r.Method,
 			Host:         r.Host,
 			Origin:       r.Header.Get("Origin"),

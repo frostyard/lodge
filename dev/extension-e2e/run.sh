@@ -13,11 +13,20 @@
 # routes"; ADR-0026's later steps are reported as unexercised.
 #
 # The sandbox rules are in /var/lib/openbot/OpenBot/Shared/incus-sandbox.md:
-# an ephemeral instance, deleted at the end; never stop another one.
+# an ephemeral instance, deleted at the end; never stop another one. The
+# instance's name belongs to this invocation and its cleanup deletes only an
+# instance carrying this run's token, so 2 runs cannot remove each other's.
+# The guards run first: guards/instance-guard.sh with a fake incus, then the
+# register rule's guards.test.mjs in the instance.
 set -eu
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-name=${LODGE_E2E_INSTANCE:-lodge-extension-e2e}
+. "$repo/dev/extension-e2e/incus-instance.sh"
+# The instance name is this invocation's alone: cleanup deletes only the
+# instance it launched, and only while its run token is the one it set.
+name=$(new_instance_name "${LODGE_E2E_INSTANCE:-lodge-extension-e2e}")
+token=$name
+launched=0
 port1=${LODGE_E2E_PORT1:-8600}
 port2=${LODGE_E2E_PORT2:-8610}
 proxy_port=${LODGE_E2E_PROXY_PORT:-8608}
@@ -37,26 +46,26 @@ print(images[0]["fingerprint"] if images else "")')
 fi
 [ -n "$image" ] || { echo "run.sh: no Debian container image on the minideb remote" >&2; exit 1; }
 
-if incus info "$name" >/dev/null 2>&1; then
-	echo "run.sh: an instance named $name exists; stop and delete it first (it is not this run's)" >&2
-	exit 1
-fi
-
 cleanup() {
 	status=$?
 	trap - EXIT INT TERM
-	if [ "${LODGE_E2E_KEEP:-0}" = 1 ]; then
-		echo "run.sh: keeping $name (LODGE_E2E_KEEP=1)" >&2
-	else
-		incus delete -f "$name" >/dev/null 2>&1 || true
+	if [ "$launched" = 1 ]; then
+		instance_delete "$name" "$token"
 	fi
 	exit "$status"
 }
 trap cleanup EXIT INT TERM
 
+# The lifecycle guard runs first, against a fake incus: a failed launch must
+# delete nothing, and only this invocation's instance may be removed.
+sh "$repo/dev/extension-e2e/guards/instance-guard.sh"
+
 echo "run.sh: starting $name ($image)"
-incus launch --ephemeral "minideb:$image" "$name" >/dev/null
-incus config set "$name" user.owner=lodge >/dev/null
+if ! instance_launch "$name" "$image" "$token"; then
+	echo "run.sh: the launch failed; nothing was created to delete" >&2
+	exit 1
+fi
+launched=1
 
 echo "run.sh: installing Chromium, Firefox ESR and Node"
 incus exec "$name" -- env DEBIAN_FRONTEND=noninteractive sh -c '
@@ -89,6 +98,9 @@ incus file push -r "$repo/dev/extension-e2e/runner/." "$name/srv/runner/" >/dev/
 for f in /srv/ext/background.js /srv/ext/harness.js; do
 	incus exec "$name" -- node --check "$f"
 done
+
+echo "run.sh: the register guard"
+incus exec "$name" -- node --test /srv/runner/guards.test.mjs
 
 base=${LODGE_BASE:-$(git -C "$repo" rev-parse origin/main)}
 head=${LODGE_HEAD:-$(git -C "$repo" rev-parse HEAD)}
