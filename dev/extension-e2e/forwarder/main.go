@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -31,11 +32,11 @@ import (
 // entry is one request the browsers made through the forwarder.
 //
 // Time is fixed-width (9 fractional digits) and TimeNS is the same instant
-// in Unix nanoseconds, so the runner orders and windows requests without
-// parsing a trimmed RFC 3339 stamp.
+// in Unix nanoseconds as a decimal string, so the runner orders and windows
+// requests exactly: 1.8e18 does not survive a JSON number's float64.
 type entry struct {
 	Time         string `json:"time"`
-	TimeNS       int64  `json:"time_ns"`
+	TimeNS       string `json:"time_ns"`
 	Target       string `json:"target"`
 	Method       string `json:"method"`
 	Path         string `json:"path"`
@@ -84,7 +85,7 @@ func newHandler(log *logger) http.Handler {
 		now := time.Now().UTC()
 		e := entry{
 			Time:         now.Format("2006-01-02T15:04:05.000000000Z07:00"),
-			TimeNS:       now.UnixNano(),
+			TimeNS:       strconv.FormatInt(now.UnixNano(), 10),
 			Method:       r.Method,
 			Host:         r.Host,
 			Origin:       r.Header.Get("Origin"),

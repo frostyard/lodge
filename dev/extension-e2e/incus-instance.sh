@@ -13,17 +13,29 @@ new_instance_name() {
 	printf '%s-%s-%s' "$1" "$$" "$(date +%s)"
 }
 
+# new_instance_token prints this invocation's ownership token: 16 random
+# bytes. It is independent of the instance name, so an instance that merely
+# has the same name is not mistaken for this run's.
+new_instance_token() {
+	od -An -N16 -tx1 /dev/urandom | tr -d ' \n'
+}
+
 # instance_launch NAME IMAGE TOKEN launches the ephemeral instance, with the
-# invocation's token and owner in its config. It fails when Incus fails; no
-# instance is ours then, and nothing is left to delete.
+# invocation's token and owner in its config. If Incus fails, the launch may
+# still have created the instance before failing to start it: reclaim it only
+# when it carries this invocation's token, and report failure either way.
 instance_launch() {
 	name=$1
 	image=$2
 	token=$3
-	${INCUS:-incus} launch --ephemeral \
+	if ${INCUS:-incus} launch --ephemeral \
 		--config user.owner=lodge \
 		--config "user.run=$token" \
-		"minideb:$image" "$name" >/dev/null
+		"minideb:$image" "$name" >/dev/null; then
+		return 0
+	fi
+	instance_delete "$name" "$token"
+	return 1
 }
 
 # instance_delete NAME TOKEN deletes the instance only if it is the one this

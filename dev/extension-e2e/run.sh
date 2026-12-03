@@ -25,7 +25,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 # The instance name is this invocation's alone: cleanup deletes only the
 # instance it launched, and only while its run token is the one it set.
 name=$(new_instance_name "${LODGE_E2E_INSTANCE:-lodge-extension-e2e}")
-token=$name
+token=$(new_instance_token)
 launched=0
 port1=${LODGE_E2E_PORT1:-8600}
 port2=${LODGE_E2E_PORT2:-8610}
@@ -62,7 +62,7 @@ sh "$repo/dev/extension-e2e/guards/instance-guard.sh"
 
 echo "run.sh: starting $name ($image)"
 if ! instance_launch "$name" "$image" "$token"; then
-	echo "run.sh: the launch failed; nothing was created to delete" >&2
+	echo "run.sh: the launch failed; a partial instance is reclaimed only if it carries this run's token" >&2
 	exit 1
 fi
 launched=1
@@ -99,8 +99,8 @@ for f in /srv/ext/background.js /srv/ext/harness.js; do
 	incus exec "$name" -- node --check "$f"
 done
 
-echo "run.sh: the register guard"
-incus exec "$name" -- node --test /srv/runner/guards.test.mjs
+echo "run.sh: the register and flow guards"
+incus exec "$name" -- node --test /srv/runner/guards.test.mjs /srv/runner/flow.test.mjs
 
 base=${LODGE_BASE:-$(git -C "$repo" rev-parse origin/main)}
 head=${LODGE_HEAD:-$(git -C "$repo" rev-parse HEAD)}

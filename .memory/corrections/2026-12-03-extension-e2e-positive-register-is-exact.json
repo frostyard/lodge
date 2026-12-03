@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "dev/extension-e2e: the positive run's register answer and wire checks",
+  "correction": "A held-permission run accepts only an exact HTTP 403 refusal or HTTP 201; a browser-blocked or missing answer is a failure. The wire counts are checked whatever the register verdict or stage state was, so a blocked register cannot skip them: any OPTIONS stops the run for ADR-0026, and exactly 1 POST /oauth/register must reach lodge.",
+  "evidence": "cross-review round 2, blocking B2 at b3a4e8a: a blocked registration produced no failure and, because the register stage was not marked reached, skipped the OPTIONS and POST checks. flow.mjs now validates the wire independently of the verdict; flow.test.mjs drives the real flow with a fake browser and captured forwarder lines (refused OPTIONS then blocked, blocked alone, exact 403, the negative control, and the final-millisecond window), and the older flow fails those cases.",
+  "promoted_to": ""
+}
