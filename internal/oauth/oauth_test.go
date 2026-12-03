@@ -361,6 +361,72 @@ func TestSweep(t *testing.T) {
 	}
 }
 
+// TestTokenAnswersInvalidClientForAnUnknownOrRevokedClient checks the token
+// endpoint's answer to 1 well-formed public-client refresh request for each
+// kind of client lodge does not know: 401 invalid_client. A client lodge knows
+// answers 400 invalid_grant for a token it never issued
+// (docs/specs/oauth.md, Tokens).
+func TestTokenAnswersInvalidClientForAnUnknownOrRevokedClient(t *testing.T) {
+	ctx := t.Context()
+	s, c := testServer(t)
+	f := &flow{t: t, s: s}
+	// The refresh token is outside lodge's token grammar, so no issued token
+	// has it: only the client's state decides the answer.
+	const sentinel = "frostmarks-client-check"
+	probe := func(clientID string) result {
+		return f.token(url.Values{"grant_type": {"refresh_token"}, "client_id": {clientID},
+			"refresh_token": {sentinel}})
+	}
+	check := func(t *testing.T, name string, got result, status int, code string) {
+		t.Helper()
+		var out struct {
+			Error string `json:"error"`
+		}
+		if err := jsonUnmarshal([]byte(got.body), &out); err != nil {
+			t.Fatalf("%s: the body is not JSON: %v (%q)", name, err, got.body)
+		}
+		if got.status != status || out.Error != code {
+			t.Errorf("%s = %d %q, want %d %q (%q)", name, got.status, out.Error, status, code, got.body)
+		}
+	}
+
+	// An ID never registered.
+	check(t, "an unknown client", probe("lgc_aaaaaaaaaaaaaaaaaaaaaa"), http.StatusUnauthorized, "invalid_client")
+
+	// A client revoked through RevokeClient: its row is marked, and its
+	// tokens are gone.
+	const revoked = "lgc_bbbbbbbbbbbbbbbbbbbbbb"
+	insertClient(t, s, revoked, "revoked", "chani")
+	if err := s.RevokeClient(ctx, revoked); err != nil {
+		t.Fatalf("RevokeClient: %v", err)
+	}
+	if _, err := s.store.GetClient(ctx, revoked); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the revoked client is still known: %v", err)
+	}
+	check(t, "a revoked client", probe(revoked), http.StatusUnauthorized, "invalid_client")
+
+	// A known client: the token is unknown, not the client.
+	const known = "lgc_cccccccccccccccccccccc"
+	insertClient(t, s, known, "known", "chani")
+	check(t, "a known client", probe(known), http.StatusBadRequest, "invalid_grant")
+
+	// An unbound client registered 25 hours ago: the sweep deletes it, so the
+	// token endpoint no longer knows it.
+	const unbound = "lgc_dddddddddddddddddddddd"
+	insertClient(t, s, unbound, "unbound", nil)
+	if _, err := s.db.ExecContext(ctx, `UPDATE oauth_clients SET registered_at = ? WHERE id = ?`,
+		stamp(c.t.Add(-25*time.Hour)), unbound); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatalf("Sweep: %v", err)
+	}
+	if _, err := s.store.GetClient(ctx, unbound); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("the swept unbound client is still known: %v", err)
+	}
+	check(t, "a swept unbound client", probe(unbound), http.StatusUnauthorized, "invalid_client")
+}
+
 // TestKeys checks that lodge makes its two keys once.
 func TestKeys(t *testing.T) {
 	s, _ := testServer(t)

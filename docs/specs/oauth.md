@@ -149,6 +149,12 @@ client's `client_id`:
 - An access token lives **1 hour** (`expires_in` 3600), a refresh token
   **30 days**. Every grant returns both, and `scope`, the scopes the
   consent approved.
+- **A client lodge does not know is `invalid_client`:** a well-formed
+  public-client refresh request (`grant_type=refresh_token`, `client_id`,
+  `refresh_token`) answers **401** with JSON `error` `invalid_client` when
+  `client_id` was never registered, was revoked, or was an unbound client
+  deleted by the 24-hour sweep. A client lodge knows answers 400
+  `invalid_grant` for a refresh token it did not issue.
 - Errors are fosite's JSON (RFC 6749, section 5.2), without debug detail.
 
 `POST /oauth/revoke` (RFC 7009) takes `token`, an optional
