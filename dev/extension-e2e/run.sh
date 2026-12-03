@@ -7,10 +7,11 @@
 #
 #   make extension-e2e
 #
-# The runner writes build/extension-e2e/report.{json,md}. Against unchanged
-# lodge it shows each browser's host permission granted and POST
-# /oauth/register refused with 403 "browsers may not call lodge's OAuth
-# routes"; ADR-0026's later steps are reported as unexercised.
+# The runner writes build/extension-e2e/report.{json,md}. A positive run
+# requires POST /oauth/register to answer 201 and every checked stage through
+# revoke; unchanged lodge refuses register with 403 "browsers may not call
+# lodge's OAuth routes", which is reported as a refusal and fails the run.
+# P1-S1's baseline run is kept at that step's committed revision.
 #
 # The sandbox rules are in /var/lib/openbot/OpenBot/Shared/incus-sandbox.md:
 # an ephemeral instance, deleted at the end; never stop another one. The

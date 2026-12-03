@@ -3,14 +3,15 @@
 // in frostyard/frostmarks, P1-S1).
 //
 // The harness extension does the design's setup through the real lodge
-// development build. On unchanged main it stops at POST /oauth/register,
-// which lodge refuses with 403 "browsers may not call lodge's OAuth
-// routes"; the later steps exist and are reported as unexercised.
+// development build. A positive run requires 201 at POST /oauth/register and
+// every checked stage through revoke; unchanged lodge's 403 is reported as a
+// refusal and fails the run. P1-S1's baseline run is kept at that step's
+// committed revision.
 //
 // Each browser runs twice: a positive run that holds the host permission
-// (exactly 403 or 201 accepted, no OPTIONS, exactly 1 POST on the wire), and
-// a negative control with no host permission (the browser blocks the POST
-// after a refused preflight). flow.mjs holds both, register.mjs decides what
+// (201, every stage through revoke, no OPTIONS, exactly 1 POST on the wire),
+// and a negative control with no host permission (the browser blocks the
+// POST after a refused preflight). flow.mjs holds both, register.mjs decides what
 // a register answer means, and the guards under runner/ check the rules
 // without a browser.
 
@@ -98,7 +99,7 @@ async function runInstance(kind, driver) {
 
 function markdown(report) {
 	const lines = [];
-	lines.push("# Browser-extension checks: P1-S1");
+	lines.push("# Browser-extension checks: extension origins (P1-S2)");
 	lines.push("");
 	lines.push(`- lodge base: ${env.LODGE_BASE ?? "unknown"}`);
 	lines.push(`- lodge head: ${env.LODGE_HEAD ?? "unknown"}`);
