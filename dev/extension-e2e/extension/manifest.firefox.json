@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "lodge extension e2e (Firefox)",
+  "version": "0.0.0",
+  "description": "The minimal extension of lodge's extension checks; it runs in the browser checks only.",
+  "browser_specific_settings": {
+    "gecko": { "id": "extension-e2e@lodge.frostyard.invalid", "strict_min_version": "140" }
+  },
+  "permissions": ["storage", "identity"],
+  "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*", "http://localhost/*"],
+  "background": { "scripts": ["background.js"] }
+}

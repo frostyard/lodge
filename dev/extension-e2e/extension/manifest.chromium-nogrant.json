@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "lodge extension e2e (Chromium)",
+  "version": "0.0.0",
+  "description": "The minimal extension of lodge's extension checks; it runs in the browser checks only.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm1ptitMWQXi7dXoCGGdUbtBORwe2L8Tkq/6UGRJQcTNYpltCHPHb2kDmwoWGEFgSsZvhpn4giXDMdGh333A2yZffjTxhOsIg0e0618r+z2YrXUk+jdMiKnXLTfes4ua0+NTGFHjRa+xVkj1MmcnMuP87dwP7YJrNIuGJPTEDV7tWWB7yU5QtvktozguKjxSUtC/VE4KHEfKLX9uoDKPVec34HeBTV9YKCnLx3sWdKK9ZXpRmGVUdCQr6WiuJJYWAuvpkM7iHcxTAy9ojhkikNX3C135I87dHDuIBGsVchTeM3SpBRBk77Ww1exccUUAgyzNbZmTkPLQNXI5P+9rz1QIDAQAB",
+  "permissions": [
+    "storage",
+    "identity"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

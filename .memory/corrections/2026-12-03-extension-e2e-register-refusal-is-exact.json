@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "dev/extension-e2e: reading a POST /oauth/register answer",
+  "correction": "A register answer is a refusal only as HTTP 403 with exactly \"browsers may not call lodge's OAuth routes\", and only HTTP 201 registers a client. Any other status, message or missing answer is a failure, not a refusal and not a pass.",
+  "evidence": "cross-review round 1, blocking B1 at da435cea: runner/main.mjs reported 401, 404 and 500 register answers as pass. classifyRegister in runner/register.mjs now decides, and runner/guards.test.mjs covers 401, 404, 500, a wrong-text 403, the exact 403, 201, a non-201 success, a blocked request and no answer; the looser classifier fails that guard.",
+  "promoted_to": ""
+}

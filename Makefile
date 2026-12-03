@@ -1,4 +1,4 @@
-.PHONY: help build e2e-build mcp-e2e dist install fmt lint lint-version-check test race cross verify check ci clean client-check client-fmt client-changelog-advisory client-changelog-check test-changelog ui-check ui-fmt shell-check shell-fmt shell-build site site-serve vulncheck deb deb-check bump svu-version-check
+.PHONY: help build e2e-build mcp-e2e extension-e2e dist install fmt lint lint-version-check test race cross verify check ci clean client-check client-fmt client-changelog-advisory client-changelog-check test-changelog ui-check ui-fmt shell-check shell-fmt shell-build site site-serve vulncheck deb deb-check bump svu-version-check
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -182,6 +182,16 @@ shell-build: ## Build the shell into shell/dist/ (nsl)
 # They need the network for their pinned packages, so no gate runs them.
 mcp-e2e: e2e-build ## Run the MCP gateway's end-to-end tests with pi-mcp and MCP Inspector (nsl)
 	$(IN_NSL) 'dev/mcp-e2e/run.sh'
+
+# The browser-extension checks (frostmarks' docs/plans/0002-browser-extension.md,
+# P1-S1): the development build, the logging forwarder and the harness
+# extension, run in an ephemeral Incus sandbox container with Chromium and
+# Firefox ESR. It needs Incus and the network (packages), so no gate runs it.
+build/extension-e2e-forwarder: $(wildcard dev/extension-e2e/forwarder/*.go) ## Build the browser-extension checks' logging forwarder
+	CGO_ENABLED=0 go build -trimpath -o build/extension-e2e-forwarder ./dev/extension-e2e/forwarder
+
+extension-e2e: e2e-build build/extension-e2e-forwarder ## Run the browser-extension checks in the Incus sandbox (Chromium, Firefox ESR)
+	LODGE_BASE=$$(git rev-parse origin/main) LODGE_HEAD=$$(git rev-parse HEAD) dev/extension-e2e/run.sh
 
 # The documentation site (site/, core ADR-0070), built with pinned ProperDocs
 # and MaterialX in a Python venv under build/. No gate (check, verify, ci)
