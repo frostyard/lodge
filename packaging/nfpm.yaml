@@ -10,8 +10,8 @@ priority: optional
 maintainer: Brian Ketelsen <bketelsen@gmail.com>
 description: |-
   lodge, the tailnet-only web shell for frostyard's first-party apps.
-  It gives frostnotes, frostmail, frostread and Porter one address, a
-  quick switcher and the shared inference layer. Built for Snosi's
+  It gives frostnotes, frostmail and Porter one address, a quick
+  switcher and the shared inference layer. Built for Snosi's
   sysext lodge (ADR-0058).
 vendor: frostyard
 homepage: https://github.com/frostyard/lodge
