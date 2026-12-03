@@ -47,6 +47,7 @@ frostyard/core's
 - [0024 — Agents reach apps on hearth through 1 MCP gateway](adr/0024-agents-reach-apps-on-hearth-through-one-mcp-gateway.md) (Proposed)
 - [0025 — Allow WebAssembly in app frames](adr/0025-allow-webassembly-in-app-frames.md) (Proposed)
 - [0026 — Admit browser-extension origins on the OAuth and gateway routes](adr/0026-admit-browser-extension-origins-on-the-oauth-and-gateway-routes.md) (Proposed)
+- [0027 — The UI package moves to frostui](adr/0027-the-ui-package-moves-to-frostui.md) (Proposed)
 
 ### Design
 
