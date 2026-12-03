@@ -1,0 +1,312 @@
+// Runs the browser-extension checks' P1-S1 flow in headless Chromium and
+// Firefox ESR, and writes the report (docs/plans/0002-browser-extension.md
+// in frostyard/frostmarks, P1-S1).
+//
+// The harness extension does the design's setup through the real lodge
+// development build. On unchanged main it stops at POST /oauth/register,
+// which lodge refuses with 403 "browsers may not call lodge's OAuth
+// routes"; the later steps exist and are reported as unexercised. If lodge
+// admits the extension's origin, the flow goes on through the sign-in, the
+// access request, the tools, a call and revoke.
+//
+// It fails visibly on an unexpected status, a missing host permission, or
+// an OPTIONS request from either browser: ADR-0026 stops at that point.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ChromiumDriver } from "./chromium.mjs";
+import { FirefoxDriver } from "./firefox.mjs";
+
+const EXPECTED_REFUSAL = "browsers may not call lodge's OAuth routes";
+const STAGES = [
+	"address",
+	"permission",
+	"register",
+	"signin",
+	"initialize",
+	"tools",
+	"access",
+	"tools-after-approval",
+	"call",
+	"refresh",
+	"revoke",
+];
+
+const env = process.env;
+const origins = (env.LODGE_ORIGINS ?? "http://127.0.0.1:8600,http://127.0.0.1:8610").split(",");
+const forwarderLog = env.FORWARDER_LOG;
+const reportDir = env.REPORT_DIR ?? ".";
+const chromiumDir = env.EXTENSION_CHROMIUM ?? "../extension-chromium";
+const firefoxDir = env.EXTENSION_FIREFOX ?? "../extension-firefox";
+const proxy = env.FORWARDER_ADDR ?? "http://127.0.0.1:8608";
+
+const failures = [];
+const fail = (text) => {
+	failures.push(text);
+	console.error(`extension-e2e: FAIL: ${text}`);
+};
+const step = (text) => console.log(`extension-e2e: ${text}`);
+
+// turns reads the forwarder's JSON lines in [from, to] for one origin.
+function turns(origin, from, to) {
+	if (!forwarderLog) return [];
+	const target = new URL(origin).host;
+	const lines = readFileSync(forwarderLog, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => JSON.parse(line));
+	return lines.filter((e) => e.target === target && e.time >= from && e.time <= to);
+}
+
+function rows(entries) {
+	return entries.map((e) => ({
+		method: e.method,
+		path: e.path,
+		origin: e.origin ?? "",
+		secFetchSite: e.sec_fetch_site ?? "",
+		status: e.status ?? 0,
+	}));
+}
+
+async function waitOutcome(driver, id, what) {
+	const start = Date.now();
+	for (;;) {
+		const out = await driver.eval(`window.e2e.outcome(${id})`);
+		if (out.done) return out;
+		if (Date.now() - start > 120_000) throw new Error(`timeout waiting for ${what}`);
+		await new Promise((r) => setTimeout(r, 200));
+	}
+}
+
+// runFlow drives the extension at 1 lodge address, and records what was
+// reached.
+async function runFlow(driver, origin, { grant }) {
+	const started = new Date().toISOString();
+	const run = { origin, stages: [], requests: [], options: 0, permission: {}, register: {}, pass: true };
+	const reached = new Set();
+	const stage = (name, status, detail = {}) => {
+		run.stages.push({ stage: name, status, ...detail });
+		if (status === "done" || status === "refused") reached.add(name);
+	};
+
+	const addr = await driver.eval(`window.e2e.run("address", { origin: ${JSON.stringify(origin)} })`);
+	if (!addr.ok) {
+		fail(`${driver.name} ${origin}: address refused: ${addr.message}`);
+		run.pass = false;
+		return run;
+	}
+	stage("address", "done", { pattern: addr.pattern });
+
+	if (grant) {
+		await driver.eval(`window.e2e.prime(${JSON.stringify(origin)})`);
+		await driver.click("#connect");
+		const got = await (async () => {
+			const start = Date.now();
+			for (;;) {
+				const g = await driver.eval("window.e2e.grant()");
+				if (g.state === "done") return g;
+				if (Date.now() - start > 60_000) return { state: "done", error: "timeout" };
+				await new Promise((r) => setTimeout(r, 100));
+			}
+		})();
+		run.permission.asked = true;
+		run.permission.gesture = driver.permissionNote;
+		run.permission.grant = got.granted === true;
+		if (got.error) run.permission.error = got.error;
+		if (got.granted !== true) fail(`${driver.name} ${origin}: the browser did not grant the host permission: ${got.error ?? ""}`);
+	}
+
+	const perm = await driver.eval('window.e2e.run("permission")');
+	run.permission.pattern = perm.pattern;
+	run.permission.contains = perm.granted === true;
+	if (perm.granted !== true) {
+		fail(`${driver.name} ${origin}: permissions.contains is false for ${perm.pattern}`);
+		run.pass = false;
+	}
+	stage("permission", "done", { pattern: perm.pattern, contains: perm.granted === true });
+
+	const reg = await driver.eval('window.e2e.run("register")');
+	run.register = { ok: reg.ok, status: reg.status, message: reg.message };
+	if (reg.ok) {
+		stage("register", "done", { status: reg.status, clientId: reg.clientId, redirectUri: reg.redirectUri });
+	} else {
+		stage("register", "refused", { status: reg.status, message: reg.message });
+		if (reg.status === 403 && reg.message !== EXPECTED_REFUSAL) {
+			fail(`${driver.name} ${origin}: register refused with ${reg.status} "${reg.message}", not "${EXPECTED_REFUSAL}"`);
+		}
+	}
+
+	if (reg.ok) {
+		// The sign-in: the background opens the web-auth flow, and the
+		// runner approves lodge's consent page in that window.
+		const signin = await driver.eval('window.e2e.start("signin")');
+		await driver.approveConsent();
+		const signed = await waitOutcome(driver, signin, "the sign-in");
+		stage("signin", signed.ok ? "done" : "failed", signed.ok ? { scope: signed.scope } : { message: signed.message });
+		if (!signed.ok) fail(`${driver.name} ${origin}: sign-in failed: ${signed.message}`);
+
+		if (signed.ok) {
+			const init = await driver.eval('window.e2e.run("initialize")');
+			stage("initialize", init.ok ? "done" : "failed", init.ok ? { server: init.server } : { message: init.message });
+			if (!init.ok) fail(`${driver.name} ${origin}: MCP initialize failed: ${init.message}`);
+
+			const before = await driver.eval('window.e2e.run("tools")');
+			stage("tools", before.ok ? "done" : "failed", { tools: before.tools ?? [] });
+			if (!before.ok) fail(`${driver.name} ${origin}: tools/list failed: ${before.message}`);
+
+			const access = await driver.eval('window.e2e.start("access")');
+			await driver.approveConsent();
+			const asked = await waitOutcome(driver, access, "the access request");
+			stage("access", asked.ok ? "done" : "failed", asked.ok ? { request: asked.request } : { message: asked.message });
+			if (!asked.ok) fail(`${driver.name} ${origin}: request_access failed: ${asked.message}`);
+
+			const after = await driver.eval('window.e2e.run("tools")');
+			const names = after.tools ?? [];
+			stage("tools-after-approval", names.includes("notelite_list_notes") ? "done" : "failed", { tools: names });
+			if (!names.includes("notelite_list_notes")) {
+				fail(`${driver.name} ${origin}: notelite_list_notes is not listed after the approval: ${JSON.stringify(names)}`);
+			}
+
+			const call = await driver.eval(
+				`window.e2e.run("call", { name: "notelite_list_notes", args: { folder: "/" } })`,
+			);
+			stage("call", call.ok ? "done" : "failed", { tool: call.tool, status: call.status, text: call.text });
+			if (!call.ok) fail(`${driver.name} ${origin}: notelite_list_notes failed: ${call.text}`);
+
+			const refreshed = await driver.eval('window.e2e.run("refresh")');
+			stage("refresh", refreshed.ok ? "done" : "failed", { status: refreshed.status, message: refreshed.message });
+			if (!refreshed.ok) fail(`${driver.name} ${origin}: refresh failed: ${refreshed.message}`);
+
+			const revoked = await driver.eval('window.e2e.run("revoke")');
+			stage("revoke", revoked.ok ? "done" : "failed", { status: revoked.status, message: revoked.message });
+			if (!revoked.ok) fail(`${driver.name} ${origin}: revoke failed: ${revoked.message}`);
+		}
+	}
+
+	// Every stage not reached is named as unexercised.
+	for (const name of STAGES) {
+		if (!reached.has(name)) {
+			run.stages.push({ stage: name, status: "unexercised", why: "the flow stopped at register" });
+		}
+	}
+
+	const ended = new Date().toISOString();
+	const entries = turns(origin, started, ended);
+	run.requests = rows(entries);
+	run.options = entries.filter((e) => e.method === "OPTIONS").length;
+	if (run.options > 0) {
+		fail(`${driver.name} ${origin}: ${run.options} OPTIONS request(s) with the host permission granted; ADR-0026 stops here`);
+	}
+	run.pass = run.pass && failures.length === 0;
+	return run;
+}
+
+async function runBrowser(driver, extDir) {
+	const report = { name: driver.name, runs: [] };
+	try {
+		await driver.start();
+		report.version = driver.version;
+		report.extension = driver.extension;
+		step(`${driver.name} ${driver.version} started`);
+		await driver.harness();
+		let granted = false;
+		for (const [i, origin] of origins.entries()) {
+			const run = await runFlow(driver, origin, { grant: i === 0 && !granted });
+			granted = granted || run.permission.contains === true;
+			report.runs.push(run);
+		}
+	} catch (err) {
+		report.error = String(err?.message ?? err);
+		fail(`${driver.name}: ${report.error}`);
+	} finally {
+		await driver.stop().catch(() => {});
+	}
+	return report;
+}
+
+function markdown(report) {
+	const lines = [];
+	lines.push(`# Browser-extension checks: P1-S1`);
+	lines.push("");
+	lines.push(`- lodge base: ${env.LODGE_BASE ?? "unknown"}`);
+	lines.push(`- lodge head: ${env.LODGE_HEAD ?? "unknown"}`);
+	lines.push(`- forwarder: ${proxy} (the browsers' proxy; it rewrites no header)`);
+	lines.push("");
+	for (const b of report.browsers) {
+		lines.push(`## ${b.name} ${b.version ?? ""}`);
+		if (b.error) lines.push(`- error: ${b.error}`);
+		for (const run of b.runs) {
+			lines.push("");
+			lines.push(`### ${run.origin}`);
+			lines.push(
+				`- host permission: asked=${Boolean(run.permission.asked)} (${run.permission.gesture ?? "not asked"}), ` +
+					`pattern=${run.permission.pattern ?? ""}, permissions.contains=${run.permission.contains}`,
+			);
+			lines.push(
+				`- register: ${run.register.ok ? "accepted" : "refused"} status=${run.register.status ?? ""} ` +
+					`message=${JSON.stringify(run.register.message ?? "")}`,
+			);
+			lines.push(`- OPTIONS requests: ${run.options}`);
+			lines.push("");
+			lines.push("| method | path | Origin | Sec-Fetch-Site | status |");
+			lines.push("| --- | --- | --- | --- | --- |");
+			for (const r of run.requests) {
+				lines.push(`| ${r.method} | ${r.path} | ${r.origin || "—"} | ${r.secFetchSite || "—"} | ${r.status} |`);
+			}
+			lines.push("");
+			lines.push("| stage | status |");
+			lines.push("| --- | --- |");
+			for (const s of run.stages) {
+				const detail = s.message ? `: ${s.message}` : s.status === "unexercised" ? `: ${s.why}` : "";
+				lines.push(`| ${s.stage} | ${s.status}${detail} |`);
+			}
+		}
+	}
+	lines.push("");
+	lines.push(failures.length === 0 ? "Result: pass" : `Result: FAIL (${failures.length})`);
+	return lines.join("\n") + "\n";
+}
+
+async function main() {
+	const report = {
+		generated: new Date().toISOString(),
+		base: env.LODGE_BASE,
+		head: env.LODGE_HEAD,
+		proxy,
+		browsers: [],
+	};
+	report.browsers.push(
+		await runBrowser(
+			new ChromiumDriver({
+				executable: env.CHROMIUM ?? "chromium",
+				extensionDir: chromiumDir,
+				proxy,
+			}),
+			chromiumDir,
+		),
+	);
+	report.browsers.push(
+		await runBrowser(
+			new FirefoxDriver({
+				executable: env.FIREFOX ?? "firefox-esr",
+				extensionDir: firefoxDir,
+				proxy,
+				port: Number(env.FIREFOX_PORT ?? 9222),
+			}),
+			firefoxDir,
+		),
+	);
+	report.pass = failures.length === 0;
+	report.failures = failures;
+	mkdirSync(reportDir, { recursive: true });
+	writeFileSync(join(reportDir, "report.json"), JSON.stringify(report, null, 2) + "\n");
+	writeFileSync(join(reportDir, "report.md"), markdown(report));
+	console.log("");
+	console.log(markdown(report));
+	if (!report.pass) {
+		console.error(`extension-e2e: ${failures.length} failure(s)`);
+		process.exit(1);
+	}
+}
+
+await main();
