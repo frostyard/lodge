@@ -169,12 +169,12 @@ importers:
       '@fontsource-variable/inter':
         specifier: 5.3.0
         version: 5.3.0
+      '@frostyard/frostui':
+        specifier: github:frostyard/frostui#suite/v0.8.0&path:suite/web
+        version: https://codeload.github.com/frostyard/frostui/tar.gz/0cef0967ce630533b53a4b92c36d702ae3149536#path:suite/web
       '@frostyard/lodge-client':
         specifier: link:../client
         version: link:../client
-      '@frostyard/lodge-ui':
-        specifier: link:../ui
-        version: link:../ui
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.9
@@ -265,6 +265,21 @@ packages:
 
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
+
+  '@frostyard/frostui@https://codeload.github.com/frostyard/frostui/tar.gz/0cef0967ce630533b53a4b92c36d702ae3149536#path:suite/web':
+    resolution: {gitHosted: true, integrity: sha512-38QyduJcb3KF7GFmyjYgVydyMBxjHYyRSM1Fy7y21Axlc3bzYMZaANEBa91k0/KuuHMHWc1oHNK0cBUMVbq0+w==, path: suite/web, tarball: https://codeload.github.com/frostyard/frostui/tar.gz/0cef0967ce630533b53a4b92c36d702ae3149536}
+    version: 0.8.0
+    peerDependencies:
+      lucide-react: ^1
+      react: ^19
+      react-dom: ^19
+    peerDependenciesMeta:
+      lucide-react:
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@jridgewell/resolve-uri@3.1.2':
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
@@ -869,6 +884,10 @@ snapshots:
     optional: true
 
   '@fontsource-variable/inter@5.3.0': {}
+
+  '@frostyard/frostui@https://codeload.github.com/frostyard/frostui/tar.gz/0cef0967ce630533b53a4b92c36d702ae3149536#path:suite/web':
+    dependencies:
+      '@fontsource-variable/inter': 5.3.0
 
   '@jridgewell/resolve-uri@3.1.2': {}
 

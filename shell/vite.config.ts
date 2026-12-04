@@ -12,9 +12,9 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     target: "es2022",
   },
-  // The theme-color test reads the UI package's tokens (link:../ui), which
-  // sit outside the root that Vite serves by default.
-  server: { fs: { allow: [".", "../ui"] } },
+  // The theme-color test reads frostui's tokens from the pinned package in
+  // node_modules, inside the root that Vite serves.
+  server: { fs: { allow: ["."] } },
   test: {
     // Vitest gives CSS as empty text, ?raw too: the theme-color test reads
     // the UI package's tokens as they are.
