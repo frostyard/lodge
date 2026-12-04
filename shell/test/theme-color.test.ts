@@ -2,7 +2,7 @@
 // UI package's tokens (docs/specs/shell.md, Colours and type;
 // docs/adr/0008-lodge-installs-as-one-home-screen-app.md). A mobile browser
 // takes the metas over the manifest, so all 3 must agree with the token.
-import tokens from "@frostyard/lodge-ui/tokens.css?raw";
+import tokens from "@frostyard/frostui/tokens.css?raw";
 import { describe, expect, it } from "vitest";
 import html from "../index.html?raw";
 import manifest from "../public/manifest.webmanifest?raw";

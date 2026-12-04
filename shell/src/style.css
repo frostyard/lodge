@@ -4,18 +4,17 @@
    400 px panel on the right from 600 pixels, never over half the window,
    and a full-height sheet below.
 
-   The look comes from @frostyard/lodge-ui (docs/specs/shell.md, Colours;
+   The look comes from @frostyard/frostui (docs/specs/shell.md, Colours;
    lodge ADR-0018): its tokens, its base layer and Inter. The base layer
    sets the shell's 13px on 18px, as it does every app's (Brian, 2026-10-21);
    the shell does not take a larger size back. Its chrome is sized from the
    package's density tokens (--control-h, --row-h, --pad-x), which grow on a
    coarse pointer. The shell sets data-theme, which the tokens read, so one
    block maps the shell's own names to them for both schemes. Inter is the
-   package's dependency, but a `link:` dependency brings no node_modules of
-   its own, so main.ts imports the font itself (the package's fonts.css
-   would do it). */
-@import "@frostyard/lodge-ui/tokens.css";
-@import "@frostyard/lodge-ui/base.css";
+   package's dependency, and main.ts imports the font itself (the package's
+   fonts.css would do it). */
+@import "@frostyard/frostui/tokens.css";
+@import "@frostyard/frostui/base.css";
 
 :root {
   --bg: var(--bg-window);
