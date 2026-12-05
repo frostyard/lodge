@@ -117,4 +117,4 @@ The ratios now, in the same order (window / sidebar / toolbar / banner):
 - Shapes: [specs/ui-package.md](../specs/ui-package.md#tokens), [design/overview.md](../design/overview.md#the-kit-and-the-client), [the roadmap](../plans/0001-roadmap.md)
 - Builds on: [ADR-0018](0018-a-ui-package-beside-the-client.md), [ADR-0019](0019-the-accent-is-frostyards-cold-blue.md)
 - WCAG 2.x's contrast minimum: [1.4.3 Contrast (Minimum)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-minimum.html)
-- The package's history: [ui/CHANGELOG.md](../../ui/CHANGELOG.md)
+- The package's history: [ui/CHANGELOG.md](https://github.com/frostyard/lodge/blob/ui/v0.7.1/ui/CHANGELOG.md)
