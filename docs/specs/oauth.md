@@ -157,6 +157,19 @@ client's `client_id`:
   `invalid_grant` for a refresh token it did not issue.
 - Errors are fosite's JSON (RFC 6749, section 5.2), without debug detail.
 
+The contract test for the unknown-client answer uses the refresh-token
+sentinel `frostmarks-client-check`, which lodge deliberately never issues
+and which sits outside lodge's token grammar, and it omits `resource`. The
+token handler checks posted `resource` parameters (RFC 8707) before client
+authentication: an omitted one is allowed, and a supplied one must be
+lodge's issuer or under it. A foreign `resource` is refused with 400
+`invalid_request` before authentication, distinct from the 401
+`invalid_client` for an unknown or revoked client; the test's
+known-client control is 400 `invalid_grant` for the sentinel. See
+`TestTokenAnswersInvalidClientForAnUnknownOrRevokedClient` in
+`internal/oauth/oauth_test.go`: it exercises the client answers, not
+foreign-resource rejection.
+
 `POST /oauth/revoke` (RFC 7009) takes `token`, an optional
 `token_type_hint` and `client_id`. Revoking an access token or a refresh
 token revokes its family: every token of the approval that issued it
