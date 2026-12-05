@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-05",
+  "scope": "node-types-guard",
+  "correction": "the @types/node guard must prove its manifest scan covered every npm manifest before it accepts a pin count, so a broken package.json filter cannot pass as zero pins",
+  "evidence": "lodge#136, cross-review (claude-sonnet-5-5) round 2, finding B1: with a mismatched @types/node pin in shell/package.json TestNodeTypesFollowsNodeRuntime passes when its package.json filter matches nothing; reproduced in a scratch worktree, where the pre-fix guard passes and the fixed guard fails naming the 3 unread manifests",
+  "promoted_to": "internal/workflowcheck/nodetypes_test.go"
+}

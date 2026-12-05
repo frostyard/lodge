@@ -12,9 +12,12 @@
 # shell-check), as CI does.
 #
 # The commit prefix is build (or ci): svu reads it as a patch, not a feature.
-# @types/node follows the Node major of NODE_VERSION; internal/workflowcheck
-# checks it, and a Node major moves by hand with its types. The ignore
-# covers every directory of the npm entry; dev/mcp-e2e has no @types/node.
+# @types/node, where a manifest declares it, follows the Node major of
+# NODE_VERSION; internal/workflowcheck checks every pin and requires its scan to
+# cover every npm manifest, and a Node major moves by hand with its types. The
+# ignore covers every directory of the npm entry; no manifest declares a pin
+# today (the shell's lockfile resolves a transitive copy its type check does not
+# load), and dev/mcp-e2e has none.
 version: 2
 updates:
   - package-ecosystem: github-actions
