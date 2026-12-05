@@ -13,23 +13,45 @@ as a release of its own. [CHANGELOG.md](CHANGELOG.md) lists every version.
 It is ESM source with no build step, and each app's bundler compiles it. The
 CSS and `./theme` need neither React nor an icon set; `./react` needs both.
 
+## The package moved to `@frostyard/frostui`
+
+0.7.1 is the last release of `@frostyard/lodge-ui` under that name, and a
+pointer release: the UI is 0.7.0's, unchanged, and only the package's name
+and source move. From 0.8.0 the package is `@frostyard/frostui`, in
+frostui's `suite/web` subdirectory, released as the suite tags
+`suite/vX.Y.Z`. `suite/v0.8.0` is the **first** version under the new name;
+its contract is
+[the suite web spec](https://github.com/frostyard/frostui/blob/main/docs/specs/suite-web.md),
+and the page to follow for current imports and subpaths is
+[the suite web README](https://github.com/frostyard/frostui/blob/main/suite/web/README.md).
+The examples below use the FrostUI name.
+
 ## How an app takes it
 
-Pin it to a release, a lodge tag `ui/vX.Y.Z`, as a pnpm git dependency in
-this subdirectory, as the apps pin `@frostyard/lodge-client`:
+Pin it to a suite release, a frostui tag `suite/vX.Y.Z`, as a pnpm git
+dependency. The dependency lives in frostui's `suite/web` subdirectory:
 
 ```json
-"@frostyard/lodge-ui": "github:frostyard/lodge#ui/vX.Y.Z&path:ui"
+"@frostyard/frostui": "github:frostyard/frostui#suite/vX.Y.Z&path:suite/web"
 ```
 
-Take the newest `ui/v*` tag: the first line of
-`git ls-remote --tags --refs --sort=-v:refname https://github.com/frostyard/lodge 'refs/tags/ui/v*'`,
-or GitHub > frostyard/lodge > Tags. An older tag can lack what this page
+Take the newest `suite/v*` tag, `suite/v0.8.0` or later. Its name is the
+first line of
+`git ls-remote --tags --refs --sort=-v:refname https://github.com/frostyard/frostui 'refs/tags/suite/v*'`,
+or GitHub > frostyard/frostui > Tags. An older tag can lack what this page
 describes: [CHANGELOG.md](CHANGELOG.md) says what each version added.
 
-Between releases an app may pin a pushed lodge commit instead
-(`#<commit>&path:ui`). The shell takes it from the checkout, with
-`link:../ui`, as it does for `client/`.
+**Before the move,** the package was `@frostyard/lodge-ui`, released here as
+the lodge tags `ui/vX.Y.Z`. Those tags stay and keep installing the old
+name, the last of them `ui/v0.7.1`:
+
+```json
+"@frostyard/lodge-ui": "github:frostyard/lodge#ui/v0.7.1&path:ui"
+```
+
+Between releases an app may pin a pushed frostui commit instead
+(`#<commit>&path:suite/web`). The shell pins the package from frostui too,
+as it pins `client/` from this checkout.
 
 **The dependencies React, lucide-react and react-dom are optional peers**,
 so an app that takes only the CSS or `./theme` installs none of them. The
@@ -42,11 +64,11 @@ Import the files in this order, after Tailwind's own layers:
 
 ```css
 @import "tailwindcss"; /* or Tailwind's layers one by one, as frostnotes does */
-@import "@frostyard/lodge-ui/tokens.css";
-@import "@frostyard/lodge-ui/accents.css"; /* optional: flags, quotes, avatars */
-@import "@frostyard/lodge-ui/theme.css";
-@import "@frostyard/lodge-ui/base.css"; /* optional: the page's base layer */
-@import "@frostyard/lodge-ui/fonts.css"; /* optional: Inter, bundled */
+@import "@frostyard/frostui/tokens.css";
+@import "@frostyard/frostui/accents.css"; /* optional: flags, quotes, avatars */
+@import "@frostyard/frostui/theme.css";
+@import "@frostyard/frostui/base.css"; /* optional: the page's base layer */
+@import "@frostyard/frostui/fonts.css"; /* optional: Inter, bundled */
 ```
 
 - `tokens.css` is the colours, light and dark, and the density tokens
@@ -70,7 +92,7 @@ Import the files in this order, after Tailwind's own layers:
 not scan `node_modules`:
 
 ```css
-@source "../node_modules/@frostyard/lodge-ui/src";
+@source "../node_modules/@frostyard/frostui/src";
 ```
 
 Without it, a utility that only the package's components use (`size-7`,
@@ -79,7 +101,7 @@ Without it, a utility that only the package's components use (`size-7`,
 ### React
 
 ```tsx
-import { IconButton, Sheet, Splitter, cx, useNarrow } from "@frostyard/lodge-ui/react";
+import { IconButton, Sheet, Splitter, cx, useNarrow } from "@frostyard/frostui/react";
 // Also: Menu, Prompt, highlight, WindowControls, windowPlatform.
 ```
 
@@ -181,11 +203,11 @@ draws a row with `renderItem` (`highlight` marks the matched text):
 
 ### The scheme and the narrow window
 
-`@frostyard/lodge-ui/theme` is framework-free, so the shell and Porter use
+`@frostyard/frostui/theme` is framework-free, so the shell and Porter use
 it too:
 
 ```ts
-import { applyScheme, followLodge, isNarrow, onNarrowChange } from "@frostyard/lodge-ui/theme";
+import { applyScheme, followLodge, isNarrow, onNarrowChange } from "@frostyard/frostui/theme";
 
 const stop = followLodge(lodge); // the shell's scheme, and every change of it
 applyScheme(document.documentElement, null); // back to the system's scheme

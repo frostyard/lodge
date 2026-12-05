@@ -5,6 +5,18 @@ value change is a minor and is named here; a new token is a minor; a removed
 or renamed token is a major ([the spec](../docs/specs/ui-package.md#rules)).
 Dates are the commits' dates. A release is a lodge tag `ui/vX.Y.Z`.
 
+## 0.7.1 (2026-12-04)
+
+- A pointer release: this is the last version of `@frostyard/lodge-ui`
+  under that name, and its UI is 0.7.0's, unchanged. From 0.8.0 the package
+  is `@frostyard/frostui`, in frostui's `suite/web` and released as a suite
+  tag `suite/vX.Y.Z`
+  ([the suite web spec](https://github.com/frostyard/frostui/blob/main/docs/specs/suite-web.md)),
+  pinned as `github:frostyard/frostui#suite/v0.8.0&path:suite/web`. This
+  repository's `ui/vX.Y.Z` tags continue to install the old name.
+- Only the documentation and `package.json`'s version change. No token, no
+  class name and no component changed.
+
 ## 0.7.0 (2026-11-10)
 
 - The text tokens reach a contrast of 4.5:1 on each of the four surfaces,
