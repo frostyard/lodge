@@ -49,7 +49,7 @@ meaningful and are ignored. Arrays of fallback conditions keep their order.
 
 A version-only package change, `scripts`, `devDependencies`, formatting or
 lockfile churn, `client/test/**`, `client/README.md`, `client/CHANGELOG.md`,
-`ui/**`, `kit/**` and the rest of the repository are out of scope. The checker
+`kit/**` and the rest of the repository are out of scope. The checker
 compares parsed field values at the same three-dot merge base as the
 changed-file list, so a base-only runtime edit does not become a PR finding.
 A JSON reorder alone is not a client change.

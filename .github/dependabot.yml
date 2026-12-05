@@ -7,9 +7,9 @@
 #
 # The kit (kit/go.mod) is a module that the apps import: an update there
 # reaches them with the next kit/vX.Y.Z tag. The npm entry updates the
-# client, the UI package, the shell and the end-to-end tests' pins in 1 PR;
+# client, the shell and the end-to-end tests' pins in 1 PR;
 # their lockfiles build and test in the nsl machine (make client-check,
-# ui-check, shell-check), as CI does.
+# shell-check), as CI does.
 #
 # The commit prefix is build (or ci): svu reads it as a patch, not a feature.
 # @types/node follows the Node major of NODE_VERSION; internal/workflowcheck
@@ -44,7 +44,6 @@ updates:
   - package-ecosystem: npm
     directories:
       - /client
-      - /ui
       - /shell
       - /dev/mcp-e2e
     schedule:
