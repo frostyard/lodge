@@ -103,6 +103,65 @@ type nodeTypesPackage struct {
 	DevDependencies map[string]string `json:"devDependencies"`
 }
 
+// expectedNodeTypesManifests returns the npm manifests of .github/dependabot.yml's
+// npm entry: the expectation the scan must read, declared in configuration
+// rather than by the scan's own filter, and covered tree-wide by B13.
+func expectedNodeTypesManifests(t *testing.T) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "dependabot.yml"))
+	if err != nil {
+		t.Fatalf(".github/dependabot.yml: %v", err)
+	}
+	var cfg dependabotFile
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf(".github/dependabot.yml: %v", err)
+	}
+	var out []string
+	for _, u := range cfg.Updates {
+		if u.Ecosystem != "npm" {
+			continue
+		}
+		for _, dir := range u.dirs() {
+			out = append(out, path.Join(strings.TrimPrefix(dir, "/"), "package.json"))
+		}
+	}
+	slices.Sort(out)
+	if len(out) == 0 {
+		t.Fatal(".github/dependabot.yml: the npm entry names no directory, so the @types/node scan has no expected manifest")
+	}
+	return out
+}
+
+// nodeTypesScanCoverage compares the manifests a scan read with the expected
+// ones: a missing, unexpected or repeated manifest is an error, so a zero pin
+// count cannot pass while the scan reads nothing.
+func nodeTypesScanCoverage(expected, scanned []string) []string {
+	inExpected := make(map[string]bool, len(expected))
+	for _, file := range expected {
+		inExpected[file] = true
+	}
+	inScanned := make(map[string]bool, len(scanned))
+	var problems []string
+	for _, file := range scanned {
+		if inScanned[file] {
+			problems = append(problems, fmt.Sprintf("%s: the @types/node scan read it more than once", file))
+			continue
+		}
+		inScanned[file] = true
+	}
+	for _, file := range expected {
+		if !inScanned[file] {
+			problems = append(problems, fmt.Sprintf("%s: the @types/node scan did not read it, though .github/dependabot.yml's npm entry names its directory", file))
+		}
+	}
+	for _, file := range scanned {
+		if !inExpected[file] {
+			problems = append(problems, fmt.Sprintf("%s: the @types/node scan read it, but .github/dependabot.yml's npm entry names no such directory", file))
+		}
+	}
+	return problems
+}
+
 // TestNodeTypesFollowsNodeRuntime guards the Node type/runtime contract:
 // @types/node must describe the Node that runs the tests and the build, so the
 // type check cannot accept an API that Node 24 lacks; a Node major moves by
@@ -169,12 +228,15 @@ func TestNodeTypesFollowsNodeRuntime(t *testing.T) {
 	}
 
 	runtime := sources[sourceFiles[0]]
+	expected := expectedNodeTypesManifests(t)
 	pkgs := make(map[string]string)
+	var scanned []string
 	checked := 0
-	for _, file := range repoFiles(t) {
+	for _, file := range repoFiles(t, "docs") {
 		if path.Base(file) != "package.json" {
 			continue
 		}
+		scanned = append(scanned, file)
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
 		if err != nil {
 			t.Fatal(err)
@@ -204,14 +266,66 @@ func TestNodeTypesFollowsNodeRuntime(t *testing.T) {
 		}
 	}
 
-	if checked == 0 {
-		t.Fatal("0 package.json files have @types/node; the Node types guard cannot pass with an empty input")
+	slices.Sort(scanned)
+
+	coverage := nodeTypesScanCoverage(expected, scanned)
+	for _, problem := range coverage {
+		t.Error(problem)
 	}
+	switch {
+	case len(coverage) > 0:
+		// The scan's coverage is already an error; no pin count can excuse it.
+	case checked == 0:
+		t.Logf("%d runtime sources read; the scan covered all %d npm manifests and none declares @types/node", len(sourceFiles), len(scanned))
+	default:
+		t.Logf("%d runtime sources read; the scan covered all %d npm manifests, %d with @types/node checked", len(sourceFiles), len(scanned), checked)
+	}
+	t.Logf("scanned npm manifests: %v; @types/node pins: %v", scanned, pkgs)
 
 	for _, problem := range nodeTypesProblems(runtime, pkgs) {
 		t.Errorf("%s (runtime sources: %s)", problem, strings.Join(sourceFiles, ", "))
 	}
-	t.Logf("%d runtime sources read; %d package.json files with @types/node checked", len(sourceFiles), checked)
+}
+
+// TestNodeTypesScanCoverageAndPins checks coverage and pins separately: an
+// empty or partial read fails even with no pin, and a bad pin still fails. The
+// last case is the review's mutation: a bad pin plus a broken scan must fail.
+func TestNodeTypesScanCoverageAndPins(t *testing.T) {
+	expected := []string{"client/package.json", "dev/mcp-e2e/package.json", "shell/package.json"}
+	findings := func(scanned []string, pins map[string]string) []string {
+		out := nodeTypesScanCoverage(expected, scanned)
+		return append(out, nodeTypesProblems("24", pins)...)
+	}
+
+	for _, tc := range []struct {
+		name     string
+		scanned  []string
+		pins     map[string]string
+		want     int
+		contains string
+	}{
+		{name: "exact read, no pin", scanned: expected, want: 0},
+		{name: "empty read", scanned: nil, want: 3, contains: "did not read it"},
+		{name: "partial read", scanned: []string{"client/package.json", "shell/package.json"}, want: 1, contains: "dev/mcp-e2e/package.json: the @types/node scan did not read it"},
+		{name: "unexpected read", scanned: append(slices.Clone(expected), "docs/package.json"), want: 1, contains: "docs/package.json: the @types/node scan read it"},
+		{name: "repeated read", scanned: []string{"client/package.json", "client/package.json", "dev/mcp-e2e/package.json", "shell/package.json"}, want: 1, contains: "read it more than once"},
+		{name: "bad pin, full read", scanned: expected, pins: map[string]string{"shell/package.json": "26.6.6"}, want: 1, contains: "major 26, want runtime major 24"},
+		{name: "bad pin behind a broken scan", scanned: nil, want: 3, contains: "shell/package.json: the @types/node scan did not read it"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := findings(tc.scanned, tc.pins)
+			if len(got) != tc.want {
+				t.Fatalf("findings = %v, want %d", got, tc.want)
+			}
+			if tc.contains != "" {
+				if !slices.ContainsFunc(got, func(problem string) bool {
+					return strings.Contains(problem, tc.contains)
+				}) {
+					t.Errorf("findings = %v, want one containing %q", got, tc.contains)
+				}
+			}
+		})
+	}
 }
 
 // TestNodeTypesProblems checks exact and mismatched @types/node versions.

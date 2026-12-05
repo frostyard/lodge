@@ -1,4 +1,4 @@
-.PHONY: help build e2e-build mcp-e2e extension-e2e dist install fmt lint lint-version-check test race cross verify check ci clean client-check client-fmt client-changelog-advisory client-changelog-check test-changelog ui-check ui-fmt shell-check shell-fmt shell-build site site-serve vulncheck deb deb-check bump svu-version-check
+.PHONY: help build e2e-build mcp-e2e extension-e2e dist install fmt lint lint-version-check test race cross verify check ci clean client-check client-fmt client-changelog-advisory client-changelog-check test-changelog shell-check shell-fmt shell-build site site-serve vulncheck deb deb-check bump svu-version-check
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -130,7 +130,7 @@ vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
 
 check: fmt verify ## Format, then verify (the developer gate)
 
-ci: verify race cross client-check ui-check shell-check client-changelog-advisory ## verify plus the race detector, cross-builds, client/, ui/, shell/ and the advisory client changelog (nsl)
+ci: verify race cross client-check shell-check client-changelog-advisory ## verify plus the race detector, cross-builds, client/, shell/ and the advisory client changelog (nsl)
 
 clean: ## Remove build output
 	rm -rf build dist coverage.out coverage.html
@@ -158,12 +158,6 @@ test-changelog: ## Run the strict client changelog fixtures (nsl)
 
 client-fmt: ## Format client/ and organize its imports with Biome (nsl)
 	$(IN_NSL) 'cd client && pnpm install --frozen-lockfile --silent && pnpm run fmt'
-
-ui-check: ## Lint (Biome), typecheck and test ui/ (nsl)
-	$(IN_NSL) 'cd ui && pnpm install --frozen-lockfile --silent && pnpm run check'
-
-ui-fmt: ## Format ui/ and organize its imports with Biome (nsl)
-	$(IN_NSL) 'cd ui && pnpm install --frozen-lockfile --silent && pnpm run fmt'
 
 # The shell (docs/specs/shell.md) uses client/'s shell half through a link:
 # dependency, and builds into shell/dist/, which installs at

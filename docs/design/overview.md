@@ -486,7 +486,9 @@ OAuth tokens come from an admin's approval on the consent page instead
   pull in Tailscale.
 - **`client/`** is `@frostyard/lodge-client`: the app half and the shell
   half of the frame protocol.
-- **`ui/`** is `@frostyard/lodge-ui`, the look the apps share: the design
+- **The look** is `@frostyard/frostui` in frostui's `suite/web/`, pinned
+  by a `suite/vX.Y.Z` tag
+  ([ADR-0027](../adr/0027-the-ui-package-moves-to-frostui.md)): the design
   tokens as CSS custom properties (light and dark, and the density
   tokens), the domain accents apart from them, the Tailwind v4 theme over
   the tokens with the shared type roles, a base layer, Inter, and React
@@ -495,19 +497,20 @@ OAuth tokens come from an admin's approval on the consent page instead
   shell and Porter too. It carries no preflight and never imports Tailwind
   as a whole, and every app bundles its own copy at build time
   ([ADR-0018](../adr/0018-a-ui-package-beside-the-client.md),
-  [ui-package.md](../specs/ui-package.md)). Version 0.1.0 carried
+  [ui-package.md](../specs/ui-package.md)). It was built in this
+  repository's `ui/` up to `ui/v0.7.1`. Version 0.1.0 carried
   frostmail's values unchanged; the apps moved to it one at a time, and
   0.5.0 made the look change as token values only
   ([ADR-0019](../adr/0019-the-accent-is-frostyards-cold-blue.md): the accent
-  is frostyard's cold blue). The latest tag is 0.6.0, which adds
-  `WindowControls` and `Prompt`. 0.7.0 makes the text tokens reach 4.5:1
+  is frostyard's cold blue). 0.7.0 made the text tokens reach 4.5:1
   on every surface
   ([ADR-0021](../adr/0021-the-text-tokens-reach-4-5-to-1-on-every-surface.md)),
   as token values only. **The shell takes the same look**: its cream and green, on `system-ui`, became the package's tokens
   and Inter ([shell.md](../specs/shell.md#colours-and-type)), with its
   manifest colours and home-screen icons moved with them.
 
-Apps pin all three to a published lodge commit or release.
+Apps pin the kit and the client to a published lodge commit or release,
+and the look to a frostui `suite/v*` tag.
 
 ### Testing
 

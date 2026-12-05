@@ -33,9 +33,10 @@ daemons.
 - **One inference layer** routes the apps' model requests to a local model
   or to configured providers, and holds every credential
   ([inference](docs/specs/inference.md)).
-- **The apps build on lodge's libraries:** the Go kit (`kit/`), the
-  frontend library `@frostyard/lodge-client` (`client/`) and the shared
-  look `@frostyard/lodge-ui` (`ui/`), each pinned by its own tag
+- **The apps build on lodge's libraries:** the Go kit (`kit/`) and the
+  frontend library `@frostyard/lodge-client` (`client/`), each pinned by
+  its own tag, and the shared look `@frostyard/frostui` from frostui's
+  `suite/web/` at a `suite/v*` tag
   ([AGENTS.md](AGENTS.md#releases-and-dependencies)).
 
 ## Interface

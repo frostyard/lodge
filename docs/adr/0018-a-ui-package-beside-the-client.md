@@ -1,6 +1,7 @@
 # 0018 — A UI package beside the client
 
-- **Status:** Accepted (Brian, 2026-10-21)
+- **Status:** Accepted (Brian, 2026-10-21); its home and tag series are
+  superseded by [ADR-0027](0027-the-ui-package-moves-to-frostui.md)
 - **Date:** 2026-10-21
 
 ## Context

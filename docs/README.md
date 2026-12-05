@@ -61,7 +61,7 @@ frostyard/core's
 - [The shell](specs/shell.md) — the shell page: rail, switcher and its shortcut, frames, addresses and history, the companion
 - [The inference layer](specs/inference.md) — lodge's side of the inference socket: the caller, providers, aliases and allow-lists, the queue, credentials, availability and the usage log
 - [lodge's OAuth server, consent and grants](specs/oauth.md) — metadata, registration, authorization, tokens, principals, clients and grants, requests, the consent and grants pages, CSRF, state
-- [The UI package](specs/ui-package.md) — `@frostyard/lodge-ui`: its exports, the token names, the theme, the rules and how an app consumes it
+- [The UI package](specs/ui-package.md) — the look lodge and the apps share, now `@frostyard/frostui` in `suite/web/`: the pointer to its spec, with the exports, the token names, the theme, the rules and how an app consumes it
 
 ### Plans
 

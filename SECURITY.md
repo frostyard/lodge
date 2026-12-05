@@ -18,8 +18,10 @@ fixes; there are no backports to older releases:
 - lodge itself: the latest `vX.Y.Z` release and its
   `frostyard-lodge` `.deb`;
 - the Go kit: the latest `kit/vX.Y.Z` tag;
-- `@frostyard/lodge-client` and `@frostyard/lodge-ui`: the latest
-  `client/vX.Y.Z` and `ui/vX.Y.Z` tags.
+- `@frostyard/lodge-client`: the latest `client/vX.Y.Z` tag. The look,
+  `@frostyard/frostui` in frostui's `suite/web/`, is frostui's: its latest
+  `suite/vX.Y.Z` tag, and fixes go there
+  ([frostyard/frostui](https://github.com/frostyard/frostui)).
 
 ## Reporting a vulnerability
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-05",
+  "scope": "node-types-guard",
+  "correction": "the @types/node guard covers declared pins only: the shell's type check loads a transitive Node types copy from its lockfile, which the guard does not cover, so no comment may claim otherwise",
+  "evidence": "lodge#136, cross-review addendum round 3, finding B2: node 24.21.0 with the frozen lockfile runs pnpm exec tsc --noEmit --listFiles in shell/ and lists @types/node@26.6.5 (index.d.ts and its files) through vite.config.ts -> vitest/config -> Vite's node types reference",
+  "promoted_to": ".github/dependabot.yml"
+}

@@ -51,8 +51,9 @@ Proposed). [Agent access](#agent-access) was added on 2026-11-16.
 
 ### Colours and type
 
-The shell draws in the look its apps draw in, `@frostyard/lodge-ui`
-([lodge ADR-0018](../adr/0018-a-ui-package-beside-the-client.md),
+The shell draws in the look its apps draw in, `@frostyard/frostui` in
+frostui's `suite/web/`
+([ADR-0027](../adr/0027-the-ui-package-moves-to-frostui.md),
 [ui-package.md](ui-package.md)). It imports the package's `tokens.css` and
 `base.css`, so its type is the apps' type: **Inter at 13px on 18px**. Brian
 decided on 2026-10-21 that the shell's type is 13px, as its apps' is; before

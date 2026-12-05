@@ -7,8 +7,8 @@ frame that stays loaded. lodge is the only process on the network. Each
 app is a daemon on a Unix socket behind it. lodge also holds what the apps
 share: the Go kit (`kit/`), the frontend library
 `@frostyard/lodge-client` (`client/`), the shared look
-`@frostyard/lodge-ui` (`ui/`), an MCP endpoint per app, and an inference
-layer. Start at
+`@frostyard/frostui` (frostui's `suite/web/`), an MCP endpoint per app, and
+an inference layer. Start at
 [docs/README.md](docs/README.md). The architecture is in
 [docs/design/overview.md](docs/design/overview.md), and the contract with
 apps is [docs/specs/app-contract.md](docs/specs/app-contract.md). The
@@ -34,12 +34,13 @@ Pre-release. The ADRs (2026-10-18 to 2026-10-20) were accepted on
 - the inference layer;
 - lodge's side of the assistant: the agent socket and the companion,
   released in `kit/v0.2.0` and `client/v0.2.0`;
-- the shared UI package, `@frostyard/lodge-ui`, in its own tag series
-  `ui/vX.Y.Z`: the tokens, the React primitives, and frostyard's
-  cold-blue accent since 0.5.0
+- the shared look, `@frostyard/frostui` in frostui's `suite/web/`, pinned
+  by a `suite/vX.Y.Z` tag since the package moved there: the tokens, the
+  React primitives, and frostyard's cold-blue accent since 0.5.0
   ([ADR-0018](docs/adr/0018-a-ui-package-beside-the-client.md) and
   [ADR-0019](docs/adr/0019-the-accent-is-frostyards-cold-blue.md), both
-  Accepted).
+  Accepted, and [ADR-0027](docs/adr/0027-the-ui-package-moves-to-frostui.md),
+  the move).
 - **frostread, the third app, is retired on 2026-11-15**: a general feed
   reader covers its use. It was built and deployed on lodge's host on
   2026-10-21 ([its PRs](https://github.com/frostyard/frostread/pulls)) as
@@ -141,11 +142,9 @@ Everything in the map is built.
     dialer's check after DNS), `Dialer`, `Transport` and `Name`
     ([ADR-0017](docs/adr/0017-the-kit-guards-outbound-fetches-against-inside-addresses.md)).
 - `client/`: `@frostyard/lodge-client`, which every app bundle includes.
-  `ui/`: `@frostyard/lodge-ui`, the look the apps share: the design tokens,
-  the Tailwind theme over them, the base layer, and the React primitives,
-  pinned by `ui/vX.Y.Z`
-  ([ADR-0018](docs/adr/0018-a-ui-package-beside-the-client.md)).
-  `shell/`: the shell page's UI, on the client's shell half. All three are
+  `shell/`: the shell page's UI, on the client's shell half, with the look
+  from `@frostyard/frostui` at a `suite/v*` tag
+  ([ADR-0027](docs/adr/0027-the-ui-package-moves-to-frostui.md)). Both are
   TypeScript, built in an nsl machine.
 - `packaging/`: the systemd unit, sysusers.d and tmpfiles.d entries, the
   install script (`make dist`, `make install`), the `.deb` (`make deb`,
@@ -177,7 +176,7 @@ Everything in the map is built.
   `internal/repocheck` checks the docs' links and index. The `e2e`-tagged
   files are vetted, linted and tested with their tag too. `make ci` is
   verify plus `make race`, `make cross` (linux/amd64 and linux/arm64), and
-  `make client-check`, `make ui-check` and `make shell-check` (nsl). CI runs the same
+  `make client-check` and `make shell-check` (nsl). CI runs the same
   targets, plus its `vulncheck` job (`make vulncheck`: govulncheck on both
   modules, pinned in the Makefile; it needs the network, so no gate runs it).
   Keep it at 0 reachable findings. `make mcp-e2e` (nsl) also needs the
@@ -188,7 +187,7 @@ Everything in the map is built.
 - Tests run unfiltered (`go test ./...`, frostyard/core ADR-0038). A test
   that needs a real tailnet, the network or root skips unless
   `LODGE_LIVE_<WHAT>=1` is set, and never runs inside the gate.
-- Never run pnpm, node or cargo on the host. `client/`, `ui/` and `shell/`
+- Never run pnpm, node or cargo on the host. `client/` and `shell/`
   build in the nsl machine `lodge` (`dev/nsl/provision.sh`), as frostnotes' app
   does.
 - **A pocketd agent session cannot run `nsl`**: pocketd's sandbox hides the
@@ -199,7 +198,7 @@ Everything in the map is built.
   In such a session, run `make ci` with its nsl targets skipped: the Makefile
   has no variable for that, so run the others by name, `make verify race
   cross`. Never set `IN_NSL='sh -c'` there, which runs pnpm and node on the
-  host. The report names each target it skipped (`client-check`, `ui-check`,
+  host. The report names each target it skipped (`client-check`,
   `shell-check`); those then run only in CI. `make mcp-e2e` cannot run there
   either and no CI job runs it, so a change that needs it says it is still
   owed.
@@ -269,8 +268,8 @@ them rather than improvising, whichever agent you are:
 ## Releases and dependencies
 
 - **Who tags: Brian.** Agents never tag, push tags or release, in any of
-  the 4 series below. A due release goes to Brian as an ask.
-- **4 tag series.** svu reads only lodge's own `vX.Y.Z` (`.svu.yml`:
+  the 3 series below. A due release goes to Brian as an ask.
+- **3 tag series.** svu reads only lodge's own `vX.Y.Z` (`.svu.yml`:
   `tag.pattern: "v[0-9]*"`, prefix `v`, `v0: true`). The libraries have
   their own series, and no workflow publishes them. The Makefile's
   `VERSION` (`git describe --tags`, for `make build` and `make dist`)
@@ -283,12 +282,11 @@ them rather than improvising, whichever agent you are:
   | `vX.Y.Z` | lodge itself: the daemon, `lodgectl` and the shell, as a `.deb` |
   | `kit/vX.Y.Z` | the Go module `github.com/frostyard/lodge/kit` (`kit/`) |
   | `client/vX.Y.Z` | `@frostyard/lodge-client` (`client/`) |
-  | `ui/vX.Y.Z` | `@frostyard/lodge-ui` (`ui/`) |
 
   The tags are the record of each series, so this file names no latest
   version. The newest tag of a series is the first line of
   `git ls-remote --tags --refs --sort=-v:refname origin 'refs/tags/kit/v*'`
-  (or `refs/tags/client/v*`, `refs/tags/ui/v*` and, for lodge itself,
+  (or `refs/tags/client/v*` and, for lodge itself,
   `refs/tags/v[0-9]*`), or GitHub > frostyard/lodge > Tags.
   [packaging/README.md](packaging/README.md#update) records the release
   that lodge's host runs.
@@ -317,34 +315,36 @@ them rather than improvising, whichever agent you are:
   worked before is a minor, not a patch. This includes a check that gets
   stricter and refuses what an older lodge release accepted: compare the
   change with older lodge tags (`git show vX.Y.Z:<path>`) before you pick
-  the version. The UI package keeps its own rules (rule 7 below).
-  The PR before
-  the tag adds the version to [client/CHANGELOG.md](client/CHANGELOG.md)
-  or [ui/CHANGELOG.md](ui/CHANGELOG.md); the UI package's semver rules are
-  [rule 7 of its spec](docs/specs/ui-package.md#rules). The kit has no
-  changelog: its tag message says what changed.
-- **Internal dependencies.** None outside this repository. `go.mod`
+  the version. The PR before
+  the tag adds the version to [client/CHANGELOG.md](client/CHANGELOG.md).
+  The kit has no changelog: its tag message says what changed.
+- **Internal dependencies.** One path link. `go.mod`
   requires `github.com/frostyard/lodge/kit` with `replace => ./kit`, and
-  `shell/package.json` links `../client` and `../ui`, so lodge always
-  builds on its own tree. `kit/go.mod` requires no frostyard module.
-  Dependabot (`.github/dependabot.yml`) proposes monthly updates, in at
-  most 1 PR for each ecosystem: the actions, both Go modules together,
-  and the 3 npm packages with the end-to-end tests' pins
-  (`dev/mcp-e2e`). Tools stay pinned in
+  `shell/package.json` links `../client`, so the kit and the client always
+  build on lodge's own tree; the shell's look comes from
+  `@frostyard/frostui` at a `suite/v*` tag, as the apps take it. `kit/go.mod`
+  requires no frostyard module. Dependabot (`.github/dependabot.yml`)
+  proposes monthly updates, in at most 1 PR for each ecosystem: the
+  actions, both Go modules together, and the npm manifests
+  (`client/`, `shell/`, `dev/mcp-e2e/`). Tools stay pinned in
   `mise.toml` and `mise.lock`, and Node in each workflow's `NODE_VERSION`
   and `dev/nsl/provision.sh`.
 - **Who uses it.** frostnotes, frostmail and Porter pin the
-  kit in `go.mod`, and the client and the UI package as pnpm git
-  dependencies: frostnotes and frostmail in `app/package.json`, and
+  kit in `go.mod`, and the client as a pnpm git dependency:
+  frostnotes and frostmail in `app/package.json`, and
   Porter in `web/package.json`, for example
-  `github:frostyard/lodge#ui/vX.Y.Z&path:ui`. Today every app pins a tag;
+  `github:frostyard/lodge#client/vX.Y.Z&path:client`. The look they draw in
+  is `@frostyard/frostui` at a `suite/v*` tag
+  ([ADR-0027](docs/adr/0027-the-ui-package-moves-to-frostui.md)). Today
+  every dependency is a tag;
   each app's `go.mod` and `package.json` say which. The contract lets an
   app pin a published commit or release, never a local path
   ([app contract, Versioning](docs/specs/app-contract.md#versioning)).
   After a library tag, bump each app that needs it in a PR of its own, by
   that app's AGENTS.md. Snosi uses lodge's `.deb`. The shell is not one of
-  these apps: it links `../client` and `../ui`, so a change there reaches
-  it at lodge's next build, with no tag. A doc that says who must bump to
+  these apps: it links `../client`, so a client change reaches it at
+  lodge's next build, with no tag, while its look moves with a `suite/v*`
+  bump as the apps' does. A doc that says who must bump to
   a library tag names only the 3 apps. frostread, retired on 2026-11-15,
   gets no more bumps.
 
@@ -398,8 +398,8 @@ verify` when one of these files breaks:
   glob that matches no file fails.
 - `.github/dependabot.yml` (B13, core ADR-0089): exactly 1 entry for each
   ecosystem, and its `directory` or `directories` cover each manifest of
-  that ecosystem: `go.mod` and `kit/go.mod` in the `gomod` entry, the 4 `package.json`
-  files (`client/`, `ui/`, `shell/`, `dev/mcp-e2e/`) in the `npm` entry.
+  that ecosystem: `go.mod` and `kit/go.mod` in the `gomod` entry, the 3 `package.json`
+  files (`client/`, `shell/`, `dev/mcp-e2e/`) in the `npm` entry.
   Each entry's `schedule` is only `interval: monthly`, and it has exactly
   1 group, `patterns: ["*"]`, with no `group-by` and no `applies-to`. A
   new manifest joins its ecosystem's `directories`; a new ecosystem gets
