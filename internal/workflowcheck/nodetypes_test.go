@@ -103,12 +103,9 @@ type nodeTypesPackage struct {
 	DevDependencies map[string]string `json:"devDependencies"`
 }
 
-// expectedNodeTypesManifests returns the npm manifests of the repository, from
-// the directories of .github/dependabot.yml's npm entry. It is the
-// independent expectation that the @types/node scan must read: the entry's
-// directories are declared in configuration, not discovered by the scan's own
-// filter, and TestDependabotCoversManifests holds that they cover every npm
-// manifest of the tree (docs/ excluded).
+// expectedNodeTypesManifests returns the npm manifests of .github/dependabot.yml's
+// npm entry: the expectation the scan must read, declared in configuration
+// rather than by the scan's own filter, and covered tree-wide by B13.
 func expectedNodeTypesManifests(t *testing.T) []string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "dependabot.yml"))
@@ -135,11 +132,9 @@ func expectedNodeTypesManifests(t *testing.T) []string {
 	return out
 }
 
-// nodeTypesScanCoverage compares the manifests a @types/node scan read with the
-// manifests the repository expects it to read. A missing manifest means the
-// scan skipped a package.json, an unexpected one means the scan and the
-// expectation disagree, and a repeated one means the scan read it twice: each
-// is an error, so a zero pin count cannot pass while the scan reads nothing.
+// nodeTypesScanCoverage compares the manifests a scan read with the expected
+// ones: a missing, unexpected or repeated manifest is an error, so a zero pin
+// count cannot pass while the scan reads nothing.
 func nodeTypesScanCoverage(expected, scanned []string) []string {
 	inExpected := make(map[string]bool, len(expected))
 	for _, file := range expected {
@@ -292,9 +287,8 @@ func TestNodeTypesFollowsNodeRuntime(t *testing.T) {
 	}
 }
 
-// TestNodeTypesScanCoverageAndPins checks the 2 halves the guard relies on: a
-// scan that reads nothing, or only part of the manifests, is rejected even
-// when no manifest carries a pin, and a mismatched pin is still reported. The
+// TestNodeTypesScanCoverageAndPins checks coverage and pins separately: an
+// empty or partial read fails even with no pin, and a bad pin still fails. The
 // last case is the review's mutation: a bad pin plus a broken scan must fail.
 func TestNodeTypesScanCoverageAndPins(t *testing.T) {
 	expected := []string{"client/package.json", "dev/mcp-e2e/package.json", "shell/package.json"}
