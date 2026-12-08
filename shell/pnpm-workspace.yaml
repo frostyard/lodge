@@ -2,3 +2,10 @@
 # pnpm puts it beside the project, in the host's home directory.
 storeDir: /var/tmp/lodge/pnpm-store
 packageImportMethod: copy
+
+# One @types/node in the shell's graph: happy-dom depends on a range that would
+# otherwise resolve to the newest major, and TypeScript loads whatever the
+# graph holds (issue #137; the guard in scripts/node-types.mjs checks the files
+# the type check actually loads).
+overrides:
+  "@types/node": 24.19.4
