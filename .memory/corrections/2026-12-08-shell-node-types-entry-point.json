@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "node-types-guard",
+  "correction": "the guard's own entry point must be tested to forward a failing compiler's exit status and diagnostics: a test of the pure decision functions alone leaves the compiler-status branch uncovered, and with that branch unreachable the ordinary shell check passed a type error",
+  "evidence": "lodge#137 review round 2, finding B1: pnpm run check exited 0 with an injected TS2322 in shell/src/main.ts after main()'s compiler-status conditional was made unreachable; the fixed guard's entry-point test fails in a disposable shell layout whose fake compiler exits 2 and prints the diagnostic",
+  "promoted_to": "shell/scripts/node-types.selftest.mjs"
+}
