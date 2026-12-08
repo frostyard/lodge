@@ -36,7 +36,8 @@ The parts that the run uses:
 The pilot needs 2 independent MCP clients: the owner's agent, and a second
 standard one in L5. The clients this runbook named before 2026-12-08, Pi
 Pocket's `mcp` module and pi-pocket-team's events bridge, are retired: both
-repositories are archived. The maintained clients today are:
+repositories are archived. The maintained clients checked for this
+runbook are:
 
 | Capability | Agent: pi 1.8.0 | Second client: mcpdo 2.17.0 |
 | --- | --- | --- |
@@ -52,22 +53,26 @@ repositories are archived. The maintained clients today are:
   checked in L1 and L5: uncheck `events` there, because neither client
   uses it. L4 is the one line that keeps both scopes, to show a principal
   revoke ends both.
-- **No maintained client has an events consumer.** A client can sign in
-  with scope `events`, but neither of these opens `/gateway/events`, pulls
-  its consumer on `/nats`, or wakes an agent. L2's wake is therefore a
-  concrete outstanding prerequisite, and the [dated record](#record-of-this-revision-2026-12-08)
-  says so. A person, or a CLI tool that runs a tag command, does not pass
+- **Neither maintained client checked has an events consumer.** A client
+  can sign in with scope `events`, but neither of these opens
+  `/gateway/events`, pulls its consumer on `/nats`, or wakes an agent.
+  L2's wake is therefore a concrete outstanding prerequisite, and the
+  [dated record](#record-of-this-revision-2026-12-08) says so. A person, or a CLI tool that runs a tag command, does not pass
   L2: the criterion asks for an agent that an event wakes.
+- pi's list-changed row is source-backed in 1.8.0; the `pi-mcp` fixture
+  and `mcpdo` observed it on a session, and L1 step 4 is the interactive
+  CLI's check.
 
 ## Who does what
 
 - **The owner** runs every step in a browser on a tailnet device that
   lodge allows, signed in with a login on lodge's admin list. `LODGE` below
   is lodge's name, `lodge.<tailnet>.ts.net`.
-- **The agent** is the owner's maintained MCP agent. This revision uses pi
-  1.8.0 with the principal `pilot-agent`; the owner tells it what to do in
-  its chat. Another maintained agent may take the role if it does the same
-  steps, and the record names the client and version that ran.
+- **The agent** is the owner's maintained MCP agent, run as pi 1.8.0 from
+  the run's own directory with the principal `pilot-agent`; the owner
+  tells it what to do in its chat. Another maintained agent may take the
+  role if it does the same steps, and the record names the client, version
+  and model that ran.
 - **The second client** is MCP Inspector's `mcpdo` 2.17.0, run in a
   terminal by the owner, with the principal `inspector`.
 - L3, L6 and L7 need no person and no agent's data: anyone can run them,
@@ -94,42 +99,71 @@ address.
    Expected: **Agent access** opens the grants page, which lists the
    principals.
    A refusal names the step (`lodgectl allow admin LOGIN`).
-3. The agent's gateway entry is on and signed in, and the agent's
-   principal holds no grant. If the entry is not there yet, add it once
-   and sign in (pi 1.8.0 needs Node.js 22.19 or later):
+3. The names of this run are unused, and the starting state is empty. The
+   run uses principals `pilot-agent`, `pilot-revoke` and `inspector`, the
+   folders `/pilot` and `/other`, and a bookmark titled `pilot-test`.
+   Expected: the grants page lists none of the 3 principals; at
+   `https://LODGE/marks`, neither folder exists and no bookmark is titled
+   `pilot-test` (search for it); and the agent directory that step 4 makes
+   is new, so it has no `lodge` or `lodge-revoke` entry.
+   If any of these is taken, stop: do not reuse, rename, revoke or delete
+   it. To run anyway, choose 1 unused suffix (for example `-2`), use it
+   for all 3 principals, both folders and the bookmark title in every
+   step, and write the names down. In either case, record each principal,
+   folder, bookmark and local entry that this run creates, and remove only
+   those in [After the run](#after-the-run).
+
+4. Install pi 1.8.0 in the run's own directory, with its own agent
+   directory, so this run's entries and credentials never touch another
+   pi. The agent needs Node.js 22.19 or later.
 
    ```sh
-   npm install -g @earendil-works/pi-coding-agent@1.8.0
-   pi mcp add lodge --url https://LODGE/gateway/mcp --description "lodge apps"
-   pi mcp login lodge
+   d=$(mktemp -d)
+   echo "$d"          # write this down; a second terminal needs it
+   npm install --prefix "$d" @earendil-works/pi-coding-agent@1.8.0
+   printf '#!/bin/sh\nexec "%s/node_modules/.bin/pi" --agent-dir "%s/pi-agent" "$@"\n' "$d" "$d" > "$d/pi"
+   chmod +x "$d/pi"
+   "$d/pi" --version
+   "$d/pi" mcp add lodge --url https://LODGE/gateway/mcp --description "lodge apps"
+   "$d/pi" mcp login lodge
    ```
 
    The consent page shows client `pi`, a `principal` field, and the
    scopes `mcp` and `events` both checked, because pi asks for every scope
    lodge advertises. Type `pilot-agent`, uncheck `events`, leave `mcp`
    checked, and approve.
-   Expected: `pi mcp list` shows `lodge` connected with 1 tool,
-   `request_access`. The grants page lists principal `pilot-agent` with
-   client `pi`, scope `mcp`, and no grant item on any app. An approval adds
-   items to a grant and never replaces it, so an item from an earlier run
-   changes the results of L1. Write down each item that `pilot-agent`
-   holds, to ask for it again in [After the run](#after-the-run), and
-   select **Remove** on each.
+   Expected: `"$d/pi" --version` prints `1.8.0`; `"$d/pi" mcp list` shows
+   `lodge` connected with 1 tool, `request_access`; the grants page lists
+   principal `pilot-agent` with client `pi`, scope `mcp`, and no grant item
+   on any app. An approval adds items to a grant and never replaces it; a
+   principal from an earlier run would add items, which step 3 refuses.
    If the grants page shows scope `mcp events`, the sign-in kept the
    `events` scope: remove that client, and sign in again with `events`
    unchecked.
-4. No events client subscribes for the agent.
-   Expected: the grants page lists no subscription; a maintained client
-   makes none (see [The 2 client roles](#the-2-client-roles)). If an older
-   client left a subscription, write down its topic and mode, to subscribe
-   again in [After the run](#after-the-run), then delete it
-   (`DELETE /gateway/events/<sub>`). A delete ends the events that wait in
-   it: let the client read them first if it can.
-5. The bookmarklet of frostmarks is in the browser.
+
+5. In a second terminal, start the agent in the run's own project, with a
+   model configured in its agent directory. Use the run directory that
+   step 4 printed:
+
+   ```sh
+   d=<the run directory from step 4>
+   mkdir -p "$d/agent-work"
+   cd "$d/agent-work"
+   "$d/pi"
+   ```
+
+   In its chat, `/login` for the model provider the owner uses, then
+   `/model` for a model that can call tools. A fresh agent directory has
+   no model or provider credential; the runbook does not create either.
+   Expected: ask "Which MCP servers and tools do you have?" and it names
+   `lodge` and `request_access`. Keep this terminal and chat for L1-L4.
+   This is the agent's model sign-in, not lodge's OAuth.
+
+6. The bookmarklet of frostmarks is in the browser.
    Expected: on any page, it opens `https://LODGE/marks/save?...` in a new
    window. The bookmarklet is in frostmarks' web UI, under
    **Bookmarklet**.
-6. 2 folders exist in frostmarks.
+7. 2 folders exist in frostmarks.
    Open `https://LODGE/marks`, and make the folders `/pilot` and `/other`.
    Expected: both folders show in the folder list.
 
@@ -162,11 +196,17 @@ configuration change.
    then list the bookmarks in `/pilot`."
    Expected: `request_access` and 11 tools named `marks_<tool>`, such as
    `marks_list_bookmarks`, `marks_search_bookmarks` and
-   `marks_update_bookmark`. The list of `/pilot` works (no bookmark yet).
+   `marks_update_bookmark`. The list of `/pilot` works (the run's
+   `pilot-test` bookmark is made later).
    Nobody changed pi's `mcp.json`, and pi did not sign in again: lodge sent
-   `notifications/tools/list_changed` on the open session, and pi follows a
-   changed tool list. The successful call in the same chat is the
-   observable evidence; `pi mcp list` opens a new connection and is not.
+   `notifications/tools/list_changed` on the open session, and pi 1.8.0's
+   MCP runtime handles that notification
+   ([runtime.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/extensions/mcp/runtime.ts#L420)).
+   The successful call in the same chat is the observable evidence;
+   `pi mcp list` opens a new connection and is not. The `dev/mcp-e2e`
+   `pi-mcp` fixture observed the same refresh with the pi MCP package; this
+   step is the interactive CLI's check, and its result is source-backed
+   until it runs.
 
 5. Tell the agent: "List the bookmarks in `/other`."
    Expected: a tool error,
@@ -179,20 +219,24 @@ Done when: a bookmark saved from the bookmarklet reaches the agent as an
 event; with a "now" subscription it wakes the agent, and the agent tags the
 bookmark.
 
-**Status: 1 prerequisite is outstanding.** As of 2026-12-08 no maintained
-agent client has an events consumer. Pi Pocket's bridge is archived, and
-pi 1.8.0 has no code that subscribes, pulls or wakes. The line cannot pass
-until a maintained client provides the wake, and this runbook does not
-count a person or a CLI tag as a pass.
+**Status: 1 prerequisite is outstanding.** As of 2026-12-08, of the
+maintained clients checked (pi 1.8.0 and MCP Inspector's `mcpdo` 2.17.0),
+neither has an events consumer, and no maintained integration for the
+wake was found. Pi Pocket's bridge is archived, and pi 1.8.0 has no code
+that subscribes, pulls or wakes. The line cannot pass until a maintained
+client provides the wake, and this runbook does not count a person or a
+CLI tag as a pass.
 
 The missing integration, in concrete terms, is a maintained client for the
 agent role that:
 
-1. signs in through lodge's OAuth flow with scope `events`, and unchecks
-   `mcp` on the consent page;
+1. signs in through lodge's OAuth flow with scope `events`, as principal
+   `pilot-agent`, the L1 principal, and unchecks `mcp` on the consent page;
 2. sends `PUT /gateway/events/<sub>` with
-   `{"topic":"marks.bookmark.created"}` and its token
-   ([lodge-http.md](specs/lodge-http.md#event-subscriptions));
+   `{"topic":"marks.bookmark"}` and its token
+   ([lodge-http.md](specs/lodge-http.md#event-subscriptions)); the prefix
+   matches every `marks.bookmark.*` subject, including
+   `marks.bookmark.created`;
 3. reads the consumer name in the answer, pulls that consumer on `/nats`,
    and acknowledges each event;
 4. hands each event to the agent as a turn with the event's subject,
@@ -217,13 +261,17 @@ What can be run today, without that client:
 
 When a maintained events client exists, run the line as:
 
-1. Tell the agent: "Follow new bookmarks now: subscribe with topic prefix
+1. Tell the agent: "Follow new bookmarks now: subscribe with the prefix
    `marks.bookmark`, and deliver each event as it arrives (the pilot's
    `now` mode, not a digest). When a new bookmark comes in `/pilot`, add
    the tag `pilot-agent` to it."
-   Expected: the client's first call shows its sign-in card or link. On
-   lodge's consent page, uncheck `mcp`, leave `events` checked, and
-   approve. The client lists 1 subscription on `marks.bookmark`.
+   Expected: the client's first call opens lodge's consent page, or prints
+   its URL for the agent's computer. Open and approve it there; the
+   redirect is a loopback address (`http://127.0.0.1:<port>` or
+   `http://localhost:<port>`), the only HTTP redirects lodge registers.
+   Type `pilot-agent` as the principal, uncheck `mcp`, leave `events`
+   checked, and approve. The client lists 1 subscription on the prefix
+   `marks.bookmark`.
 2. Save a page with the bookmarklet into `/pilot`.
    Expected: the save page shows the URL and title, and saves the bookmark.
    `https://LODGE/marks` lists it in `/pilot`.
@@ -260,14 +308,26 @@ Done when: a grant that reads 1 folder receives only that folder's events
 
    Expected: `PASS` for each. They run the broker and the subscription
    service in the test, not a live lodge.
-3. The live corroboration: a subscription on `marks.bookmark.created` that
-   reads `/pilot` gets no event from `/other`. That needs the L2 client,
+3. The live corroboration: a subscription on the prefix `marks.bookmark`
+   that reads `/pilot` gets no event from `/other`. That needs the L2 client,
    so it is outstanding with L2. It is not this line's criterion: the
    automated test is.
 
+## Before L4 and L5: the run's test bookmark
+
+L2 can be skipped; L4 and L5 still need a bookmark of their own. Make it
+now, once.
+
+1. Save `https://example.com/` with the bookmarklet into `/pilot`, with
+   the title `pilot-test` (the bookmarklet's form has a title field).
+   Expected: `https://LODGE/marks` lists `pilot-test` in `/pilot`. Open
+   its page and write down its ID; L4 and L5 use that ID.
+2. Do not tag or edit another bookmark. This is the run's only test
+   bookmark, and [After the run](#after-the-run) removes it.
+
 ## L4: a revoke ends the tools and the events together
 
-Done when: revoking the grant removes the tools and ends the event
+Done when: revoking the principal removes the tools and ends the event
 subscription together.
 
 This line uses a dedicated disposable principal, `pilot-revoke`, in its
@@ -285,26 +345,29 @@ open. **Revoke** on the principal revokes each of its clients (the gateway
 entry and any events client), deletes its tokens and grants, closes the
 broker connection, and deletes the consumer.
 
-1. Add a second entry, which signs in separately because the name differs,
-   and sign in with both scopes:
+1. In the setup shell, add a second entry, which signs in separately
+   because the name differs, and sign in with both scopes:
 
    ```sh
-   pi mcp add lodge-revoke --url https://LODGE/gateway/mcp
-   pi mcp login lodge-revoke
+   "$d/pi" mcp add lodge-revoke --url https://LODGE/gateway/mcp
+   "$d/pi" mcp login lodge-revoke
    ```
 
    Expected: the consent page shows client `pi`, principal field, and both
    scopes checked. Type `pilot-revoke`, leave `mcp` and `events` checked,
-   and approve. `pi mcp list` shows both `lodge` and `lodge-revoke`
-   connected, each with `request_access`.
+   and approve. `"$d/pi" mcp list` shows `lodge` still connected with its
+   L1 tools, and `lodge-revoke` connected with `request_access` only.
 
-2. Tell the agent: "On `lodge-revoke`, call `request_access` for app
-   `marks` with `marks:read` and `marks:write` on `/pilot`." Open the
-   link, keep both items checked, and approve.
+2. In the agent's chat, run `/reload` so it reads the new entry, then tell
+   the agent: "On `lodge-revoke`, call `request_access` for app `marks`
+   with `marks:read` and `marks:write` on `/pilot`." Open the link, keep
+   both items checked, and approve.
    Expected: `lodge-revoke` lists `request_access` and the `marks_*`
-   tools. Make 1 write call to a bookmark in `/pilot` with
-   `addTags:["pilot-revoke"]`, and see the tag in `https://LODGE/marks`.
-   This is the pilot's own bookmark; the cleanup removes it.
+   tools, and `lodge` still has its L1 tools. Make 1 write call to the
+   `pilot-test` bookmark from [Before L4 and L5](#before-l4-and-l5-the-runs-test-bookmark)
+   with `addTags:["pilot-revoke"]`, and see the tag in
+   `https://LODGE/marks`. This is the pilot's own bookmark; the cleanup
+   removes it.
 
 3. Open the grants page (**Agent access**), at principal `pilot-revoke`.
    Expected: 1 client, with scope `mcp events`, because both scopes were
@@ -316,7 +379,7 @@ broker connection, and deletes the consumer.
    Then in the terminal:
 
    ```sh
-   pi mcp list
+   "$d/pi" mcp list
    ```
 
    Expected: `lodge-revoke` is not connected and reports a 401 or that it
@@ -333,8 +396,8 @@ broker connection, and deletes the consumer.
 6. Clean up only this principal's things:
 
    ```sh
-   pi mcp logout lodge-revoke
-   pi mcp remove lodge-revoke
+   "$d/pi" mcp logout lodge-revoke
+   "$d/pi" mcp remove lodge-revoke
    ```
 
    Expected: the stored credentials are deleted before the entry is
@@ -357,25 +420,32 @@ pins. It declares Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`; check
 Run it on a computer of the tailnet where the owner's browser runs: its
 sign-in comes back to a loopback address on that computer.
 
-1. In a terminal, make a catalog of this run's own, and start the
-   sign-in:
+1. In a terminal, make a catalog and a token store of this run's own,
+   start a private daemon, and start the sign-in:
 
    ```sh
    mcpdo() { npx -y -p @modelcontextprotocol/inspector@2.17.0 mcpdo "$@"; }
    mcpdo --version
    c=$(mktemp -d)
+   export MCP_STORAGE_DIR=$c/store
    export MCP_CATALOG_PATH=$c/mcp.json
+   mkdir -p "$MCP_STORAGE_DIR"
+   eval "$(mcpdo private)"
    echo '{"mcpServers":{"lodge":{"type":"http","url":"https://LODGE/gateway/mcp"}}}' > "$MCP_CATALOG_PATH"
    mcpdo connect lodge
    ```
 
+   The private daemon and token store keep this run's connections and
+   sign-ins out of any other Inspector use. Do not run a bare
+   `mcpdo daemon stop` before this `eval`: that stops the user's shared
+   daemon.
    Expected: `mcpdo --version` prints `2.17.0`, and `connect` opens
    lodge's consent page in the browser, or prints its address: open it.
    The page shows a sign-in for a new client, a field `principal`, and the
    scopes `mcp` and `events` both checked, because Inspector asks for
    every scope lodge advertises. Uncheck `events`, leave `mcp` checked,
    and type `inspector` as the principal. The client's redirect goes to a
-   `127.0.0.1` or `localhost` address.
+   `127.0.0.1` or `localhost` address on this computer.
 
 2. Select **Approve**.
    Expected: the browser goes to `mcpdo`'s loopback address, and `mcpdo`
@@ -407,16 +477,17 @@ sign-in comes back to a loopback address on that computer.
    ```sh
    mcpdo @lodge tools/list
    mcpdo @lodge tools/call marks_list_bookmarks '{"folder":"/pilot"}'
-   mcpdo @lodge tools/call marks_update_bookmark '{"id":"<a bookmark ID from the list>","addTags":["inspector"]}'
+   mcpdo @lodge tools/call marks_update_bookmark '{"id":"<the pilot-test ID>","addTags":["inspector"]}'
    ```
 
    Expected: `tools/list` shows `request_access` and the 4 read tools:
    `marks_get_bookmark`, `marks_list_bookmarks`, `marks_list_folders` and
-   `marks_search_bookmarks`. The list call returns the bookmarks of
-   `/pilot`. The update call fails with
+   `marks_search_bookmarks`. The list call returns `pilot-test` and any
+   other bookmark of `/pilot`. The update call fails with
    `Tool 'marks_update_bookmark' not found on server.`
    (`tool_not_found`): Inspector checks the session's list and sends
-   nothing. The bookmark's tags do not change.
+   nothing. The bookmark's tags do not change: after L4 it has
+   `pilot-revoke`; if L4 did not run, it has none.
    A client that sends the call anyway gets lodge's answer,
    `insufficient_scope: principal inspector holds no marks:write for app
    marks: call request_access to ask for it`; the bookmark still does not
@@ -431,8 +502,12 @@ sign-in comes back to a loopback address on that computer.
    ```
 
    Expected: exit status 3, `{"error":{"code":"auth_required","message":"Unauthorized"}}`.
-   Then run `mcpdo disconnect lodge --clear-auth` and `mcpdo daemon stop`,
-   and remove the catalog (`rm -r "$c"`).
+   Then run `mcpdo disconnect lodge --clear-auth` and `mcpdo daemon stop`;
+   if the revoke already closed the connection, the disconnect can report
+   that it is gone, and that is expected. The stop ends only the private
+   daemon that `eval "$(mcpdo private)"` set up; a shared daemon is left
+   running. Remove the run's directory (`rm -r "$c"`), which holds the
+   catalog and the token store.
 
 ## L6: frostmarks works with no lodge
 
@@ -482,11 +557,15 @@ touches the bookmarks of a frostmarks that the computer has already.
    line: the bookmark's ID, `/reading`, `https://example.com/` and
    `Example`, separated by tabs.
 
-3. Use the stdio MCP server, with the client of L5 (the same `mcpdo`
-   function) and a catalog in the run's directory:
+3. Use the stdio MCP server, with the L5 client in this run's own
+   private daemon and catalog:
 
    ```sh
+   mcpdo() { npx -y -p @modelcontextprotocol/inspector@2.17.0 mcpdo "$@"; }
+   export MCP_STORAGE_DIR=$d/store
    export MCP_CATALOG_PATH=$d/mcp.json
+   mkdir -p "$MCP_STORAGE_DIR"
+   eval "$(mcpdo private)"
    printf '{"mcpServers":{"marks":{"command":"%s","args":["-socket","%s","mcp"]}}}\n' "$d/bin/marksctl" "$s" > "$MCP_CATALOG_PATH"
    mcpdo connect marks
    mcpdo @marks tools/list
@@ -498,9 +577,10 @@ touches the bookmarks of a frostmarks that the computer has already.
    step 2. This step needs Node for `mcpdo`; any other stdio MCP client
    works, and the daemon, CLI and stdio server need only Go.
 
-4. Clean up: run `mcpdo disconnect marks` and `mcpdo daemon stop`, stop
-   this run's daemon by its PID (`kill "$pid"; wait "$pid"`), and remove
-   only this run's directory (`rm -r "$d"`).
+4. Clean up: run `mcpdo disconnect marks` and `mcpdo daemon stop` (this
+   private daemon only), stop this run's frostmarks daemon by its PID
+   (`kill "$pid"; wait "$pid"`), and remove only this run's directory
+   (`rm -r "$d"`).
 
 ## L7: an outside developer builds the example app from hearth's README
 
@@ -543,24 +623,31 @@ records the result.
 
 To end the pilot's access, and remove only what the run made:
 
-1. Open the grants page (**Agent access**), and revoke each principal
+1. If L2 ran, delete its subscription first, while its principal and
+   client still exist: `DELETE /gateway/events/<sub>` from that client
+   ([lodge-http.md](specs/lodge-http.md#event-subscriptions)), then
+   remove its stored credentials and uninstall it. If the principal was
+   already revoked, the revoke deleted its clients, subscriptions and
+   consumers; write that down instead. L4's principal revoke already ends
+   its client and any subscription it had.
+2. Open the grants page (**Agent access**), and revoke each principal
    that this run made: `pilot-agent`, `pilot-revoke` (L4 already revokes
    it) and `inspector`. A principal revoke deletes its clients, tokens
    and grants, so no item is left to remove.
-2. Remove the clients' local state:
-   `pi mcp logout lodge`, `pi mcp remove lodge`, and the same for
-   `lodge-revoke` if it is still there. For the second client,
-   `mcpdo disconnect lodge --clear-auth`, `mcpdo daemon stop`, and remove
-   its catalog.
-3. If a maintained events client was added for L2, delete its
-   subscription (`DELETE /gateway/events/<sub>`), remove its stored
-   credentials, and uninstall it. The events of the time between do not
-   come back: a new subscription starts at new events.
-4. Delete the bookmarks of the run and the folders `/pilot` and `/other`
+3. Remove the clients' local state, using the run directory from
+   [Before the run](#before-the-run):
+   `"$d/pi" mcp logout lodge`, `"$d/pi" mcp remove lodge`, and the same
+   for `lodge-revoke` if it is still there. For the second client, run
+   `mcpdo disconnect lodge --clear-auth` while its private daemon is
+   still up, then `mcpdo daemon stop` only under the environment from
+   `eval "$(mcpdo private)"`. Do not stop a shared daemon; remove the
+   run's `mcpdo` directory. Remove the pi run directory (`rm -r "$d"`)
+   after its entries and credentials are gone.
+4. Delete the `pilot-test` bookmark and the folders `/pilot` and `/other`
    in `https://LODGE/marks`. A folder must be empty before its delete.
 
-A new run starts again at [Before the run](#before-the-run): it removes
-the grant items that this run left.
+A new run starts again at [Before the run](#before-the-run), which
+requires the starting state to be empty.
 
 ## Record
 
@@ -590,7 +677,7 @@ outstanding prerequisite; no row claims a live run on lodge's host.
 | L1 | Client mechanics only | `mcp` | [E1](#e1) | The live run against frostmarks on lodge's host, with the owner's agent and model. |
 | L2 | Blocked | `events` | [E2](#e2) | The maintained events client and the wake it must provide. |
 | L3 | Automated pass | `events` | [E3](#e3) | Live corroboration, which needs L2's client. Not this line's criterion. |
-| L4 | Automated pass, and a live tool revoke | `mcp`, `events` | [E4](#e4) | The live event half, which needs L2's client. |
+| L4 | Local development build tool-revoke check | `mcp`, `events` | [E4](#e4) | The full live tools-and-events check, and pi's post-revoke observation. |
 | L5 | Local pass | `mcp` | [E5](#e5) | The live run against frostmarks on lodge's host. |
 | L6 | Pass | none | [E6](#e6) | None for this line. |
 | L7 | Prerequisites and hearth's gate | none | [E7](#e7) | The outside reader's run. |
@@ -611,7 +698,10 @@ with its `notelite` app, then ran both clients against `/gateway/mcp`:
   and `pi mcp list --json` against the same build. The sign-in registered
   a client, the authorization request carried `scope=mcp+events`, and
   approving only `mcp` gave a connected server with 1 tool,
-  `request_access`.
+  `request_access`. No interactive pi session was run here; its
+  same-session refresh is source-backed (the MCP runtime handles
+  `notifications/tools/list_changed`), and the `pi-mcp` fixture observed
+  the refresh, not the CLI.
 - The app was `notelite`, hearth's example app, not frostmarks. The live
   L1 steps and the 11 `marks_*` tools remain to be run.
 
@@ -625,11 +715,13 @@ deletes the consumer, and refuses the old token with
 [47969442241](https://github.com/frostyard/lodge/actions/runs/47969442241),
 was green.
 
-The maintained clients were checked against their own source and help: pi
-1.8.0's `docs/mcp.md` and code have MCP OAuth and tool-list changes, and no
-`/gateway/events`, `/nats`, subscription or wake; `mcpdo` 2.17.0's
-`agent-help` and `--help` cover MCP connections and auth only. Pi Pocket's
-repositories are archived. No agent event or wake was claimed.
+The 2 maintained clients were checked against their own source and
+help: pi 1.8.0's `docs/mcp.md` and code have MCP OAuth and tool-list
+changes, and no `/gateway/events`, `/nats`, subscription or wake;
+`mcpdo` 2.17.0's `agent-help` and `--help` cover MCP connections and auth
+only. Pi Pocket's repositories are archived. This does not claim that no
+other maintained client exists; none was found. No agent event or wake
+was claimed.
 
 #### E3
 
@@ -642,15 +734,19 @@ that waits for E2's client.
 - `go test ./internal/events -run TestRevoke -v` passed: after a client
   revoke, the broker connection closed, the consumer was gone, and a new
   connection with the old token was refused.
-- A principal revoke was run against the development build: `mcpdo` signed
-  in as principal `pilot-revoke` with `scope=mcp events`, `request_access`
-  granted read on `notelite`, and the grants page's principal **Revoke**
-  form was posted. Then
+- A principal revoke was run against the development build with `mcpdo`:
+  it signed in as principal `pilot-revoke` with `scope=mcp events`,
+  `request_access` granted read on `notelite`, and the grants page's
+  principal **Revoke** form was posted. Then
   `mcpdo --stored-auth-only @lodge tools/list` exited 3 with
   `{"error":{"code":"auth_required","message":"Unauthorized"}}`, without a
-  new sign-in. The same check applies to `pi mcp list`, which reports
-  needs-sign-in and opens no consent page.
-- The live event half (a subscription that ends) needs E2's client.
+  new sign-in. This is the local development build tool-revoke check, not
+  the live pilot.
+- pi 1.8.0's post-revoke result is expected, not observed here: its
+  `mcp list` reports needs-sign-in and opens no consent page; the live run
+  records it.
+- The live event half (a subscription that ends) needs E2's client, and
+  the full live tools-and-events check remains for the pilot.
 
 #### E5
 
