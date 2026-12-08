@@ -33,36 +33,25 @@ The parts that the run uses:
 
 ## The 2 client roles
 
-The pilot needs 2 independent MCP clients: the owner's agent, and a second
-standard one in L5. The clients this runbook named before 2026-12-08, Pi
-Pocket's `mcp` module and pi-pocket-team's events bridge, are retired: both
-repositories are archived. The maintained clients checked for this
-runbook are:
+The pilot needs 2 independent MCP clients; the maintained ones checked
+for this runbook are:
 
 | Capability | Agent: pi 1.8.0 | Second client: mcpdo 2.17.0 |
 | --- | --- | --- |
 | MCP OAuth, scope `mcp`, loopback redirect | ✓ | ✓ |
 | Follows `notifications/tools/list_changed` on an open session | ✓ | ✓ |
-| Asks only for the scope it uses | — | — |
-| Subscribes on `/gateway/events` | — | — |
-| Pulls and acknowledges events on `/nats` | — | — |
 | Wakes an agent from an event, and tags the bookmark | — | — |
 
 - Both clients ask for every OAuth scope that lodge advertises, which is
   `mcp` and `events`. That is why the consent page shows both scopes
   checked in L1 and L5: uncheck `events` there, because neither client
-  uses it. L4 is the one line that keeps both scopes, to show a principal
-  revoke ends both.
+  uses it.
 - **Neither maintained client checked has an events consumer.** A client
   can sign in with scope `events`, but neither of these opens
   `/gateway/events`, pulls its consumer on `/nats`, or wakes an agent.
   L2's wake is therefore a concrete outstanding prerequisite, and the
-  [dated record](#record-of-this-revision-2026-12-08) says so. A person,
-  or a CLI tool that runs a tag command, does not pass L2: the criterion
-  asks for an agent that an event wakes.
-- pi's list-changed row is source-backed in 1.8.0; the `pi-mcp` fixture
-  and `mcpdo` observed it on a session, and L1 step 4 is the interactive
-  CLI's check.
+  [dated record](#record-of-this-revision-2026-12-08) says so. A person or
+  a CLI tag command cannot pass it: the criterion needs a wake.
 
 ## Who does what
 
@@ -95,7 +84,7 @@ address.
    release of lodge that the host runs).
    Expected: `https://LODGE` shows Bookmarks in the rail. On lodge's host,
    `lodgectl apps` lists `marks` with version `0.1.0` or later and state
-   `up`. Record both versions, for the record's scope notes.
+   `up`. Record both versions.
 2. The owner's login is a lodge admin.
    Expected: **Agent access** opens the grants page, which lists the
    principals.
@@ -147,7 +136,7 @@ address.
    step 4 printed:
 
    ```sh
-   read -r -p "Run directory from step 4: " d
+   printf 'Run directory from step 4: '; read -r d
    mkdir -p "$d/agent-work"
    cd "$d/agent-work"
    "$d/pi"
@@ -423,10 +412,9 @@ Then continue at step 3.
    "$d/pi" mcp remove lodge-revoke
    ```
 
-   Expected: the stored credentials are deleted before the entry is
-   removed (`remove` keeps stored credentials), and the grants page no
-   longer lists `pilot-revoke`. The run's bookmarks are removed in
-   [After the run](#after-the-run).
+   Expected: `logout` deletes the credentials before `remove` (which keeps
+   them), the grants page drops `pilot-revoke`, and any live event client's
+   stored credentials are removed with its own command.
 
 ## L5: a second, standard MCP client signs in through the same OAuth flow
 
@@ -436,12 +424,9 @@ the same OAuth flow.
 The client is MCP Inspector's connection CLI, `mcpdo`, at version
 `2.17.0`, the version that [`dev/mcp-e2e/package.json`](../dev/mcp-e2e/package.json)
 pins. It declares Node.js `^22.23.4 || ^24.22.1 || >=26.12.1`; check
-`node --version` before the run. Lodge's development machine pins Node
-24.21.0, below that floor, and `make mcp-e2e` still passed there on
-2026-12-08, but that is not a supported choice for this line.
+`node --version` before the run.
 
-Run it on a computer of the tailnet where the owner's browser runs: its
-sign-in comes back to a loopback address on that computer.
+Run it where the owner's browser runs; the sign-in returns to loopback.
 
 1. In a terminal, make a catalog and a token store of this run's own,
    start a private daemon, and start the sign-in:
@@ -452,21 +437,23 @@ sign-in comes back to a loopback address on that computer.
    export MCP_INSPECTOR_SECRET_STORE=file
    export MCP_STORAGE_DIR=$c/store
    export MCP_CATALOG_PATH=$c/mcp.json
+   unset MCP_INSPECTOR_SECRET_FILE MCP_INSPECTOR_OAUTH_STATE_PATH \
+         MCP_INSPECTOR_DAEMON_DIR MCP_INSPECTOR_DAEMON_TOKEN
    mkdir -p "$MCP_STORAGE_DIR"
    mcpdo --version
-   eval "$(mcpdo private)"
+   private=$(mcpdo private) && eval "$private" || {
+     echo "No private daemon; stop L5 here." >&2; exit 1; }
+   started=1; daemon_dir=$MCP_INSPECTOR_DAEMON_DIR
+   daemon_token=$MCP_INSPECTOR_DAEMON_TOKEN
+   echo "L5 private daemon: $daemon_dir (record this, not the token)"
    echo '{"mcpServers":{"lodge":{"type":"http","url":"https://LODGE/gateway/mcp"}}}' > "$MCP_CATALOG_PATH"
    mcpdo connect lodge
    ```
 
-   `MCP_INSPECTOR_SECRET_STORE=file` must be set before the first `mcpdo`
-   invocation. Without it, 2.17.0 uses the OS keychain when one is
-   available, keyed by the server URL, so this run could reuse or clear an
-   existing `lodge` sign-in. With it, the run's tokens are in
-   `$MCP_STORAGE_DIR/secrets.json`; do not print that file. The private
-   daemon and token store keep this run's connections and sign-ins out of
-   any other Inspector use. Do not run a bare `mcpdo daemon stop` before
-   this `eval`: that stops the user's shared daemon.
+   `MCP_INSPECTOR_SECRET_STORE=file` is set before the first `mcpdo` call:
+   without it, 2.17.0 can use the OS keychain keyed by server URL and reuse
+   or clear a sign-in. The `unset` drops inherited overrides and daemon
+   handles. Tokens are in `$MCP_STORAGE_DIR/secrets.json`; never print it.
    Expected: `mcpdo --version` prints `2.17.0`, and `connect` opens
    lodge's consent page in the browser, or prints its address: open it.
    The page shows a sign-in for a new client, a field `principal`, and the
@@ -521,21 +508,35 @@ sign-in comes back to a loopback address on that computer.
    marks: call request_access to ask for it`; the bookmark still does not
    change. Either answer is the observable write denial.
 
-6. Clean up. On the grants page (**Agent access**), at principal
-   `inspector`, select **Revoke**. Then check the old authorization
-   without a new sign-in:
+6. On the grants page (**Agent access**), at principal `inspector`,
+   select **Revoke**. Then check the old authorization without a new
+   sign-in:
 
    ```sh
    mcpdo --stored-auth-only @lodge tools/list
    ```
 
    Expected: exit status 3, `{"error":{"code":"auth_required","message":"Unauthorized"}}`.
-   Then run `mcpdo disconnect lodge --clear-auth` and `mcpdo daemon stop`;
-   if the revoke already closed the connection, the disconnect can report
-   that it is gone, and that is expected. The stop ends only the private
-   daemon that `eval "$(mcpdo private)"` set up; a shared daemon is left
-   running. Remove the run's directory (`rm -r "$c"`), which holds the
-   catalog, the OAuth state and `secrets.json`.
+   Clean up only in this original shell, after a private daemon started:
+
+   ```sh
+   if [ "${started:-0}" = 1 ] &&
+      [ "${MCP_INSPECTOR_SECRET_STORE:-}" = file ] &&
+      [ "${MCP_STORAGE_DIR:-}" = "$c/store" ] &&
+      [ "${MCP_INSPECTOR_DAEMON_DIR:-}" = "$daemon_dir" ] &&
+      [ "${MCP_INSPECTOR_DAEMON_TOKEN:-}" = "$daemon_token" ]; then
+     mcpdo disconnect lodge --clear-auth || true; mcpdo daemon stop || true
+     rm -r "$c"
+   else
+     echo "Not the original private context; do not run mcpdo." >&2
+   fi
+   ```
+
+   The guard compares the live storage path and daemon handle with setup;
+   it never falls back to a global daemon or keychain. If this shell is
+   lost, do not start a new `mcpdo` shell: find the private `mcpdod` whose
+   `/proc/<pid>/environ` names `daemon_dir`, stop that PID, remove `$c`,
+   and record both.
 
 ## L6: frostmarks works with no lodge
 
@@ -543,40 +544,42 @@ Done when: the bookmark manager works with no lodge: its daemon, CLI and
 stdio MCP.
 
 Run these steps on any Linux computer with Go 1.27.4 or later, with no
-lodge on it. Open a new `bash` for L6, not the setup shell, and run with
-`set -eu`: a failed step or the socket timeout stops L6, and the timeout
-exits only that child shell. The steps follow
+lodge on it. Open a new `bash`; `set -eu` and an EXIT trap stop at a failure
+and clean this run's daemons and directory. The steps follow
 [frostmarks' README](https://github.com/frostyard/frostmarks/blob/main/README.md#use),
-in a new temporary directory, with its own state and socket: the run never
-touches the bookmarks of a frostmarks that the computer has already.
+in a new directory with its own state and socket, so no existing
+frostmarks data is touched.
 
 1. Make the directory, and install the 2 commands of the release in it:
 
    ```sh
+   bash
    set -eu
-   l6=$(mktemp -d)
+   l6=$(mktemp -d); echo "L6 scratch: $l6"
+   cleanup() { rc=$?; trap - EXIT
+     if [ "${started:-0}" = 1 ]; then mcpdo disconnect marks >/dev/null 2>&1 || true; mcpdo daemon stop >/dev/null 2>&1 || true; fi
+     if [ -n "${pid:-}" ]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+     [ -n "${l6:-}" ] && rm -rf "$l6" || true; exit "$rc"; }
+   trap cleanup EXIT
    mkdir -p "$l6/bin"
    GOBIN=$l6/bin go install github.com/frostyard/frostmarks/cmd/frostmarksd@v0.3.0
    GOBIN=$l6/bin go install github.com/frostyard/frostmarks/cmd/marksctl@v0.3.0
    ```
 
-   Expected: `$l6/bin` holds `frostmarksd` and `marksctl`. v0.3.0 was the
-   newest release on 2026-12-08; an older `v0.1.0` or later also has these
-   commands, and the record names the version.
+   Expected: `$l6/bin` holds `frostmarksd` and `marksctl`. v0.3.0 was
+   newest on 2026-12-08; the record names the version.
 
 2. Start the daemon on the directory's state and socket, and use the CLI:
 
    ```sh
    s=$l6/frostmarks.sock
    "$l6/bin/frostmarksd" -state-dir "$l6/state" -socket "$s" 2>"$l6/daemon.log" &
-   pid=$!
+   pid=$!; echo "frostmarksd PID: $pid"
    i=0
    until [ -S "$s" ]; do
      i=$((i + 1))
      if [ "$i" -gt 100 ]; then
-       echo "no socket; stopping this run's daemon"
-       kill "$pid" 2>/dev/null || true
-       wait "$pid" 2>/dev/null || true
+       echo "no socket; exiting into cleanup"
        exit 1
      fi
      sleep 0.1
@@ -589,9 +592,8 @@ touches the bookmarks of a frostmarks that the computer has already.
 
    Expected: `$l6/daemon.log` says
    `frostmarksd: serving on <the socket>`, and each command exits 0. The
-   folder command prints `/reading`. The list and the search each print 1
-   line: the bookmark's ID, `/reading`, `https://example.com/` and
-   `Example`, separated by tabs.
+   folder prints `/reading`; the list and search each print the ID,
+   `/reading`, `https://example.com/` and `Example`, tab-separated.
 
 3. Use the stdio MCP server, with the L5 client in this run's own
    private daemon and catalog:
@@ -601,8 +603,10 @@ touches the bookmarks of a frostmarks that the computer has already.
    export MCP_INSPECTOR_SECRET_STORE=file
    export MCP_STORAGE_DIR=$l6/store
    export MCP_CATALOG_PATH=$l6/mcp.json
+   unset MCP_INSPECTOR_SECRET_FILE MCP_INSPECTOR_OAUTH_STATE_PATH \
+         MCP_INSPECTOR_DAEMON_DIR MCP_INSPECTOR_DAEMON_TOKEN
    mkdir -p "$MCP_STORAGE_DIR"
-   eval "$(mcpdo private)"
+   eval "$(mcpdo private)" && started=1
    printf '{"mcpServers":{"marks":{"command":"%s","args":["-socket","%s","mcp"]}}}\n' "$l6/bin/marksctl" "$s" > "$MCP_CATALOG_PATH"
    mcpdo connect marks
    mcpdo @marks tools/list
@@ -616,11 +620,7 @@ touches the bookmarks of a frostmarks that the computer has already.
    Node for `mcpdo`; any other stdio MCP client works, and the daemon, CLI
    and stdio server need only Go.
 
-4. Clean up: run `mcpdo disconnect marks || true` and
-   `mcpdo daemon stop || true` (this private daemon only), stop this run's
-   frostmarks daemon by its PID
-   (`kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true`),
-   and remove only this run's directory (`rm -r "$l6"`).
+4. Type `exit`; the trap stops only this run's daemons and removes `$l6`.
 
 ## L7: an outside developer builds the example app from hearth's README
 
@@ -667,25 +667,20 @@ To end the pilot's access, and remove only what the run made:
    client still exist: `DELETE /gateway/events/<sub>` from that client
    ([lodge-http.md](specs/lodge-http.md#event-subscriptions)), then
    remove its stored credentials and uninstall it. If the principal was
-   already revoked, the revoke deleted its clients, subscriptions and
-   consumers; write that down instead. L4's principal revoke already ends
-   its client and any subscription it had.
+   already revoked, the revoke revoked its clients, ended its subscription
+   and consumer, and deleted its tokens and grants; write that down
+   instead. L4's principal revoke already ends its client and subscription.
 2. Open the grants page (**Agent access**), and revoke each principal
    that this run made and that is still listed: `pilot-agent`; and
    `pilot-revoke` or `inspector` only if L4 or L5 did not already revoke
-   it. A principal revoke deletes its clients, tokens and grants, so no
-   item is left to remove.
+   it. A principal revoke revokes its clients, deletes their tokens and
+   grants, and marks the principal revoked; no item is left to remove.
 3. Remove the pi client's local state, using the run directory from
    [Before the run](#before-the-run):
    `"$d/pi" mcp logout lodge`, `"$d/pi" mcp remove lodge`, and the same
-   for `lodge-revoke` if it is still there. L5 step 6 and L6 step 4
-   already disconnect, stop their private mcpdo daemons and remove their
-   directories; skip that for either line that ran. If one was skipped,
-   use its cleanup: `mcpdo disconnect lodge --clear-auth` while its
-   private daemon is still up, then `mcpdo daemon stop` only under the
-   environment from `eval "$(mcpdo private)"`. Do not stop a shared
-   daemon. Remove the pi run directory (`rm -r "$d"`) after its entries
-   and credentials are gone.
+   for `lodge-revoke` if it is still there. Remove the pi run directory
+   (`rm -r "$d"`) after its entries and credentials are gone. L5 and L6
+   clean up only their own runs; a skipped line needs no cleanup.
 4. Delete every bookmark this run created and the folders `/pilot` and
    `/other` in `https://LODGE/marks`: `pilot-test`, `pilot-wake` (L2),
    `pilot-event` and `pilot-after` (L4), and any other recorded ID. A
@@ -811,8 +806,6 @@ Against the development build's `notelite` app, `mcpdo` 2.17.0:
   app notelite: call request_access to ask for it`.
 - The app was `notelite`, not frostmarks. The live steps, the `marks_*`
   tools and the bookmark's unchanged tags remain to be run.
-- `npx -y -p @modelcontextprotocol/inspector@2.17.0 mcpdo --version`
-  printed `2.17.0` on Node 24.21.0, below the package's declared floor.
 - With `MCP_INSPECTOR_SECRET_STORE=file` and a private `MCP_STORAGE_DIR`, a
   local OAuth fixture (not lodge) completed a sign-in and left
   `$MCP_STORAGE_DIR/secrets.json` at mode 0600, next to `oauth.json`; no
@@ -831,7 +824,6 @@ exited 0, and `list-bookmarks -recursive` and `search-bookmarks example`
 each printed the bookmark's ID, `/reading`, `https://example.com/` and
 `Example`. `mcpdo` connected to `marksctl mcp` as a stdio server and listed
 `Tools (11)`, with no sign-in; `search_bookmarks` returned the bookmark.
-The run then stopped the daemon by its PID and removed only its directory.
 
 #### E7
 
