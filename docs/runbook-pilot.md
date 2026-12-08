@@ -201,7 +201,7 @@ configuration change.
    Nobody changed pi's `mcp.json`, and pi did not sign in again: lodge sent
    `notifications/tools/list_changed` on the open session, and pi 1.8.0's
    MCP runtime handles that notification
-   ([runtime.ts](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/extensions/mcp/runtime.ts#L420)).
+   ([runtime.ts](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/src/extensions/mcp/runtime.ts#L420)).
    The successful call in the same chat is the observable evidence;
    `pi mcp list` opens a new connection and is not. The `dev/mcp-e2e`
    `pi-mcp` fixture observed the same refresh with the pi MCP package; this
