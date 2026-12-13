@@ -33,6 +33,11 @@
       "why": "governance: the verify, check and ci gate, and make bump, which tags a release"
     },
     {
+      "glob": "internal/vulncheck/**",
+      "level": "L2",
+      "why": "governance: the vulnerability scan and its dated exception policy"
+    },
+    {
       "glob": "{mise.toml,mise.lock}",
       "level": "L2",
       "why": "governance: the checksummed pins of golangci-lint, svu and nFPM"

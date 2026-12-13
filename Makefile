@@ -6,8 +6,6 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 
 # golangci-lint's release, read from mise.toml (frostyard/core ADR-0043).
 GOLANGCI_LINT_VERSION := $(strip $(shell sed -n 's/^golangci-lint = "\(.*\)"/\1/p' mise.toml))
-# govulncheck's release; the Go checksum database verifies the module.
-GOVULNCHECK_VERSION := v1.9.0
 # svu's release, read from mise.toml; make bump tags releases with it.
 SVU_VERSION := $(strip $(shell sed -n 's/^svu = "\(.*\)"/\1/p' mise.toml))
 SVU ?= svu
@@ -126,7 +124,7 @@ verify: ## Tidy, vet, format, lint and tests
 # Needs the network, and a new upstream advisory can fail it, so it is in no
 # gate (check, verify, ci); CI runs it as its own job.
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
-	$(call IN_MODULES,go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...)
+	go run ./internal/vulncheck
 
 check: fmt verify ## Format, then verify (the developer gate)
 

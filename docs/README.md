@@ -48,6 +48,7 @@ frostyard/core's
 - [0025 — Allow WebAssembly in app frames](adr/0025-allow-webassembly-in-app-frames.md) (Proposed)
 - [0026 — Admit browser-extension origins on the OAuth and gateway routes](adr/0026-admit-browser-extension-origins-on-the-oauth-and-gateway-routes.md) (Proposed)
 - [0027 — The UI package moves to frostui](adr/0027-the-ui-package-moves-to-frostui.md) (Proposed)
+- [0028 — Expire the go-jose/v3 scan exception](adr/0028-expire-the-go-jose-v3-scan-exception.md) (Accepted)
 
 ### Design
 
