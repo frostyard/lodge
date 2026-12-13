@@ -538,7 +538,7 @@ Run it where the owner's browser runs; the sign-in returns to loopback.
 Done when: the bookmark manager works with no lodge: its daemon, CLI and
 stdio MCP.
 
-Run these steps on any Linux computer with Go 1.27.4+ and no lodge. Open
+Run these steps on any Linux computer with Go 1.27.5+ and no lodge. Open
 a new `bash`; `set -eu` and an EXIT trap stop at a failure and clean this
 run's daemons and directory, following
 [frostmarks' README](https://github.com/frostyard/frostmarks/blob/main/README.md#use)
