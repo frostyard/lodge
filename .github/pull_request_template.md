@@ -35,7 +35,7 @@ Risk tier: 1 — <!-- justification -->
 - [ ] `make client-check` or `make shell-check` green (nsl), for a change under `client/` or `shell/`
 - [ ] `make race` and `make cross` green, for a change to concurrency, a build constraint or the kit's `!linux` files
 - [ ] `make deb` green (after `make shell-build`, nsl), for a change under `packaging/`
-- [ ] `make vulncheck` at 0 reachable findings, for a change to `go.mod`, `go.sum`, `kit/go.mod` or `kit/go.sum`
+- [ ] `make vulncheck` passed with zero unexcepted reachable findings, for a dependency or scan policy change ([ADR-0028](../docs/adr/0028-expire-the-go-jose-v3-scan-exception.md))
 - [ ] The apps that pin the kit or the client still build on it, for a change under `kit/` or `client/` that a tag will carry
 - [ ] Revert test for a fix: the new test fails with the fix reverted; command: <!-- name it -->
 - [ ] Workflows changed: every action is SHA-pinned with `# vX.Y.Z`, `permissions: {}`, and `persist-credentials: false`

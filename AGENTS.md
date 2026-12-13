@@ -178,8 +178,11 @@ Everything in the map is built.
   verify plus `make race`, `make cross` (linux/amd64 and linux/arm64), and
   `make client-check` and `make shell-check` (nsl). CI runs the same
   targets, plus its `vulncheck` job (`make vulncheck`: govulncheck on both
-  modules, pinned in the Makefile; it needs the network, so no gate runs it).
-  Keep it at 0 reachable findings. `make mcp-e2e` (nsl) also needs the
+  modules, pinned in `internal/vulncheck`). It needs the network and runs
+  in its own job. Reachable findings fail the scan outside the three
+  root-module exceptions approved through 2027-02-28 UTC
+  ([ADR-0028](docs/adr/0028-expire-the-go-jose-v3-scan-exception.md)).
+  `make mcp-e2e` (nsl) also needs the
   network: run it before a change to `internal/mcpgw`, the OAuth server or
   the gateway's routes is complete. CI also runs the kit's tests on Windows
   (`kit-windows`), the only place its `!linux` tests build;
