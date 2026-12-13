@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -85,15 +87,82 @@ func TestBrokenReportFails(t *testing.T) {
 	}
 }
 
-func TestNonzeroScannerFailsEvenWithValidReport(t *testing.T) {
+func TestRunScan(t *testing.T) {
 	const subprocess = "LODGE_TEST_VULNCHECK_SUBPROCESS"
-	if os.Getenv(subprocess) == "1" {
+	switch os.Getenv(subprocess) {
+	case "nonzero":
 		fmt.Printf(sourceReport, "")
 		os.Exit(3)
+	case "expired":
+		fmt.Printf(sourceReport, finding("GO-2026-6810", stack(exceptedModule)))
+		os.Exit(0)
 	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestNonzeroScannerFailsEvenWithValidReport$")
-	cmd.Env = append(os.Environ(), subprocess+"=1")
-	if err := runScan(cmd, ".", io.Discard); err == nil || !strings.Contains(err.Error(), "exit status 3") {
-		t.Fatalf("runScan error = %v, want exit status 3", err)
+	for mode, want := range map[string]string{
+		"nonzero": "exit status 3",
+		"expired": "reachable finding GO-2026-6810",
+	} {
+		t.Run(mode, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRunScan$")
+			cmd.Env = append(os.Environ(), subprocess+"="+mode)
+			expired := func() time.Time { return time.Date(2027, time.March, 1, 0, 0, 0, 0, time.UTC) }
+			if err := runScan(cmd, ".", expired, io.Discard); err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("runScan error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+func TestVulncheckCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the Makefile's scanner fixture uses a POSIX shell")
+	}
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "vulncheck")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build checker: %v\n%s", err, out)
+	}
+
+	kitFinding := finding("GO-2026-6810", stack(exceptedModule))
+	for module, results := range map[string]string{".": "", "kit": kitFinding, "extra": ""} {
+		moduleDir := filepath.Join(dir, module)
+		if err := os.MkdirAll(moduleDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(moduleDir, "report.sarif"), fmt.Appendf(nil, sourceReport, results), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each module has a different report, served from the scanner's working directory.
+	if err := os.WriteFile(filepath.Join(dir, "go"), []byte("#!/bin/sh\nexec cat report.sarif\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		code int
+		want []string
+	}{
+		{"empty", nil, 1, []string{"no modules to scan"}},
+		{"root", []string{"."}, 0, []string{".: no unexcepted reachable findings"}},
+		{"keep scanning after kit fails", []string{".", "kit", "extra"}, 1, []string{
+			".: no unexcepted reachable findings",
+			"kit: reachable finding GO-2026-6810 in " + exceptedModule,
+			"extra: no unexcepted reachable findings",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), binary, tc.args...)
+			cmd.Dir = dir
+			cmd.Env = append(cmd.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if code := cmd.ProcessState.ExitCode(); cmd.ProcessState == nil || code != tc.code {
+				t.Fatalf("exit = %d (%v), want %d:\n%s", code, err, tc.code, out)
+			}
+			if got, want := strings.TrimSpace(string(out)), strings.Join(tc.want, "\n"); got != want {
+				t.Errorf("output = %q, want %q", got, want)
+			}
+		})
 	}
 }

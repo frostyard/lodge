@@ -123,29 +123,38 @@ func checkResult(finding result, withinException bool, out io.Writer) error {
 	return err
 }
 
-func runScan(cmd *exec.Cmd, module string, out io.Writer) error {
+func runScan(cmd *exec.Cmd, module string, now func() time.Time, out io.Writer) error {
 	raw, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("scanner failed: %w", err)
 	}
-	return checkReport(raw, module, time.Now(), out)
+	return checkReport(raw, module, now(), out)
 }
 
-func main() {
+func scanModules(modules []string, now func() time.Time, out, stderr io.Writer) int {
+	if len(modules) == 0 {
+		fmt.Fprintln(stderr, "no modules to scan")
+		return 1
+	}
 	failed := false
-	for _, module := range []string{".", "kit"} {
+	for _, module := range modules {
 		cmd := exec.CommandContext(context.Background(), "go", "run",
 			"golang.org/x/vuln/cmd/govulncheck@"+scannerVersion, "-mode", "source", "-scan", "symbol", "-format", "sarif", "./...")
 		cmd.Dir = module
-		cmd.Stderr = os.Stderr
-		if err := runScan(cmd, module, os.Stdout); err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", module, err)
+		cmd.Stderr = stderr
+		if err := runScan(cmd, module, now, out); err != nil {
+			fmt.Fprintf(stderr, "%s: %v\n", module, err)
 			failed = true
 		} else {
-			fmt.Printf("%s: no unexcepted reachable findings\n", module)
+			fmt.Fprintf(out, "%s: no unexcepted reachable findings\n", module)
 		}
 	}
 	if failed {
-		os.Exit(1)
+		return 1
 	}
+	return 0
+}
+
+func main() {
+	os.Exit(scanModules(os.Args[1:], time.Now, os.Stdout, os.Stderr))
 }

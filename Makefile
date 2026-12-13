@@ -123,8 +123,14 @@ verify: ## Tidy, vet, format, lint and tests
 
 # Needs the network, and a new upstream advisory can fail it, so it is in no
 # gate (check, verify, ci); CI runs it as its own job.
+# Build then invoke the checker directly so a root toolchain selected by
+# go run cannot put itself on PATH for the scans in other modules.
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
-	go run ./internal/vulncheck
+	@set -eu; \
+	dir=$$(mktemp -d); \
+	trap 'rm -f "$$dir/vulncheck"; rmdir "$$dir"' EXIT; \
+	go build -o "$$dir/vulncheck" ./internal/vulncheck; \
+	"$$dir/vulncheck" $(MODULES)
 
 check: fmt verify ## Format, then verify (the developer gate)
 
