@@ -175,6 +175,12 @@ foreign-resource rejection.
 token revokes its family: every token of the approval that issued it
 (RFC 7009, section 2.1). It answers 200 for a token it does not know.
 
+Both endpoints refuse a body containing `client_assertion` or
+`client_assertion_type`, even with an empty value, with **400**
+`invalid_request` before fosite handles it. The check covers URL-encoded and
+multipart forms within the 16 KiB body limit. Lodge only supports public
+clients.
+
 ### Principals, clients and grants
 
 - **A principal** holds the grant. It is created when an admin approves a

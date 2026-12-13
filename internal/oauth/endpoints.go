@@ -359,15 +359,36 @@ func (s *Server) authorizeRequest(r *http.Request, query url.Values) (fosite.Aut
 	return ar, nil
 }
 
+// readPublicClientForm reads the same encodings as fosite within lodge's body
+// limit. All lodge clients are public, so refuse assertion fields before
+// handing the request to fosite's client authentication.
+func (s *Server) readPublicClientForm(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+	if err := r.ParseForm(); err != nil {
+		s.writeError(w, http.StatusBadRequest, "invalid_request", "the request cannot be read")
+		return false
+	}
+	// The body limit also bounds file parts, so none spill to disk.
+	if err := r.ParseMultipartForm(MaxBody); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		s.writeError(w, http.StatusBadRequest, "invalid_request", "the request cannot be read")
+		return false
+	}
+	for _, name := range []string{"client_assertion", "client_assertion_type"} {
+		if r.PostForm.Has(name) || (r.MultipartForm != nil && len(r.MultipartForm.File[name]) != 0) {
+			s.writeError(w, http.StatusBadRequest, "invalid_request", "client assertions are not supported")
+			return false
+		}
+	}
+	return true
+}
+
 // token is the token endpoint: the authorization code grant and the refresh
 // token grant.
 func (s *Server) token(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
-	ctx := r.Context()
-	if err := r.ParseForm(); err != nil {
-		s.writeError(w, http.StatusBadRequest, "invalid_request", "the request cannot be read")
+	if !s.readPublicClientForm(w, r) {
 		return
 	}
+	ctx := r.Context()
 	if err := s.checkResource(r.PostForm); err != nil {
 		s.writeError(w, http.StatusBadRequest, "invalid_request", "the resource parameter is not lodge's")
 		return
@@ -414,7 +435,9 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 
 // revoke is the revocation endpoint (RFC 7009).
 func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+	if !s.readPublicClientForm(w, r) {
+		return
+	}
 	ctx := r.Context()
 	err := s.provider.NewRevocationRequest(ctx, r)
 	s.provider.WriteRevocationResponse(ctx, w, err)
