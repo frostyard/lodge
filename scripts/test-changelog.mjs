@@ -853,7 +853,7 @@ test("client drift before tag changes the consumed inventory", () => {
 test("client advisory workflow is read-only, label-filtered and never renders", () => {
   const workflow = readFileSync(join(repo, ".github/workflows/changelog.yml"), "utf8");
   assert.match(workflow, /Client changelog advisory/);
-  assert.match(workflow, /NODE_VERSION: "24\.21\.0"/);
+  assert.match(workflow, /NODE_VERSION: "24\.24\.0"/);
   assert.match(workflow, /actions\/setup-node@[0-9a-f]{40}/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /github\.event\.label\.name == 'no-changelog'/);
