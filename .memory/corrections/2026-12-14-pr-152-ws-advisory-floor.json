@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "shell: the ws dependency floor",
+  "correction": "a security update takes a version that fixes every published advisory, including ones only on the upstream project's advisory page; a preference for older releases does not override that.",
+  "evidence": "cross-review of frostyard/lodge#152 at aba0472: ws 8.23.1 is still covered by high advisories GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (>=8.0.0 <8.23.2), published 2026-12-09 and not listed by pnpm audit; the shell override now requires >=8.23.2 <9",
+  "promoted_to": "shell/pnpm-workspace.yaml"
+}

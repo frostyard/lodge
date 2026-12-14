@@ -9,3 +9,5 @@ packageImportMethod: copy
 # the type check actually loads).
 overrides:
   "@types/node": 24.19.4
+  # ws 8.23.2 is the first release without GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr.
+  ws: ">=8.23.2 <9"
