@@ -1,12 +1,15 @@
-# Project Name
+# Lodge
 
-<!-- One paragraph: what this project is and who it serves. Point at
-docs/README.md as the entry point for everything else. Keep this file under
-~200 lines — it is loaded into every agent session; long files dilute the
-rules that matter. -->
+Lodge sets up a person's terminal, command-line tools and Git, and keeps that
+setup the same on every machine. It is a Go command, and later a window, over
+an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
+[docs/README.md](docs/README.md); the architecture is in
+[docs/design/overview.md](docs/design/overview.md) and the order of work in
+[docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-One or two sentences describing the project. Start at
-[docs/README.md](docs/README.md).
+**State:** pre-release. The code is a skeleton: `lodge --help` and
+`lodge --version` work, and nothing else. The design is intent until its
+roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
 `GEMINI.md`, `.cursorrules`, and `.github/copilot-instructions.md` are symlinks
@@ -14,32 +17,52 @@ to it, and `.claude/skills` symlinks to `.agents/skills/`
 ([ADR-0002](docs/adr/0002-agent-portable-instruction-surface.md)). Edit only
 the canonical paths; keep content tool-agnostic.
 
+## Build, test, lint
+
+- `mise install` — the pinned Node.js and golangci-lint. Go comes from
+  `go.mod`'s `go` line, the only Go pin.
+- `make build` — `build/lodge`, with `CGO_ENABLED=0`.
+- `make test` — `go test ./...`, the end-to-end tests included.
+- `make fmt` — `gofmt -s -w` on the Go files.
+- `make verify` — the credential-free gate that changes no file: the template
+  gate (`make verify-template`), `go mod tidy -diff`, `go vet`, the gofmt
+  check, the pinned golangci-lint, then `go test ./...`.
+- `make check` — `make fmt`, then `make verify`.
+- `make ci` — `make verify`, the corrections comparison when `BASE` is set
+  (`make ci BASE=origin/main`), the race detector, and the linux amd64 and
+  arm64 builds into `build/ci-linux-<arch>/`. The CI job `verify` runs it.
+
 ## Skills (follow these for common tasks)
 
 Step-by-step procedures live in [.agents/skills/](.agents/skills/); follow
 them rather than improvising, whichever agent you are:
 
-<!-- One bullet per skill: **When to use it** → [.agents/skills/<name>/SKILL.md].
-Add a skill whenever you find yourself re-explaining a multi-step procedure.
-Start from a copy of .agents/skills/SKILL.template.md. -->
-
-- *(none yet — add the first one when a procedure repeats)*
+- *(none yet — add the first one when a procedure repeats; start from a copy
+  of `.agents/skills/SKILL.template.md`)*
 
 ## Code conventions (live — the code exists)
 
-<!-- The most important section. Rules here must describe the code AS IT IS,
-not aspirations — an agent that follows a stale rule produces broken work.
-Graduate a rule into this list only when the code enforcing or exemplifying
-it has landed; until then it lives in a design doc as intent.
+Rules here describe the code as it is. A rule graduates into this list only
+when the code that enforces or shows it has landed; until then it lives in a
+design doc as intent.
 
-Write rules imperatively and concretely, each with enough mechanism to be
-followed without asking ("Storage only via db.Open(slug, migrations)" — not
-"use the database layer"). Point at one canonical example in the code for
-every structural rule. Rules that remove a degree of freedom are the
-valuable ones: every choice an agent doesn't have to make is a failure mode
-removed. -->
-
-- *(add rules as the code that enforces them lands)*
+- **Logic lives in `lodge/`.** `cmd/lodge/` holds Cobra handlers that parse
+  flags, call `lodge/` and format the result; `cmd/lodge-cli/main.go` only
+  runs the root command through `clix.App`
+  ([ADR-0006](docs/adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)).
+  `lodge/` never imports a `cmd/` package. Example: `cmd/lodge/root.go`.
+- **The module path is `github.com/frostyard/lodge`, and no top-level package
+  is named `kit`.** Go's module index holds versions of the archived Lodge
+  under both paths. `internal/repocheck/module_test.go` checks both.
+- **Every Makefile target is in `.PHONY`.** The repository has a `test/`
+  directory, so a `test` target outside `.PHONY` runs nothing.
+  `internal/repocheck/makefile_test.go` checks it.
+- **No test touches the developer's home or installs anything.** A test that
+  runs the binary gives it a temporary `HOME` (`tests/e2e/cli_test.go`). A
+  test never runs the real `brew`, `mise` or `chezmoi` against the real home.
+- **Tests under `tests/e2e/` build the real binary** and run it as a
+  subprocess. They are part of `go test ./...`, so they stay fast and
+  read-only.
 - Run `make verify` before you call any change done. CI job `verify` runs
   `make ci`, which also checks the corrections records against the PR base: no
   record removed or renamed, only an empty `promoted_to` filled, and the old
@@ -49,9 +72,9 @@ removed. -->
   runs under (for example `make ci BASE=<ref>`, not `make ci`) and each change
   the gate allows (for example a filled empty `promoted_to`), as the
   `Makefile`, the workflow and the gate's code define them.
-- `mise.toml` and `mise.lock` pin every tool the gate runs (ADR-0043 in core);
-  run `mise install` to get those versions. Change a pin only with `mise lock`,
-  in a commit of its own.
+- `mise.toml` and `mise.lock` pin every tool the gate runs except Go (ADR-0043
+  in core); run `mise install` to get those versions. Change a pin only with
+  `mise lock`, in a commit of its own.
 - Changelog fragments are an opt-in add-on: see
   [addons/changelog/README.md](addons/changelog/README.md). Once installed,
   `changelog.d/README.md` holds its rules.
@@ -72,7 +95,9 @@ and the review; `promoted_to`: the test or the rule). See `.memory/README.md`.
 (read every line) to `L4` (title and CI); `L1` and `L2` also add `risk:high`,
 which means the high risk tier. Add a path when you add a file of that kind
 (signing, auth, publish, secrets, destructive operations, CI), with a `why`
-that names its category. The gate requires schema version 2.
+that names its category. Code that writes to a person's home directory is a
+destructive operation: add it when Phase 1 lands. The gate requires schema
+version 2.
 
 **Vendored files.** `scripts/lib/risk-paths.mjs`,
 `scripts/lib/check-readme.mjs` and `scripts/check-corrections.mjs` are copies
@@ -83,38 +108,49 @@ baseline B17, rules R1 to R12).
 
 ## Repository boundary
 
-<!-- A new project: replace this section with what does NOT belong in your
-repo (secrets, personal data, generated files that are actually build
-outputs, apps that belong elsewhere). -->
-
-- This repository holds the starting files of a new repository and the gate
-  that checks them. It holds no application code, no secrets, no build outputs
-  and no project-specific content: those belong in the repository created from
-  it.
+- Lodge manages a person's terminal setup. System settings and updates belong
+  to Snow Manager ([frostyard/chairlift](https://github.com/frostyard/chairlift)),
+  and Snow's own shell snippets belong to
+  [frostyard/snosi](https://github.com/frostyard/snosi).
+- A person's choices live in their own chezmoi repo, never here. This
+  repository holds no one's dotfiles, name, email address or secrets;
+  examples use `Your Name` and `you@example.com`.
+- The catalog of tools and their settings belongs here, from Phase 2.
+- No build output is committed: `build/` and `dist/` are ignored.
 - An org-wide rule is decided in frostyard/core (an ADR listed in
   `docs/org-adrs.md`); this repository only follows it. Change the 3 vendored
   core files only by copying them again from core (see **Vendored files**).
 
 ## Releases and dependencies
 
-<!-- A new project: replace this section with its tag format, how a release
-starts, who tags, the version rule and its internal dependencies. -->
-
-- Tag format: none. This repository has no tags and no releases.
-- How a release starts: no release. A new repository copies `main` when it is
-  created from the template; a merge to `main` reaches only repositories
-  created after it, never an existing one.
-- Who tags: nobody. Agents never tag, push tags or create a release.
-- Version rule: none.
-- Internal dependencies (Dependabot bumps the action SHAs monthly; change a
+- **Tag format:** `vMAJOR.MINOR.PATCH`. No tag exists yet.
+- **The first tag is v0.8.0 or later.** Go's module index holds
+  `github.com/frostyard/lodge` v0.1.0 to v0.7.2 from the archived repository
+  (`frostyard/lodge-archive`); a lower version would serve that code
+  ([ADR-0006](docs/adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)).
+- **How a release starts:** it cannot yet. There is no `.svu.yml`, no `bump`
+  target and no GoReleaser configuration; Phase 2 of the roadmap adds them,
+  with the v0.8.0 floor.
+- **Who tags:** Brian. Agents never tag, push a tag or create a release.
+- **Version rule:** none yet; Phase 2 sets it (svu, from Conventional Commits,
+  core ADR-0012). Use Conventional Commit messages now.
+- **Go dependencies** (take versions from `go.mod`, never from prose):
+  `github.com/frostyard/clix` (the entry point: version string, common flags)
+  and `github.com/spf13/cobra`. Dependabot groups Go updates monthly with the
+  prefix `build`.
+- **Tools Lodge will drive:** chezmoi, Homebrew and mise. No code calls them
+  yet. When it does, read their behaviour in a test, not in their docs: the
+  [design overview](docs/design/overview.md#operational-notes) lists what the
+  prototypes found.
+- **Other pins** (Dependabot bumps the action SHAs monthly; change a
   `mise.toml` or `mise.lock` pin with `mise lock`):
   - frostyard/core's reusable workflow `pr-triage.yml`, pinned in
     [`risk-paths.yml`](.github/workflows/risk-paths.yml).
   - The 3 vendored core files (see **Vendored files**), each pinned by core
     commit and sha256 in `checkVendored()` of
     [`scripts/check-template.mjs`](scripts/check-template.mjs).
-- Who uses this repository: every repository created with **Use this
-  template**. Each holds a copy, not a link.
+- **Who uses this repository:** nobody yet. No package, cask or image
+  installs Lodge.
 
 ## Documentation rules
 
@@ -126,16 +162,20 @@ Docs live in `docs/` in four categories. **Every new doc starts from its
 category's `TEMPLATE.md`** and follows its structure:
 
 - `docs/adr/` — why we decided. Immutable once Accepted; reversals are new
-  ADRs that mark the old one Superseded. This includes ADRs 0001 to 0003 that
-  come with the template: their `YYYY-MM-DD` date is a placeholder, not a
-  draft status. A new org-wide rule goes in a core ADR listed in
-  `docs/org-adrs.md`; a new project rule goes in a new ADR.
+  ADRs that mark the old one Superseded. A new org-wide rule goes in a core
+  ADR listed in `docs/org-adrs.md`; a new project rule goes in a new ADR.
 - `docs/design/` — how it fits together. Living; updated in place to match
   reality. The [product vision](docs/design/vision.md) is the starting document
   for intended users, outcomes and scope. For product discovery, read the
-  approved vision and cite the user benefit of a proposed change.
+  vision and cite the user benefit of a proposed change.
+  [overview.md](docs/design/overview.md) is the entry point for the
+  architecture; when a roadmap phase lands, change its section from intent to
+  what the code does.
 - `docs/specs/` — exact contracts. Change only alongside implementing code.
 - `docs/plans/` — order of work. Phases with "Done when" outcomes.
+
+A record of a test or a prototype says how each fact is known (observed,
+reported or read), on what date, and what was not checked.
 
 ### Cross-linking is mandatory
 
@@ -159,3 +199,5 @@ anchors valid) and add the back-links on the targets. Use relative paths.
 - New significant decision ⇒ new ADR *first*, then update the affected design
   docs/specs in the same change.
 - Convert relative dates ("next weekend") to absolute dates in all docs.
+- After a change to the code, update `AGENTS.md`, `README.md` and the design
+  docs that describe it, in the same change.

@@ -5,7 +5,7 @@ Contracts: [repository baseline spec](https://github.com/frostyard/core/blob/mai
 
 ## Overview
 
-This repository uses the structure of [bketelsen/agentic-template](https://github.com/bketelsen/agentic-template): a portable instruction surface, category-based documentation, reusable skills, a verification gate and a corrections loop, for work that LLM agents build and maintain. The structure is extracted from [bespoke](https://github.com/bketelsen/bespoke), where it has held up across coding agents. In the template itself, this structure is the whole content: it has no application code. A repository made from the template keeps this document and updates it in place when its own structure changes, as it does for every design document.
+This repository uses the structure of [bketelsen/agentic-template](https://github.com/bketelsen/agentic-template): a portable instruction surface, category-based documentation, reusable skills, a verification gate and a corrections loop, for work that LLM agents build and maintain. The structure is extracted from [bespoke](https://github.com/bketelsen/bespoke), where it has held up across coding agents. Lodge adds Go code to that structure ([ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)); the [Lodge overview](overview.md) describes it. This document covers only the structure and is updated in place when the structure changes.
 
 ## Design
 
@@ -36,7 +36,10 @@ Agents succeed when the repository answers their questions before they ask:
 | `docs/design/` | Living architecture documents; how; also `TEMPLATE.md` |
 | `docs/specs/` | Testable contracts; what; also `TEMPLATE.md` |
 | `docs/plans/` | Phased plans; when; also `TEMPLATE.md` |
-| `Makefile` | Verify, check and CI triad |
+| `Makefile` | Verify, check and CI triad, with the Go build, lint and tests |
+| `go.mod`, `go.sum` | The Go module `github.com/frostyard/lodge`; the `go` line is the only Go pin |
+| `.golangci.yml` | golangci-lint settings |
+| `lodge/`, `cmd/`, `internal/`, `tests/e2e/` | Lodge's Go code: see the [Lodge overview](overview.md#architecture) |
 | `mise.toml`, `mise.lock` | Tool pins; `mise install` provisions them |
 | `LICENSE` | MIT license text |
 | `SECURITY.md` | Private vulnerability reporting |
@@ -55,7 +58,7 @@ Agents succeed when the repository answers their questions before they ask:
 
 ## Operational notes
 
-`mise install` provisions the pinned Node.js. `make verify` needs only Node.js 22 or later and `make`; it uses no package manager, `package.json`, install step or third-party dependency. Symlinks require Linux or macOS, or `core.symlinks=true` on Windows. GitHub's web renderer shows a symlink as its target path; this is cosmetic only.
+`mise install` provisions the pinned Node.js and golangci-lint. `make verify` needs Node.js 22 or later, `make`, the Go release of `go.mod` and the pinned golangci-lint. Its template part, `make verify-template`, needs only Node.js and `make`; it uses no package manager, `package.json`, install step or third-party dependency. After that part, `make verify` runs `go mod tidy -diff`, `go vet`, a gofmt check, golangci-lint and `go test ./...`. `make ci` adds the corrections comparison when `BASE` is set, the race detector and the linux amd64 and arm64 builds. Symlinks require Linux or macOS, or `core.symlinks=true` on Windows. GitHub's web renderer shows a symlink as its target path; this is cosmetic only.
 
 `make verify` (also run by `make check` and `make ci`) checks root `README.md` against baseline B17, rules R1 to R12 of the [core README spec](https://github.com/frostyard/core/blob/main/docs/specs/readme.md). It runs an unchanged, hash-pinned copy of core's JavaScript checker in `scripts/lib/check-readme.mjs`; rule failures include the core rule ID and message. Copy the checker from core and update its source and hash in `scripts/check-template.mjs` to adopt a contract change. Subdirectory READMEs are outside B17.
 
@@ -63,5 +66,5 @@ The verify gate also checks canonical surfaces, the documentation index, risk pa
 
 ## References
 
-- Rationale: [ADR-0001](../adr/0001-record-architecture-decisions.md), [ADR-0002](../adr/0002-agent-portable-instruction-surface.md), [ADR-0003](../adr/0003-verify-gate-risk-paths-and-corrections.md), [core ADR-0081](https://github.com/frostyard/core/blob/main/docs/adr/0081-store-each-correction-in-a-file-of-its-own.md)
+- Rationale: [ADR-0001](../adr/0001-record-architecture-decisions.md), [ADR-0002](../adr/0002-agent-portable-instruction-surface.md), [ADR-0003](../adr/0003-verify-gate-risk-paths-and-corrections.md), [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md), [core ADR-0081](https://github.com/frostyard/core/blob/main/docs/adr/0081-store-each-correction-in-a-file-of-its-own.md)
 - Contracts: [repository baseline spec](https://github.com/frostyard/core/blob/main/docs/specs/repository-baseline.md), [README spec](https://github.com/frostyard/core/blob/main/docs/specs/readme.md)

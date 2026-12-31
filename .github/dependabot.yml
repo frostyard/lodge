@@ -1,7 +1,7 @@
-# Dependabot (frostyard/core ADR-0071 row B13). This template has one manifest
-# that needs updates: the actions the workflows pin. Add 1 entry for each other
-# ecosystem with a manifest: "gomod" for go.mod, "npm" for package.json,
-# "cargo" for Cargo.toml, "docker" for a Dockerfile or Containerfile. Each
+# Dependabot (frostyard/core ADR-0071 row B13). This repository has 2 manifests
+# that need updates: go.mod and the actions the workflows pin. Add 1 entry for
+# each other ecosystem with a manifest: "npm" for package.json, "cargo" for
+# Cargo.toml, "docker" for a Dockerfile or Containerfile. Each
 # entry has 1 group with `patterns: ["*"]`, so each entry opens at most 1
 # version-update PR for each run (ADR-0075). The group has no `applies-to`, so
 # security updates stay 1 PR each.
@@ -11,6 +11,19 @@
 # directories keeps 1 entry with a `directories:` list, so it opens 1 PR.
 version: 2
 updates:
+  # The prefix is "build", never "feat": svu reads the prefix, and a
+  # dependency update must not become a minor release.
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "build"
+      include: "scope"
+    groups:
+      gomod:
+        patterns: ["*"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

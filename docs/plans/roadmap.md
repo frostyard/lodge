@@ -1,0 +1,116 @@
+# Plan: Roadmap
+
+This plan takes Lodge from an empty repository to a tool that sets up a fresh
+Snow install. It implements the [design overview](../design/overview.md) for
+the [product vision](../design/vision.md). Each phase ends with something
+that can be seen working. Sizes are relative.
+
+## Phase 0 — Name and repository (small)
+
+- [x] The archived repository is renamed to `frostyard/lodge-archive`
+  (checked with `gh api repos/frostyard/lodge` on 2026-12-31).
+- [x] `frostyard/lodge` is created from `bketelsen/agentic-template`, with the
+  5 triage labels and the ruleset `main: require verify`.
+- [x] The Go layout and tools of the
+  [design overview](../design/overview.md#architecture):
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md).
+- [x] The vision, the design, this roadmap and
+  [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
+  [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md)
+  and ADR-0006.
+- Not done: private vulnerability reporting. GitHub answered 404 for a
+  private repository on 2026-12-31; turn it on when the repository becomes
+  public (Phase 2).
+- **Done when:** `make ci` passes in the new repository and its docs index
+  lists the vision, the design, the roadmap and the three ADRs. Open until
+  the first pull request merges with a green `verify` check.
+
+## Phase 1 — The engine (medium)
+
+- Write the spec for `.lodge.toml` and the repo layout
+  ([design: the repo](../design/overview.md#the-repo)), with the code.
+- Build the `lodge/` package: read choices, write files, apply, undo, status
+  and the lock ([design: changing files safely](../design/overview.md#changing-files-safely)).
+- Support three tools only: `bat` and `zoxide` (Homebrew) and `node` (mise).
+- Test against real chezmoi in temporary homes, with stand-ins for `brew` and
+  `mise`. No test touches the developer's home.
+- Add the files that write to a home directory to `.github/risk-paths.json`.
+- Settle how apps that do not start from a terminal, such as editors, find
+  mise's languages.
+- **Done when:** one automated test creates a setup, adds a tool, saves a hand
+  edit to `~/.bashrc`, undoes the tool and sets up a second home from the same
+  repo, and both homes match with a clean status.
+
+## Phase 2 — The command, on the owner's machine (medium)
+
+- Add the rest of the [commands](../design/overview.md#commands), the
+  [catalog](../design/overview.md#the-catalog), the
+  [clash test](../design/overview.md#clash-checks) and the
+  [`brew` and `mise` wrappers](../design/overview.md#pointing-brew-and-mise-the-right-way).
+- The clash test on Snow forky loads the terminal's own script and requires
+  the window title and the exit status. Decide whether `shell.bash` restores
+  the terminal's prompt marks after Starship.
+- Add the release tooling: `.svu.yml`, a `bump` target that refuses a version
+  below v0.8.0, GoReleaser, and an entry in `frostyard/homebrew-tap` with
+  chezmoi and mise as dependencies. Make the repository public and turn on
+  private vulnerability reporting.
+- Move the owner's machine over: a new dotfiles repo, the table below, one
+  installer for each of the 10 tools that Homebrew and mise both hold, and a
+  choice for each of the 25 Homebrew tools that the old repo does not list.
+- **Done when:** the owner's machine is moved over and `lodge status` comes
+  back clean.
+
+The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
+2026-12-31) are a reference, not the goal:
+
+| Bring over | Leave behind |
+| --- | --- |
+| Git defaults, and the aliases still in use | The drift warning (`lodge status` replaces it) |
+| `gh` as the Git login helper, and the global ignore file | Alias suggestions and the tool list at login |
+| The Starship prompt, without its drift marker | `find` as `fd`: the options differ, so pasted commands break |
+| `mkcd`, `extract`, `gcom`, and `..` style shortcuts | One-character aliases such as `c`, `d` and `1` |
+| `rm -i`, `cp -i` and `mv -i`, if still wanted | The age key and Bitwarden setup: the repo has no encrypted files |
+| | Zsh and macOS branches, and `.planning/` |
+
+## Phase 3 — The window (medium)
+
+- Build the five pages of [the window](../design/overview.md#the-window) on
+  frostui, starting with Home.
+- Package the window as a `.deb`, published like Snow Manager's.
+- **Done when:** everything in Phase 2 can be done without a terminal, and the
+  same choices made in the window and the command produce the same files.
+
+## Phase 4 — Everyone else (medium)
+
+- First run for someone with no repo: pick a starter setup, sign in to GitHub,
+  done. The words "chezmoi" and "dotfiles" should not be needed.
+- Link to Lodge from Snow Manager
+  ([design: working with Snow Manager](../design/overview.md#working-with-snow-manager)),
+  and write a docs site.
+- **Done when:** someone on a fresh Snow install gets a working setup, and
+  brings it to a second machine, without typing a `git` or `chezmoi` command.
+
+## Later / ideas
+
+Zsh and Fish. Differences between machines, such as work and home. SSH hosts.
+tmux and Neovim settings. Fonts. Secrets. Taking over an existing chezmoi repo.
+
+## Open questions
+
+- **A new dotfiles repo, or replace `bketelsen/dotfiles`?** Suggested: a new
+  one, and archive the old one. The owner decides, by Phase 2.
+- **Is the dotfiles repo public or private?** Suggested: private; it can be
+  opened later. The owner decides, by Phase 2.
+- **Is the starter set right?** Try it during Phase 2, then cut. The owner
+  decides, by the end of Phase 2.
+- **Are the command and the window one install or two?** Suggested: two,
+  because the window needs GTK and the command does not. The owner decides,
+  by Phase 3.
+
+## References
+
+- Implements: [design overview](../design/overview.md),
+  [product vision](../design/vision.md)
+- Decisions: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
+  [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
