@@ -17,16 +17,16 @@ documents are.
 | Command | Call | What it does |
 | --- | --- | --- |
 | `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. On a computer that has a setup, applies it again. |
-| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Changes nothing. |
+| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Also lists the tools that are here and not in the setup, and the second copies of the setup's tools (rule 12). Changes nothing. |
 | `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, or any tool that Homebrew or mise has. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
-| `lodge add <file>` | `AddFile` | Keeps a settings file of the person's in the setup. Refuses a file that usually holds a secret (rules 9 and 10). |
+| `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps something that is on this computer already. A tool stays with the installer that holds it, and nothing new is installed (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge undo` | `Undo` | Reverses the last install, removal or undo. |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. |
 
-The [design](../design/overview.md#commands) also names `check` and `sync`,
-and `add` for a tool that is installed already. They are not built.
+The [design](../design/overview.md#commands) also names `check` and `sync`.
+They are not built.
 
 ### Flags
 
@@ -34,7 +34,7 @@ and `add` for a tool that is installed already. They are not built.
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install` |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
-| `--with brew\|mise` | `install` | The installer; Lodge records it when it differs from the catalog's |
+| `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
 | `--no-scan` | `add`, `save`, `setup` | Do not scan the person's files for secrets (rule 10) |
 | `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
@@ -68,7 +68,8 @@ document with `--json`. A key with no value is left out, except `dry_run`.
 | `created` | boolean | `true` when `setup` started a new setup |
 | `commit` | string | The full hash of the commit in the setup repo |
 | `subject` | string | The commit's first line, or the one a dry run would make |
-| `tool` | object | The tool that `install` or `remove` changed: `name`, `package`, `installer`, `about` for a catalog tool, and `version` for a tool from mise. `name` is the name in the setup, which is not the name asked for when that was a Homebrew alias |
+| `tool` | object | The tool that `install`, `add` or `remove` changed: `name`, `package`, `installer`, `about` for a catalog tool, and `version` for a tool from mise. `name` is the name in the setup, which is not the name asked for when that was a Homebrew alias |
+| `copies` | array of objects | After `add` of a tool: each copy of it that the setup does not install. `tool` is the name in the setup, `installer` is who holds the copy, `name` is the name that installer knows it by, and `version` is what mise's own config asks for |
 | `file` | object | The file that `add` or `remove` changed in the setup: `path`, relative to the home directory, and its `permissions_before` and `permissions_after` on this computer, each as four octal digits such as `"0644"` |
 | `saved` | array of strings | The files whose edits `save` recorded |
 | `would` | array of strings | What a dry run found the command would write: paths relative to the home directory, and `install script` |
@@ -98,11 +99,13 @@ document with `--json`. A key with no value is left out, except `dry_run`.
 
 | Key | Type | Holds |
 | --- | --- | --- |
-| `clean` | boolean | `true` when every list below except `tools` and `files` is empty |
+| `clean` | boolean | `true` when every list below except `tools`, `files`, `not_in_setup` and `copies` is empty |
 | `source` | string | The setup repo's directory |
 | `tools` | array of objects | Each tool, as in `tool` above |
 | `files` | array of strings | The person's own files in the setup, relative to the home directory |
 | `unsaved`, `missing`, `edited`, `existing`, `pending`, `not_loaded`, `uncommitted` | arrays of strings | The `Status` fields of the same names in the [setup repo spec](setup-repo.md#the-calls) |
+| `not_in_setup` | array of objects | Each tool that an installer holds on this computer and that the setup does not have: `name`, `installer`, `version` when mise's own config asks for one version, and `keepable`, which is `false` for a name that `add` does not take |
+| `copies` | array of objects | Each copy of a tool of the setup that the setup does not install, as in `copies` above |
 
 ### The error document
 
@@ -141,27 +144,29 @@ chezmoi and with stand-ins for Homebrew and mise.
 6. **An error says the next step** where Lodge knows it: for no setup, for
    files in the way, for an install that failed after the change was saved,
    for a chezmoi setting that does not fit, for a tool that nobody has, for
-   a computer without chezmoi, and for a file that holds a secret
+   a computer without chezmoi, for a file that holds a secret, and for a
+   tool that is not on this computer
    (`TestAPersonSetsUpInstallsSavesAndUndoes`,
    `TestAFileInTheWaySaysWhatToDo`, `TestAFailedInstallSaysHowToFinish`,
    `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`,
    `TestAToolOutsideTheCatalog`,
    `TestWithoutChezmoiLodgeSaysWhatToInstall`,
-   `TestAPersonKeepsAFileOfTheirs`, `TestASecretStaysOutOfTheSetup`).
+   `TestAPersonKeepsAFileOfTheirs`, `TestASecretStaysOutOfTheSetup`,
+   `TestAPersonKeepsAToolThatIsAlreadyHere`).
 7. **No test works on the real home directory.** Every run of the binary in
    `tests/e2e` sets `HOME` to a temporary directory.
 8. **`install` and `setup --tools` take any tool that Homebrew or mise
    has.** The text says which name Lodge kept when Homebrew knows the tool
    by another, and a dry run asks the installers and changes nothing
    (`TestAToolOutsideTheCatalog`).
-9. **`add` and `remove` take a file of the person's.** A path is relative
-   to the working directory, and `~` is the home directory. `add` takes a
-   file only: for a name that is no file there and has no `/`, it says
-   that `lodge install` puts a tool in the setup. `remove` takes its
-   argument as a file when it has a `/` or starts with `.` or `~`, and as a
-   tool otherwise. The text of `add` says when the file's permissions
-   changed, `status` lists the person's files, and `undo` reverses both
-   commands (`TestAPersonKeepsAFileOfTheirs`).
+9. **`add` and `remove` take a tool or a file of the person's.** Each takes
+   its argument as a file when it has a `/` or starts with `.` or `~`, and
+   as a tool otherwise. A path is relative to the working directory, and
+   `~` is the home directory. A file in the working directory is `./name`:
+   for a bare name that is a file there and no tool here, `add` says so.
+   `add` refuses `--with` for a file. The text of `add` says when the
+   file's permissions changed, `status` lists the person's files, and `undo`
+   reverses both commands (`TestAPersonKeepsAFileOfTheirs`).
 10. **A secret stays out of the setup repo**
     ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)).
     `setup`, `save` and `add` fail for a file in which the scan finds a
@@ -170,14 +175,31 @@ chezmoi and with stand-ins for Homebrew and mise.
     without the scan. `--no-scan` does not let `add` take a file that it
     refuses by name (`TestASecretStaysOutOfTheSetup`,
     `TestAPersonKeepsAFileOfTheirs`).
+11. **`add` keeps a tool that is on this computer**
+    ([ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
+    The text names the installer that keeps the tool and, for mise, the
+    version. It names each copy that the setup does not install, and what
+    removes it: `brew uninstall`, or deleting the tool's line in
+    `~/.config/mise/config.toml`. `--with` chooses the installer when both
+    hold the tool. For a tool that no installer holds, the error names
+    `lodge install`. For a formula from a tap and a mise tool that is named
+    by its backend, the error says that Lodge does not take them yet
+    (`TestAPersonKeepsAToolThatIsAlreadyHere`,
+    `TestDryRunFlagChangesNothing`).
+12. **`status` lists what is here and not in the setup**, also when this
+    computer matches the setup: the tools by installer, then the names that
+    Lodge does not take yet, and the second copies of the setup's tools.
+    None of them changes `clean` or the exit status
+    (`TestAPersonKeepsAToolThatIsAlreadyHere`).
 
 ## Not covered yet
 
-- `lodge check` and `lodge sync`, and `lodge add` for a tool that is
-  installed already.
-- `add` takes one file: not a folder, and not a link.
-- `remove` takes a file in the working directory as `./name`: a bare name
-  is a tool.
+- `lodge check` and `lodge sync`.
+- `add` takes one tool or one file for each run: not a folder, and not a
+  link.
+- `install` does not say when the other installer holds the tool already.
+  `status` lists the second copy afterwards.
+- `add` and `status` print what removes a second copy; they do not run it.
 - A tool outside the catalog comes without a description and without
   settings. A formula of another tap, a cask and a mise tool named by its
   backend are not taken.
@@ -192,7 +214,8 @@ chezmoi and with stand-ins for Homebrew and mise.
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
-  [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)
+  [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
+  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

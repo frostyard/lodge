@@ -98,48 +98,59 @@ func (c *Client) Install(ctx context.Context, tool string, opts InstallOptions) 
 		if err != nil {
 			return "", SetupTool{}, err
 		}
-		tool := t.Name
-		_, inCatalog := cat[tool]
-		had := slices.Contains(choices.Tools, tool)
-		var before SetupTool
-		if had {
-			before = choices.setupTool(choices.tool(cat, tool))
-		} else {
-			choices.Tools = append(choices.Tools, tool)
+		after, had, err := choices.put(cat, t, opts)
+		if err != nil {
+			return "", SetupTool{}, err
 		}
-		switch {
-		case !inCatalog:
-			// No catalog entry says who installs it, so the file does.
-			choices.setInstaller(tool, t.Installer)
-		case opts.With == t.Installer:
-			// The file holds only what differs from the catalog.
-			delete(choices.Installer, tool)
-		case opts.With != "":
-			choices.setInstaller(tool, opts.With)
-		}
-		switch {
-		case choices.installerFor(t) != Mise && opts.Version != "":
-			return "", SetupTool{}, fmt.Errorf("%s comes from Homebrew, which installs its current version: only mise takes a version", tool)
-		case choices.installerFor(t) != Mise:
-			delete(choices.Versions, tool)
-		case opts.Version == (&Choices{}).versionFor(t):
-			delete(choices.Versions, tool)
-		case opts.Version != "":
-			if choices.Versions == nil {
-				choices.Versions = map[string]string{}
-			}
-			choices.Versions[tool] = opts.Version
-		}
-		after := choices.setupTool(t)
-		if had && after == before {
-			return "", SetupTool{}, fmt.Errorf("%w: %s is already in your setup", ErrNoChange, tool)
-		}
-		subject := "Install " + tool
+		subject := "Install " + t.Name
 		if had || opts.With != "" || opts.Version != "" {
 			subject = installSubject(after)
 		}
 		return subject, after, nil
 	})
+}
+
+// put records t in the choices, installed as opts says, and returns the
+// tool as the setup then holds it. had is true when the setup had the tool
+// already; the error is ErrNoChange when it had it just as opts asks.
+func (c *Choices) put(cat catalog, t Tool, opts InstallOptions) (after SetupTool, had bool, err error) {
+	tool := t.Name
+	_, inCatalog := cat[tool]
+	had = slices.Contains(c.Tools, tool)
+	var before SetupTool
+	if had {
+		before = c.setupTool(c.tool(cat, tool))
+	} else {
+		c.Tools = append(c.Tools, tool)
+	}
+	switch {
+	case !inCatalog:
+		// No catalog entry says who installs it, so the file does.
+		c.setInstaller(tool, t.Installer)
+	case opts.With == t.Installer:
+		// The file holds only what differs from the catalog.
+		delete(c.Installer, tool)
+	case opts.With != "":
+		c.setInstaller(tool, opts.With)
+	}
+	switch {
+	case c.installerFor(t) != Mise && opts.Version != "":
+		return SetupTool{}, had, fmt.Errorf("%s comes from Homebrew, which installs its current version: only mise takes a version", tool)
+	case c.installerFor(t) != Mise:
+		delete(c.Versions, tool)
+	case opts.Version == (&Choices{}).versionFor(t):
+		delete(c.Versions, tool)
+	case opts.Version != "":
+		if c.Versions == nil {
+			c.Versions = map[string]string{}
+		}
+		c.Versions[tool] = opts.Version
+	}
+	after = c.setupTool(t)
+	if had && after == before {
+		return SetupTool{}, had, fmt.Errorf("%w: %s is already in your setup", ErrNoChange, tool)
+	}
+	return after, had, nil
 }
 
 // installSubject names an install that chose the installer or the version.
@@ -410,6 +421,16 @@ type Status struct {
 	// Uncommitted are paths in the setup repo with changes that are not
 	// committed.
 	Uncommitted []string
+	// NotInSetup are the tools that an installer holds on this computer
+	// and that the setup does not have, in the order of their names: the
+	// formulae that Homebrew installed on request, and the tools that
+	// mise's own config asks for. AddTool keeps one. They do not count for
+	// Clean: a computer may have tools of its own.
+	NotInSetup []InstalledTool
+	// Copies are the copies of the setup's tools that the setup does not
+	// install: one that the other installer holds, and one that mise's own
+	// config asks for. They do not count for Clean.
+	Copies []SecondCopy
 }
 
 // InstallScript is the entry in Status.Pending and Result.Would for the
@@ -471,6 +492,9 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		}
 	}
 	if st.Uncommitted, err = c.uncommitted(ctx); err != nil {
+		return nil, err
+	}
+	if st.NotInSetup, st.Copies, err = c.inventory(ctx, choices, cat); err != nil {
 		return nil, err
 	}
 	return st, nil

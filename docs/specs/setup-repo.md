@@ -146,32 +146,36 @@ The two entries in the person's files are:
 | `SkipSecretScan` | `false` | Lets `AddFile`, `Save` and `Setup` put a file in the repo without the scan for secrets (rule 29) |
 
 Every call below except `HasSetup` and `Entry` reads chezmoi's configuration
-first (rule 19). `Setup`, `Install`, `Remove`, `AddFile`, `RemoveFile`,
-`Save`, `Undo` and `Apply` then take the lock, unless the call is a dry run.
+first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
+`RemoveFile`, `Save`, `Undo` and `Apply` then take the lock, unless the call
+is a dry run.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
 | `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. Then applies. With a setup: applies it (rule 21). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
 | `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, or a name that Homebrew or mise on this computer has (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
+| `AddTool(tool, AddOptions)` | Puts a tool that is on this computer already in `tools`, with the installer that holds it, then applies. `With` chooses the installer when both hold the tool. It installs nothing new (rules 35 and 36). | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
 | `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
 | `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes the files and runs the install script | none |
-| `Status()` | Compares the home directory with the setup; changes nothing | none |
+| `Status()` | Compares the home directory with the setup, and lists what the installers hold outside it (rule 34); changes nothing | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 `install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `save` or
-`undo <short hash>`. A path is relative to the home directory.
+`undo <short hash>`. A path is relative to the home directory. `AddTool`
+makes a commit of kind `install <tool>`.
 
 | `Result` field | Holds |
 | --- | --- |
 | `Created` | `true` when `Setup` started a new setup |
 | `Commit`, `Subject` | The commit the call made, and its first line. A dry run sets `Subject` only. |
-| `Tool` | The tool that `Install` or `Remove` changed, as the setup holds it: after an install, before a removal |
+| `Tool` | The tool that `Install`, `AddTool` or `Remove` changed, as the setup holds it: after an install, before a removal |
+| `Copies` | After `AddTool`: each copy of `Tool` that the setup does not install, as in `Status.Copies` |
 | `File` | The file that `AddFile` or `RemoveFile` changed in the setup: its `Path`, relative to the home directory, and its permissions on this computer `Before` and `After` the call (rule 31) |
 | `Saved` | The person's files whose edits `Save` recorded |
 | `Backups` | The copy of each file that the call changed or replaced |
@@ -187,10 +191,11 @@ in the repo, but did not bring this computer in line (rule 10).
 | --- | --- |
 | `ErrNoSetup` | The source directory has no `.lodge.toml` |
 | `ErrHasSetup` | The computer has a setup, and `Setup` was asked to start or bring another (rule 21) |
-| `ErrNoChange` | The setup already holds the tool that way, the tool is not in the setup, the file is already in the setup or is not in it, or no file has an edit to save |
+| `ErrNoChange` | The setup already holds the tool that way, `AddTool` was asked for a tool of the setup, the tool is not in the setup, the file is already in the setup or is not in it, or no file has an edit to save |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
 | `*UnknownToolError` | The catalog has no tool of that name, and neither has an installer that Lodge could ask; `Asked` names the installers that have no such tool (rule 24) |
+| `*NotInstalledError` | `AddTool` found no installer that holds the tool on this computer, or `With` names one that does not; `Tool` and `With` name them (rule 36) |
 | `*MissingProgramError` | chezmoi or Git is not on the `PATH`; `Program` names it (rule 26) |
 | `*SecretFileError` | Lodge did not put a file in the repo: `Kind` says what a file of that name usually holds, or `Found` says what chezmoi's scan reported, with the line (rule 29) |
 | `*ConflictError` | Files are in the way: `Existing` (chezmoi never wrote them) and `Edited` (Lodge's files, changed by hand) |
@@ -208,6 +213,8 @@ in the repo, but did not bring this computer in line (rule 10).
 | `Pending` | Changes in the repo that this computer does not have; `install script` stands for the script |
 | `NotLoaded` | The person's files that no longer hold Lodge's entry |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
+| `NotInSetup` | The tools that an installer holds on this computer and that the setup does not have, each with its `Name`, `Installer`, `Version` and `Keepable` (rule 34). They do not count for `Clean`. |
+| `Copies` | The copies of the setup's tools that the setup does not install, each with the `Tool`, the `Installer` that holds the copy, the `Name` that installer knows it by and the `Version` (rule 34). They do not count for `Clean`. |
 
 ## Rules
 
@@ -247,7 +254,7 @@ the pinned chezmoi against temporary home directories. The
    person's that has an edit, and no call but `Setup` with `ReplaceExisting`
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
-8. **One change is one commit.** `Install`, `Remove`, `AddFile`,
+8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
    `RemoveFile`, `Save` and `Undo` each make one commit. Each refuses to start when the repo has changes that are not
    committed, and leaves them
    (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
@@ -436,8 +443,64 @@ the pinned chezmoi against temporary home directories. The
     (`TestRemoveFileLeavesTheFile`).
 33. **`Status` writes nothing.** It runs `git status` with
     `--no-optional-locks`, so Git does not refresh its index and the
-    repo's `.git` directory keeps its time
-    (`TestStatusWritesNothingInTheRepo`).
+    repo's `.git` directory keeps its time. For rule 34 it asks Homebrew one
+    question and reads one file, and runs no mise command
+    (`TestStatusWritesNothingInTheRepo`,
+    `TestStatusListsTheToolsThatAreNotInTheSetup`).
+34. **`Status` lists what the installers hold outside the setup**
+    ([ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
+    Homebrew's list is the output of `brew list --formula
+    --installed-on-request --full-name -1`. mise's list is the `[tools]`
+    table of `~/.config/mise/config.toml`; an entry's version is its string,
+    or the `version` of its table, and is empty for anything else.
+    - `NotInSetup` has each entry of the 2 lists whose name is not the name
+      or the package of a tool in the setup, in the order of the names.
+      `Keepable` is `false` for a name that is not a tool name in
+      `.lodge.toml`, such as `owner/tap/name` and `aqua:owner/repo`.
+    - `Copies` has each entry of Homebrew's list for a tool that the setup
+      takes from mise, and each entry of mise's list for a tool of the
+      setup, whichever installer the setup takes it from.
+    - Neither list counts for `Clean`.
+    - A computer without Homebrew has no entry from it, and one without the
+      file has none from mise. A question to Homebrew that fails, and a
+      file that is not TOML, make `Status` return an error
+      (`TestStatusListsTheToolsThatAreNotInTheSetup`,
+      `TestStatusHasNoInventoryWithoutInstallers`,
+      `TestStatusFailsWhenTheInventoryCannotBeRead`).
+35. **`AddTool` keeps a tool with the installer that holds it**
+    (ADR-0011). Homebrew holds a tool when `brew info --json=v2 --formula`
+    reports the formula as installed. mise holds it when its own config has
+    an entry for the name, or for the formula's name when the name is a
+    Homebrew alias.
+    - The installer that holds the tool keeps it. When both hold it, the
+      order of rule 23 decides: the catalog's installer for a catalog tool,
+      mise for a language, Homebrew for anything else. `With` chooses
+      between the two.
+    - A tool that Homebrew keeps has the formula's name. A tool that mise
+      keeps has the version of mise's own config, written to `[versions]`
+      unless it is the catalog's version or `latest`.
+    - A catalog tool gets its entry's description and settings.
+    - `AddTool` asks mise's registry only when both installers hold a tool
+      outside the catalog.
+    - The commit has the kind `install <tool>`, so `Undo` reverses it.
+    - `Result.Copies` lists the entry in mise's own config, when there is
+      one, and Homebrew's copy when mise keeps the tool
+      (`TestAddToolKeepsAToolWithTheInstallerThatHoldsIt`,
+      `TestAKeptToolReachesTheSecondComputer`,
+      `TestADryRunOfAToolKeptChangesNothing`).
+36. **`AddTool` installs nothing new, and leaves the installers' own files
+    alone** (ADR-0011).
+    - It returns a `*NotInstalledError` for a tool that no installer holds,
+      and for a `With` that names an installer which does not hold it.
+    - It returns `ErrNoChange` for a tool that the setup has, also with
+      `With`: `Install` changes the installer of a tool in the setup.
+    - It refuses a name with a `:` or a `/`, and an entry of mise's config
+      that is not one version.
+    - It does not write `~/.config/mise/config.toml`. The install script
+      runs once, with the kept tool in its list
+      (`TestAddToolRefusesWhatItCannotKeep`,
+      `TestAddToolInstallsNothingNew`,
+      `TestAddToolKeepsAToolWithTheInstallerThatHoldsIt`).
 
 ## Not covered yet
 
@@ -447,8 +510,18 @@ the pinned chezmoi against temporary home directories. The
 - A tool outside the catalog has no description.
 - `Remove` takes the name in the setup. It does not look up an alias:
   after `Install` of `rg`, the tool to remove is `ripgrep`.
-- A tool that both installers hold on one computer: Lodge does not report
-  the copy that its setup does not use.
+- Rule 34 matches a tool by the name its installer knows it by. A tool
+  with one name in Homebrew and another in mise is not matched.
+- Rule 34 reads `~/.config/mise/config.toml` only: not `config.local.toml`,
+  `~/.tool-versions` or another file in `conf.d/`. It does not list a
+  formula that Homebrew installed as a dependency, a cask, or a tool that
+  mise installed and no config asks for.
+- Not observed: the name that `brew list --full-name` prints for a formula
+  from a tap. The owner's machine has none.
+- `Install` does not look for a copy of the tool that is on this computer.
+- `AddTool` keeps one tool for each call.
+- Lodge does not remove a second copy, and does not write mise's own
+  config.
 - `AddFile` keeps one regular file. Not covered: a folder with its files,
   and a link.
 - Nothing keeps a file that rule 29 refuses by name, and the setup holds no
@@ -481,7 +554,8 @@ the pinned chezmoi against temporary home directories. The
   [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
-  [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)
+  [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
+  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

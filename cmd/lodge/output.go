@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -56,8 +57,13 @@ func explain(err error, res *sdk.Result) error {
 	var config *sdk.ConfigError
 	var unknown *sdk.UnknownToolError
 	var missing *sdk.MissingProgramError
+	var notHere *sdk.NotInstalledError
 	var advice string
 	switch {
+	case errors.As(err, &notHere) && notHere.With != "":
+		advice = fmt.Sprintf("`lodge add %s` keeps the copy that is here, and `lodge status` lists what is here", notHere.Tool)
+	case errors.As(err, &notHere):
+		advice = fmt.Sprintf("`lodge install %s` installs it and puts it in your setup", notHere.Tool)
 	case errors.As(err, &missing) && missing.Program == "chezmoi":
 		advice = "`brew install chezmoi` installs it"
 	case errors.As(err, &missing):
@@ -172,6 +178,50 @@ func installHeadline(res *sdk.Result, asked string) string {
 		return fmt.Sprintf("Would put %s in your setup. %s would install it%s.", name, installerName(t.Installer), version)
 	}
 	return fmt.Sprintf("%s is in your setup. %s installs it%s.", name, installerName(t.Installer), version)
+}
+
+// keepHeadline says what "lodge add" did for a tool, and names the copies
+// that the setup does not use. asked is the name the person typed.
+func keepHeadline(res *sdk.Result, asked string) string {
+	t := res.Tool
+	version := ""
+	if t.Version != "" {
+		version = ", at version " + t.Version
+	}
+	name := t.Name
+	if asked != t.Name {
+		name = fmt.Sprintf("%s (Homebrew's name for %s)", t.Name, asked)
+	}
+	s := fmt.Sprintf("%s is in your setup. %s keeps installing it%s.", name, installerName(t.Installer), version)
+	if res.DryRun {
+		s = fmt.Sprintf("Would keep %s in your setup, with %s%s.", name, installerName(t.Installer), version)
+	}
+	for _, c := range res.Copies {
+		s += "\n" + copyLine(c, t.Installer) + " " + copyAdvice(c)
+	}
+	return s
+}
+
+// copyLine says who holds a second copy of a tool that the setup takes
+// from the installer named installer.
+func copyLine(c sdk.SecondCopy, installer string) string {
+	switch {
+	case c.Installer == sdk.Brew:
+		return fmt.Sprintf("Homebrew installed %s too.", c.Name)
+	case installer == sdk.Mise && c.Version != "":
+		return fmt.Sprintf("mise's own config asks for %s %s too, and mise follows that file first.", c.Name, c.Version)
+	case installer == sdk.Mise:
+		return fmt.Sprintf("mise's own config asks for %s too, and mise follows that file first.", c.Name)
+	}
+	return fmt.Sprintf("mise's own config asks for %s too.", c.Name)
+}
+
+// copyAdvice says how a person leaves the tool to the setup.
+func copyAdvice(c sdk.SecondCopy) string {
+	if c.Installer == sdk.Brew {
+		return fmt.Sprintf("`brew uninstall %s` removes that copy.", c.Name)
+	}
+	return fmt.Sprintf("Delete its line in ~/%s to leave it to your setup.", sdk.MiseConfig)
 }
 
 func removeHeadline(res *sdk.Result) string {
@@ -297,8 +347,6 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	}
 	if st.Clean() {
 		b.WriteString("\nThis computer matches your setup.\n")
-		_, err := io.WriteString(w, b.String())
-		return err
 	}
 
 	section := func(title string, items []string, advice string) {
@@ -309,7 +357,9 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		for _, item := range items {
 			fmt.Fprintf(&b, "  %s\n", item)
 		}
-		b.WriteString(advice + "\n")
+		if advice != "" {
+			b.WriteString(advice + "\n")
+		}
 	}
 	paths := func(rels []string) []string {
 		out := make([]string, len(rels))
@@ -348,8 +398,76 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		"Put the lines back, then `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
 		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
+
+	// What follows is not a difference from the setup: a computer may have
+	// tools of its own.
+	installers := map[string]sdk.SetupTool{}
+	for _, t := range st.Tools {
+		installers[t.Name] = t
+	}
+	var copies, advice []string
+	for _, c := range st.Copies {
+		installer := installers[c.Tool].Installer
+		copies = append(copies, fmt.Sprintf("%s, which your setup takes from %s: %s",
+			c.Tool, installerName(installer), copyLine(c, installer)))
+		how := fmt.Sprintf("Delete a tool's line in ~/%s to leave it to your setup.", sdk.MiseConfig)
+		if c.Installer == sdk.Brew {
+			how = "`brew uninstall <tool>` removes Homebrew's copy."
+		}
+		if !slices.Contains(advice, how) {
+			advice = append(advice, how)
+		}
+	}
+	section("These tools of your setup have a second copy on this computer:", copies, strings.Join(advice, "\n"))
+	var keepable, others []string
+	for _, installer := range []string{sdk.Brew, sdk.Mise} {
+		var names []string
+		for _, t := range st.NotInSetup {
+			switch {
+			case t.Installer != installer:
+			case !t.Keepable:
+				others = append(others, fmt.Sprintf("%s (%s)", t.Name, installerName(installer)))
+			case t.Version != "" && t.Version != "latest":
+				names = append(names, t.Name+" "+t.Version)
+			default:
+				names = append(names, t.Name)
+			}
+		}
+		if len(names) > 0 {
+			keepable = append(keepable, wrapList(installerName(installer)+": ", names)...)
+		}
+	}
+	section("On this computer and not in your setup:", keepable,
+		"`lodge add <tool>` keeps one in your setup.")
+	section("Lodge does not take these yet, so they stay outside your setup:", others,
+		"They are formulae from a tap, or mise tools that are named by their backend.")
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// wrapList writes items after prefix, separated by commas, on lines of at
+// most 76 characters. The lines after the first are indented by the
+// prefix's width.
+func wrapList(prefix string, items []string) []string {
+	const width = 76
+	indent := strings.Repeat(" ", len(prefix))
+	var lines []string
+	line := prefix
+	for i, item := range items {
+		if i < len(items)-1 {
+			item += ","
+		}
+		switch {
+		case line == prefix || line == indent:
+			line += item
+		case len(line)+1+len(item) > width:
+			lines = append(lines, line)
+			line = indent + item
+		default:
+			line += " " + item
+		}
+	}
+	return append(lines, line)
 }
 
 // count writes n with its noun, in the singular for 1.
@@ -382,6 +500,28 @@ type fileDocument struct {
 	PermissionsAfter  string `json:"permissions_after,omitzero"`
 }
 
+type copyDocument struct {
+	Tool      string `json:"tool"`
+	Installer string `json:"installer"`
+	Name      string `json:"name"`
+	Version   string `json:"version,omitzero"`
+}
+
+func copyDocuments(copies []sdk.SecondCopy) []copyDocument {
+	docs := []copyDocument{}
+	for _, c := range copies {
+		docs = append(docs, copyDocument{Tool: c.Tool, Installer: c.Installer, Name: c.Name, Version: c.Version})
+	}
+	return docs
+}
+
+type installedDocument struct {
+	Name      string `json:"name"`
+	Installer string `json:"installer"`
+	Version   string `json:"version,omitzero"`
+	Keepable  bool   `json:"keepable"`
+}
+
 type backupDocument struct {
 	Path string `json:"path"`
 	Copy string `json:"copy"`
@@ -394,6 +534,7 @@ type resultDocument struct {
 	Commit          string           `json:"commit,omitzero"`
 	Subject         string           `json:"subject,omitzero"`
 	Tool            *toolDocument    `json:"tool,omitzero"`
+	Copies          []copyDocument   `json:"copies,omitzero"`
 	File            *fileDocument    `json:"file,omitzero"`
 	Saved           []string         `json:"saved,omitzero"`
 	Would           []string         `json:"would,omitzero"`
@@ -418,6 +559,9 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	if res.Tool != nil {
 		t := newToolDocument(*res.Tool)
 		doc.Tool = &t
+	}
+	if len(res.Copies) > 0 {
+		doc.Copies = copyDocuments(res.Copies)
 	}
 	if f := res.File; f != nil {
 		doc.File = &fileDocument{Path: f.Path}
@@ -444,6 +588,9 @@ type statusDoc struct {
 	Pending     []string       `json:"pending"`
 	NotLoaded   []string       `json:"not_loaded"`
 	Uncommitted []string       `json:"uncommitted"`
+	// The two lists below do not count for Clean.
+	NotInSetup []installedDocument `json:"not_in_setup"`
+	Copies     []copyDocument      `json:"copies"`
 }
 
 // statusDocument returns st as the JSON document. Every list is present,
@@ -467,6 +614,11 @@ func statusDocument(st *sdk.Status, source string) statusDoc {
 		Pending:     list(st.Pending),
 		NotLoaded:   list(st.NotLoaded),
 		Uncommitted: list(st.Uncommitted),
+		NotInSetup:  []installedDocument{},
+		Copies:      copyDocuments(st.Copies),
+	}
+	for _, t := range st.NotInSetup {
+		doc.NotInSetup = append(doc.NotInSetup, installedDocument{Name: t.Name, Installer: t.Installer, Version: t.Version, Keepable: t.Keepable})
 	}
 	for _, t := range st.Tools {
 		doc.Tools = append(doc.Tools, newToolDocument(t))

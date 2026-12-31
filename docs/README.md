@@ -23,6 +23,7 @@ Docs are split by the question they answer:
 - [0008 — Refuse chezmoi settings that make chezmoi and Lodge disagree](adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
 - [0009 — Ask the installers about a tool outside the catalog, and keep the answer](adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
 - [0010 — Keep secrets out of the setup repo: refuse by name, scan the content, let the person skip the scan](adr/0010-keep-secrets-out-of-the-setup-repo.md)
+- [0011 — Keep an installed tool with the installer that holds it, and only report the rest](adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
 
 ### Org-wide decisions
 

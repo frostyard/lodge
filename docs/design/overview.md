@@ -147,9 +147,28 @@ second computer reads the answer and asks nobody
 
 The Brewfile step uses `--no-upgrade`, so adding one tool does not update the
 others. `mise use -g` writes a new tool to `~/.config/mise/config.toml`. Lodge
-leaves that file out of the repo and lists what it finds there as "not in your
-setup". For a language already in the setup, mise edits Lodge's own
-`conf.d/lodge.toml`, so Lodge offers to keep the new version.
+leaves that file out of the repo, and never writes it.
+
+A computer has tools before it has a setup, and gets more outside Lodge.
+`lodge status` lists them as "on this computer and not in your setup": the
+formulae that Homebrew installed on request, and the tools that mise's own
+config asks for. `lodge add <tool>` keeps one, with the installer that holds
+it and, for mise, at the version its config asks for. When both hold the
+tool, the order above decides, and `--with` chooses. Lodge installs nothing
+new for it
+([ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md);
+[spec](../specs/setup-repo.md#rules), rules 34 to 36).
+
+`lodge status` also lists a second copy of a tool of the setup: the copy of
+the other installer, and an entry in mise's own config, which mise follows
+before Lodge's `conf.d/lodge.toml`. Lodge removes neither. It prints what
+does: `brew uninstall`, or deleting the tool's line in mise's config. None of
+this makes a computer differ from its setup: a computer may have tools of its
+own.
+
+For a language already in the setup, `mise use -g` edits Lodge's own
+`conf.d/lodge.toml`. Lodge is to offer to keep the new version; that is not
+built.
 
 ### The catalog
 
@@ -218,11 +237,14 @@ does. It runs only when asked.
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed |
 | `lodge sync` | Pull, apply and push |
 
-`setup`, `status`, `install`, `remove`, `add` for a file, `save`, `undo` and
-`apply` are built; the [command spec](../specs/lodge-command.md) is their
-contract. `add` for a tool, `check` and `sync` are not. Every command takes
-`--dry-run`, which checks and reports without changing anything, and
-`--json`.
+`setup`, `status`, `install`, `remove`, `add`, `save`, `undo` and `apply`
+are built; the [command spec](../specs/lodge-command.md) is their contract.
+`check` and `sync` are not. Every command takes `--dry-run`, which checks and
+reports without changing anything, and `--json`.
+
+`add` and `remove` take a tool or a file. A name with a `/`, or one that
+starts with `.` or `~`, is a file; a bare name is a tool, so a file in the
+working directory is `./name`.
 
 Each change is one local commit. Only `lodge sync` pushes, because the repo
 may be public. For the same reason, Lodge puts no secret that it can find
@@ -385,6 +407,19 @@ Each of these cost a failed prototype run:
 - **`git status` writes.** It refreshes the index under a lock, which
   changed the time of the repo's `.git` on every `lodge status`. Lodge
   passes `--no-optional-locks` (spec rule 33).
+- **mise follows its own config before Lodge's.** With `node` in both
+  `~/.config/mise/config.toml` and `conf.d/lodge.toml`, mise used the
+  version of `config.toml`. `lodge status` lists such an entry as a second
+  copy (spec rule 34).
+- **`mise unuse -g` edits Lodge's file too.** It took a tool out of
+  `config.toml` and out of `conf.d/lodge.toml`. `mise unuse --path` changed
+  the named file only. Lodge prints neither: it says to delete the line
+  (ADR-0011).
+- **`mise ls` writes.** In a home without mise's state it created
+  `~/.local/state/mise/`. `lodge status` reads `config.toml` itself.
+- **`brew leaves` leaves out a formula that another one depends on**, also
+  when the person installed it on request. Lodge asks
+  `brew list --formula --installed-on-request` (ADR-0011).
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
@@ -467,6 +502,20 @@ up for the runs:
 | Each of 25 rules, broken on purpose in a copy of the code, made a test fail: 15 for the files (the names, the limits, what is Lodge's, the apply after the add, undo, the dry runs, `git status`) and 10 for the scan (save, a new setup and its dry run, the empty directory, the skip and the names, every file scanned, `--no-scan`, the advice) | `go test` on the changed copy, with `LODGE_TEST_CHEZMOI` set |
 | `go test ./lodge/ ./tests/e2e/` passes under umask 0002, 0022 and 0077 | 1 run each |
 
+The fourth slice added the tools that are here already. Observed on
+2026-12-31, same machine, Homebrew 7.0.25 and mise 2026.12.22, on the branch
+`phase-2-inventory` from commit `083db84`:
+
+| Observed | How |
+| --- | --- |
+| Homebrew lists 35 formulae installed on request, of 136 installed, in 0.5 seconds. mise's own config asks for 12 tools, 2 of them named by a backend. 8 names are in both lists | `brew list --formula --installed-on-request --full-name -1`, `brew list --formula -1` and `mise ls --global --json` in the owner's home, 1 run each |
+| In a throwaway home with a setup of `bat`, `zoxide` and `node`, the real Homebrew on `PATH` and a copy of the owner's mise config: `lodge status` reports that the computer matches, lists 33 formulae and 8 mise tools as not in the setup, 2 names that Lodge does not take, and `bat` and `node` as second copies in mise's config | The built binary; the setup was made with the stand-ins, so nothing was installed |
+| That `lodge status` left all 994 files and folders of the home with the same permissions, sizes and times, and took 0.61 seconds with Homebrew on `PATH` and 0.05 seconds without | `find` before and after; the second run of each |
+| With `node` in mise's own config at `22.1.0` and in `conf.d/lodge.toml` at `lts`, mise reports `22.1.0` from its own config | `mise ls --json` in a throwaway home with `MISE_OFFLINE=1`; nothing was installed |
+| `mise unuse -g node` took `node` out of both files; `mise unuse --path` and `mise unuse --no-prune --path` changed the named file only | Same home, 1 run each |
+| `brew info --json=v2 --formula` has an `installed` list: 1 entry for an installed formula, none for one that is not | The real Homebrew: 4 installed formulae, 1 of them also by its alias, and `cowsay`, which is not installed |
+| Each of 33 rules, broken on purpose in a copy of the code, made a test fail: 11 for the lists of `status` (what counts as in the setup, the copies, the names Lodge does not take, an answer that failed, the question to Homebrew, `clean`), 13 for `AddTool` (who holds a tool, the order when both do, `--with`, the version, the alias, the catalog's settings, the copies, the trailer, a tool of the setup), 8 for the command (a bare name, `--with` for a file, the text and the JSON keys) and 1 for the stand-in | `go test` on the changed copy, with `LODGE_TEST_CHEZMOI` set |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -479,7 +528,13 @@ attempt loaded its line at the end of the startup file.
 - Prompt marks (`OSC 133;A` and `B`) with the six shell tools: not looked
   at in this run.
 - Removing mise's copy of a tool that both installers hold, so that
-  Homebrew's runs.
+  Homebrew's runs: neither `brew uninstall` nor deleting a line in mise's
+  config was run. Whether `mise unuse` removes an installed version that
+  Lodge's file still asks for.
+- `lodge add <tool>` with the real Homebrew and mise, and on the owner's
+  real home. The tests use stand-ins.
+- The name that `brew list --full-name` prints for a formula from a tap:
+  the owner's machine has none.
 - OpenSSH's own check of `~/.ssh/config`: rule 30 rests on its documented
   refusal of a file that the group can write, which was not run here.
 - A finding of the scan that is not a secret, on a real file: the tests use
@@ -505,7 +560,8 @@ attempt loaded its line at the end of the startup file.
   [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md),
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
-  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
+  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
+  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
   [command spec](../specs/lodge-command.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4

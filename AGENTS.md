@@ -110,6 +110,21 @@ design doc as intent.
   becomes 0664 under umask 0002. `AddFile` reports the change
   (`Result.File`), and a test that compares permissions asks the umask
   (`TestAddFileSaysWhenThePermissionsChange`).
+- **Lodge reads what the installers hold, and changes none of it**
+  ([ADR-0011](docs/adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
+  `Client.inventory` asks Homebrew one question and reads
+  `~/.config/mise/config.toml` itself: it runs no mise command, because
+  `mise ls` writes mise's state, and `Status` writes nothing. No code writes
+  mise's own config or uninstalls a formula: Lodge prints what does. An
+  answer that Lodge did not get is an error, never an empty list. The lists
+  `Status.NotInSetup` and `Status.Copies` do not count for `Clean`: a
+  computer may have tools of its own. `AddTool` keeps a tool with the
+  installer that holds it, and its commit has the kind `install <tool>`, so
+  `Undo` needs no new case.
+- **`add` and `remove` read their argument one way** (`isFileArg` in
+  `cmd/lodge/commands.go`): a `/`, or a leading `.` or `~`, makes it a file,
+  and a bare name is a tool, also when a file of that name is in the working
+  directory.
 - **Never hand chezmoi a directory that exists** (`Client.targets`). chezmoi
   sets the permissions of every directory it applies; a plain apply changed
   a `~/.config` of mode 0700 to 0775. The only exception is Lodge's own
