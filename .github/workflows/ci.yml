@@ -31,12 +31,13 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Node and golangci-lint come from mise.toml and mise.lock (ADR-0043),
-      # checksum-verified, the same way a developer's `mise install` does.
+      # Node, golangci-lint and chezmoi come from mise.toml and mise.lock
+      # (ADR-0043), checksum-verified, the same way a developer's `mise install`
+      # does. The engine tests run chezmoi.
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           install: true
-          install_args: node golangci-lint
+          install_args: node golangci-lint chezmoi
           cache: true
       - run: make ci BASE="$BASE"
         env:

@@ -1,0 +1,113 @@
+package lodge
+
+import (
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+)
+
+//go:embed catalog/*.toml catalog/*.bash
+var catalogFiles embed.FS
+
+// Tool is one catalog entry: catalog/<name>.toml, plus catalog/<name>.bash
+// when the tool needs lines in the shell's startup.
+type Tool struct {
+	Name  string `toml:"name"`
+	About string `toml:"about"`
+	// Package is the name the installer knows the tool by.
+	Package string `toml:"package"`
+	// Installer is Brew or Mise: who installs the tool unless the person
+	// chooses otherwise.
+	Installer string `toml:"installer"`
+	// Language marks a language runtime. mise installs those (ADR-0005).
+	Language bool `toml:"language"`
+	// Version is the version mise installs unless the person sets one.
+	Version string `toml:"version"`
+	// Shell is the content of catalog/<name>.bash, or empty.
+	Shell string `toml:"-"`
+}
+
+type catalog map[string]Tool
+
+// Catalog returns the tools Lodge knows, by name.
+func Catalog() ([]Tool, error) {
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
+	tools := make([]Tool, 0, len(cat))
+	for _, name := range slices.Sorted(maps.Keys(cat)) {
+		tools = append(tools, cat[name])
+	}
+	return tools, nil
+}
+
+// loadCatalog reads the embedded catalog and checks every entry.
+func loadCatalog() (catalog, error) {
+	return readCatalog(catalogFiles, "catalog")
+}
+
+func readCatalog(fsys fs.FS, dir string) (catalog, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, err
+	}
+	cat := catalog{}
+	shells := map[string]string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		data, err := fs.ReadFile(fsys, path.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		base, ext := strings.TrimSuffix(name, path.Ext(name)), path.Ext(name)
+		switch ext {
+		case ".bash":
+			shells[base] = string(data)
+		case ".toml":
+			var t Tool
+			if err := decodeStrict(data, &t); err != nil {
+				return nil, fmt.Errorf("catalog entry %s: %w", name, err)
+			}
+			if err := t.check(base); err != nil {
+				return nil, fmt.Errorf("catalog entry %s: %w", name, err)
+			}
+			cat[t.Name] = t
+		}
+	}
+	for name, shell := range shells {
+		t, ok := cat[name]
+		if !ok {
+			return nil, fmt.Errorf("catalog file %s.bash has no %s.toml", name, name)
+		}
+		t.Shell = shell
+		cat[name] = t
+	}
+	return cat, nil
+}
+
+// check validates one entry read from <file>.toml.
+func (t Tool) check(file string) error {
+	switch {
+	case t.Name != file:
+		return fmt.Errorf("name is %q, want the file's name %q", t.Name, file)
+	case !toolName.MatchString(t.Name):
+		return fmt.Errorf("%q is not a tool name", t.Name)
+	case t.About == "":
+		return errors.New("about is empty")
+	case t.Package == "":
+		return errors.New("package is empty")
+	case t.Installer != Brew && t.Installer != Mise:
+		return fmt.Errorf("installer is %q, want %q or %q", t.Installer, Brew, Mise)
+	case t.Language && t.Installer != Mise:
+		return errors.New("a language is installed by mise")
+	case t.Version != "" && t.Installer != Mise:
+		return errors.New("only a tool that mise installs has a version")
+	}
+	return nil
+}

@@ -22,27 +22,44 @@ that can be seen working. Sizes are relative.
   private repository on 2026-12-31; turn it on when the repository becomes
   public (Phase 2).
 - **Done when:** `make ci` passes in the new repository and its docs index
-  lists the vision, the design, the roadmap and the three ADRs. Open until
-  the first pull request merges with a green `verify` check.
+  lists the vision, the design, the roadmap and the three ADRs.
+- **Status:** done on 2026-12-31.
+  [Pull request 2](https://github.com/frostyard/lodge/pull/2) merged as
+  `fc5354a` with the `verify` check green (read with `gh pr view 2` on
+  2026-12-31).
 
 ## Phase 1 — The engine (medium)
 
-- Write the spec for `.lodge.toml` and the repo layout
-  ([design: the repo](../design/overview.md#the-repo)), with the code.
-- Build the `lodge/` package: read choices, write files, apply, undo, status
-  and the lock ([design: changing files safely](../design/overview.md#changing-files-safely)).
-- Support three tools only: `bat` and `zoxide` (Homebrew) and `node` (mise).
-- Test against real chezmoi in temporary homes, with stand-ins for `brew` and
-  `mise`. No test touches the developer's home.
-- Add the files that write to a home directory to `.github/risk-paths.json`.
-- Settle how apps that do not start from a terminal, such as editors, find
-  mise's languages.
+- [x] Write the spec for `.lodge.toml` and the repo layout
+  ([design: the repo](../design/overview.md#the-repo)), with the code:
+  the [setup repo spec](../specs/setup-repo.md).
+- [x] Build the `lodge/` package: read choices, write files, apply, undo,
+  status and the lock
+  ([design: changing files safely](../design/overview.md#changing-files-safely)).
+- [x] Support three tools only: `bat` and `zoxide` (Homebrew) and `node`
+  (mise).
+- [x] Test against real chezmoi in temporary homes, with stand-ins for `brew`
+  and `mise`. No test touches the developer's home
+  (`TestEngineTestsNameTheirHome`). `mise.toml` pins the chezmoi.
+- [x] Add the files that write to a home directory to
+  `.github/risk-paths.json`: `lodge/**`, at L2.
+- [x] Settle how apps that do not start from a terminal, such as editors,
+  find mise's languages:
+  [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md).
+  Not checked on a real login.
 - **Done when:** one automated test creates a setup, adds a tool, saves a hand
   edit to `~/.bashrc`, undoes the tool and sets up a second home from the same
   repo, and both homes match with a clean status.
+- **Status:** the test is `TestSetupChangeSaveUndoAndSecondHome` in
+  `lodge/flow_test.go`. It passed on the owner's machine on 2026-12-31, under
+  umask 0002, 0022 and 0077. Open until the `verify` check of its pull
+  request runs it.
 
 ## Phase 2 — The command, on the owner's machine (medium)
 
+- Give `add` a way to choose the installer and the version, and decide what
+  the engine does with a chezmoi configuration file of the person's
+  ([spec: not covered yet](../specs/setup-repo.md#not-covered-yet)).
 - Add the rest of the [commands](../design/overview.md#commands), the
   [catalog](../design/overview.md#the-catalog), the
   [clash test](../design/overview.md#clash-checks) and the
@@ -113,4 +130,6 @@ tmux and Neovim settings. Fonts. Secrets. Taking over an existing chezmoi repo.
   [product vision](../design/vision.md)
 - Decisions: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
-  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
+  [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)
+- Contracts: [setup repo spec](../specs/setup-repo.md)

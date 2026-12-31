@@ -1,0 +1,25 @@
+#!/bin/sh
+# Lodge wrote this file. It installs what your setup lists, with Homebrew and
+# mise. chezmoi runs it again whenever one of the two lists changes:
+# Brewfile {{ include "dot_config/exact_lodge/Brewfile" | sha256sum }}
+# mise     {{ include "dot_config/mise/conf.d/lodge.toml" | sha256sum }}
+set -eu
+cd "$HOME"
+
+brewfile="$HOME/.config/lodge/Brewfile"
+if grep -q '^brew ' "$brewfile" 2>/dev/null; then
+  if command -v brew >/dev/null 2>&1; then
+    brew bundle --no-upgrade --file="$brewfile"
+  else
+    echo "lodge: Homebrew is not installed, so the tools in $brewfile were skipped" >&2
+  fi
+fi
+
+misefile="$HOME/.config/mise/conf.d/lodge.toml"
+if grep -q '^[^#[]' "$misefile" 2>/dev/null; then
+  if command -v mise >/dev/null 2>&1; then
+    mise install
+  else
+    echo "lodge: mise is not installed, so the tools in $misefile were skipped" >&2
+  fi
+fi

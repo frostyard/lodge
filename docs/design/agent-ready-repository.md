@@ -49,7 +49,8 @@ Agents succeed when the repository answers their questions before they ask:
 | `scripts/check-template.mjs` | Template verification entry point |
 | `scripts/check-corrections.mjs` | Pinned corrections gate: 1 file for each record |
 | `test/` | Node.js test fixtures and gate tests |
-| `addons/` | Optional extras that run only after install: [changelog fragments](../../addons/changelog/README.md) |
+| `addons/` | The source of optional extras: [changelog fragments](../../addons/changelog/README.md), installed here |
+| `changelog.d/`, `.github/changelog.json`, `changelog.mk`, `scripts/changelog.mjs` | The installed changelog add-on: fragments, the stream manifest, the Makefile hooks and the checker; rules in [changelog.d/README.md](../../changelog.d/README.md) |
 | `.memory/` | Corrections inbox: 1 file for each record in `.memory/corrections/` |
 | `.github/risk-paths.json` | High-risk repository paths, with a level for each |
 | `.github/dependabot.yml` | Dependency update configuration |
@@ -58,7 +59,7 @@ Agents succeed when the repository answers their questions before they ask:
 
 ## Operational notes
 
-`mise install` provisions the pinned Node.js and golangci-lint. `make verify` needs Node.js 22 or later, `make`, the Go release of `go.mod` and the pinned golangci-lint. Its template part, `make verify-template`, needs only Node.js and `make`; it uses no package manager, `package.json`, install step or third-party dependency. After that part, `make verify` runs `go mod tidy -diff`, `go vet`, a gofmt check, golangci-lint and `go test ./...`. `make ci` adds the corrections comparison when `BASE` is set, the race detector and the linux amd64 and arm64 builds. Symlinks require Linux or macOS, or `core.symlinks=true` on Windows. GitHub's web renderer shows a symlink as its target path; this is cosmetic only.
+`mise install` provisions the pinned Node.js, golangci-lint and chezmoi. `make verify` needs Node.js 22 or later, `make`, the Go release of `go.mod`, the pinned golangci-lint, and for the tests of `lodge/` the pinned chezmoi, Git and Bash. Its template part, `make verify-template`, needs only Node.js and `make`; it uses no package manager, `package.json`, install step or third-party dependency. After that part, `make verify` runs `go mod tidy -diff`, `go vet`, a gofmt check, golangci-lint and `go test ./...`. `make ci` adds the corrections comparison when `BASE` is set, the race detector and the linux amd64 and arm64 builds. Symlinks require Linux or macOS, or `core.symlinks=true` on Windows. GitHub's web renderer shows a symlink as its target path; this is cosmetic only.
 
 `make verify` (also run by `make check` and `make ci`) checks root `README.md` against baseline B17, rules R1 to R12 of the [core README spec](https://github.com/frostyard/core/blob/main/docs/specs/readme.md). It runs an unchanged, hash-pinned copy of core's JavaScript checker in `scripts/lib/check-readme.mjs`; rule failures include the core rule ID and message. Copy the checker from core and update its source and hash in `scripts/check-template.mjs` to adopt a contract change. Subdirectory READMEs are outside B17.
 

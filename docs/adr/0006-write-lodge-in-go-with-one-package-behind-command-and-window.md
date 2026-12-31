@@ -62,6 +62,7 @@ Lodge is written in Go, as the module `github.com/frostyard/lodge`.
 
 - Shapes: [design overview](../design/overview.md),
   [product vision](../design/vision.md), [roadmap](../plans/roadmap.md),
-  [agent-ready repository](../design/agent-ready-repository.md)
+  [agent-ready repository](../design/agent-ready-repository.md),
+  [setup repo spec](../specs/setup-repo.md)
 - Builds on: [ADR-0004](0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
   [ADR-0002](0002-agent-portable-instruction-surface.md)

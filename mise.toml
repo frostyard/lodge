@@ -6,6 +6,8 @@
 lockfile = true
 
 [tools]
+# The engine tests run the real chezmoi against temporary home directories.
+chezmoi = "2.75.1"
 # The linter of make verify: the fleet release (core frostyard-go-repo skill).
 golangci-lint = "2.16.0"
 # The template gate (make verify) runs scripts/check-template.mjs and the Node
