@@ -2,9 +2,28 @@ package lodge
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// TestCommandsAreTheOnesTheTestsKnow lists the commands. A command that
+// changes something honors --dry-run: when you add one, add it to
+// TestDryRunFlagChangesNothing in tests/e2e, and then to this list.
+func TestCommandsAreTheOnesTheTestsKnow(t *testing.T) {
+	var got []string
+	for _, cmd := range NewRootCmd().Commands() {
+		got = append(got, cmd.Name())
+		if cmd.Short == "" || cmd.Long == "" {
+			t.Errorf("lodge %s has no help text", cmd.Name())
+		}
+	}
+	slices.Sort(got)
+	want := []string{"apply", "install", "remove", "save", "setup", "status", "undo"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("commands = %q, want %q", got, want)
+	}
+}
 
 func TestRootCommandPrintsHelp(t *testing.T) {
 	cmd := NewRootCmd()

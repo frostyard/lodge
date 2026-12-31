@@ -67,5 +67,6 @@ straight through.
 
 - Shapes: [design overview](../design/overview.md),
   [product vision](../design/vision.md), [roadmap](../plans/roadmap.md),
-  [setup repo spec](../specs/setup-repo.md)
+  [setup repo spec](../specs/setup-repo.md),
+  [command spec](../specs/lodge-command.md)
 - Builds on: [ADR-0004](0004-keep-the-setup-in-one-fixed-chezmoi-layout.md)

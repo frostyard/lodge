@@ -1,0 +1,161 @@
+# Spec: The lodge command
+
+This contract governs the `lodge` command: its subcommands, flags, exit
+status and the JSON documents of `--json`. A person and a script consume it.
+Each subcommand is a thin handler over one call of the Go package
+`github.com/frostyard/lodge/lodge`
+([ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md));
+the [setup repo spec](setup-repo.md) says what each call does.
+
+The wording of the text output is not part of the contract. The JSON
+documents are.
+
+## Interface
+
+### Subcommands
+
+| Command | Call | What it does |
+| --- | --- | --- |
+| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. On a computer that has a setup, applies it again. |
+| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Changes nothing. |
+| `lodge install <tool>` | `Install` | Puts a catalog tool in the setup and installs it. For a tool in the setup, changes its installer or version. |
+| `lodge remove <tool>` | `Remove` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. |
+| `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
+| `lodge undo` | `Undo` | Reverses the last install, removal or undo. |
+| `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. |
+
+The [design](../design/overview.md#commands) also names `add`, `check` and
+`sync`. They are not built.
+
+### Flags
+
+| Flag | On | Meaning |
+| --- | --- | --- |
+| `--tools a,b` | `setup` | Catalog tools of a new setup |
+| `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
+| `--with brew\|mise` | `install` | The installer; Lodge records it when it differs from the catalog's |
+| `--version <v>` | `install` | The version that mise installs |
+| `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
+| `--json` | every command | Print one JSON document on standard output (rule 4) |
+| `--silent`, `-s` | every command | Keep the install script's output off standard error |
+| `--verbose`, `-v` | every command | Accepted; changes nothing yet |
+
+[clix](https://github.com/frostyard/clix) registers the last four on every
+command.
+
+### Streams and exit status
+
+| Stream | Holds |
+| --- | --- |
+| Standard output | The result: text, or one JSON document with `--json` |
+| Standard error | What the install script prints while it runs, and the error of a failed command |
+
+The exit status is 0 for success, and for a command that had nothing to
+change. It is 1 for a failure. `lodge status` exits 0 whether or not this
+computer matches the setup; `clean` in its document says which.
+
+### The result document
+
+`setup`, `install`, `remove`, `save`, `undo` and `apply` print this document
+with `--json`. A key with no value is left out, except `dry_run`.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `dry_run` | boolean | `true` when the command only checked and reported |
+| `nothing_to_change` | string | Why the command changed nothing; no other key but `dry_run` is set then |
+| `created` | boolean | `true` when `setup` started a new setup |
+| `commit` | string | The full hash of the commit in the setup repo |
+| `subject` | string | The commit's first line, or the one a dry run would make |
+| `tool` | object | The tool that `install` or `remove` changed: `name`, `about`, `package`, `installer`, and `version` for a tool from mise |
+| `saved` | array of strings | The files whose edits `save` recorded |
+| `would` | array of strings | What a dry run found the command would write: paths relative to the home directory, and `install script` |
+| `backups` | array of objects | Each copy that Lodge kept: `path` (relative to the home directory) and `copy` (absolute) |
+| `unsaved` | array of strings | The person's files that the command left alone because they have edits |
+| `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
+| `script_output` | string | What the install script printed, on both streams |
+
+```json
+{
+  "dry_run": false,
+  "commit": "36be36a0c0f4e0f0a2b1b8c5b7f0e4f3f5a9d111",
+  "subject": "Install bat",
+  "tool": {
+    "name": "bat",
+    "about": "Show a file with colours and line numbers",
+    "package": "bat",
+    "installer": "brew"
+  }
+}
+```
+
+### The status document
+
+`lodge status --json` prints this document. Every list is present, and is
+`[]` when it has no entry.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `clean` | boolean | `true` when every list below except `tools` is empty |
+| `source` | string | The setup repo's directory |
+| `tools` | array of objects | Each tool, as in `tool` above |
+| `unsaved`, `missing`, `edited`, `existing`, `pending`, `not_loaded`, `uncommitted` | arrays of strings | The `Status` fields of the same names in the [setup repo spec](setup-repo.md#the-calls) |
+
+### The error document
+
+A command that fails with `--json` prints this document on standard output,
+and the same message on standard error.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `error` | boolean | `true` |
+| `message`, `details` | string | The error, with the next step on a line of its own when Lodge knows one |
+
+## Rules
+
+Each rule names the test that checks it. The tests in `tests/e2e` build the
+real binary and run it in a temporary home directory, with the pinned
+chezmoi and with stand-ins for Homebrew and mise.
+
+1. **The commands work in the order a person uses them.** Setup, install,
+   save, remove, undo and apply each print what they did, and `status` ends
+   clean (`TestAPersonSetsUpInstallsSavesAndUndoes`).
+2. **`--dry-run` changes nothing.** With it, every command leaves the home
+   directory, the setup repo and the installers' record as they were, makes
+   no commit and prints what it would do
+   (`TestDryRunFlagChangesNothing`). A command that changes something is
+   added to that test and to `TestCommandsAreTheOnesTheTestsKnow` in
+   `cmd/lodge`.
+3. **The install script's output is live.** It goes to standard error while
+   the script runs, and `--silent` keeps it off
+   (`TestSilentKeepsTheInstallersOutputOffTheTerminal`).
+4. **`--json` prints one document on standard output**, for a result, for a
+   command with nothing to change and for an error
+   (`TestJSONOutputIsOneDocument`, `TestDryRunFlagChangesNothing`).
+5. **A command that had nothing to change succeeds.** `install` of a tool
+   that the setup holds the same way, and `save` with no edit, exit 0
+   (`TestAPersonSetsUpInstallsSavesAndUndoes`).
+6. **An error says the next step** where Lodge knows it: for no setup, for
+   files in the way, for an install that failed after the change was saved,
+   and for a chezmoi setting that does not fit
+   (`TestAPersonSetsUpInstallsSavesAndUndoes`,
+   `TestAFileInTheWaySaysWhatToDo`, `TestAFailedInstallSaysHowToFinish`,
+   `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`).
+7. **No test works on the real home directory.** Every run of the binary in
+   `tests/e2e` sets `HOME` to a temporary directory.
+
+## Not covered yet
+
+- `lodge add`, `lodge check` and `lodge sync`.
+- `install` takes catalog tools only: `bat`, `node` and `zoxide`.
+- A dry run of `setup <repo>` does not fetch the repo, so it lists no files.
+- `remove` does not offer to uninstall; it prints the command.
+- Shell completion and a manual page: the release tooling adds them.
+
+## References
+
+- Rationale: [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
+  [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
+  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
+- Contract of the calls: [setup repo spec](setup-repo.md)
+- Context: [design overview](../design/overview.md#commands)
+- Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

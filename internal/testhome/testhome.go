@@ -1,0 +1,138 @@
+// Package testhome holds what the tests of the engine and of the command
+// share: the real chezmoi, stand-ins for Homebrew and mise, and a snapshot
+// of a temporary home directory. No test touches the developer's home.
+package testhome
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// Chezmoi finds the real chezmoi program.
+//
+// LODGE_TEST_CHEZMOI names another chezmoi to test against.
+var Chezmoi = sync.OnceValues(func() (string, error) {
+	if path := os.Getenv("LODGE_TEST_CHEZMOI"); path != "" {
+		return exec.LookPath(path)
+	}
+	path, err := exec.LookPath("chezmoi")
+	if err != nil {
+		return "", errors.New("chezmoi is not on PATH: run `mise install` in the repository")
+	}
+	// A mise shim picks its tool from the working directory and the home
+	// directory, and the tests change both. Ask mise for the program.
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	if filepath.Base(real) == "mise" || filepath.Base(filepath.Dir(path)) == "shims" {
+		out, err := exec.Command("mise", "which", "chezmoi").CombinedOutput()
+		if err != nil {
+			return "", fmt.Errorf("mise which chezmoi: %w\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	return real, nil
+})
+
+// The stand-ins for Homebrew and mise record each call and the list they
+// were asked to install, in the file that LODGE_TEST_LOG names.
+// LODGE_TEST_FAIL makes brew fail. brew prints one line on each of its
+// streams.
+const (
+	brewStandIn = `#!/bin/sh
+{
+  printf 'brew %s\n' "$*"
+  for arg in "$@"; do
+    case $arg in --file=*) sed 's/^/  /' "${arg#--file=}" ;; esac
+  done
+} >> "$LODGE_TEST_LOG"
+if [ -n "${LODGE_TEST_FAIL:-}" ]; then
+  echo "brew: stand-in failure" >&2
+  exit 1
+fi
+echo "brew stand-in: on standard output"
+echo "brew stand-in: on standard error" >&2
+`
+	miseStandIn = `#!/bin/sh
+{
+  printf 'mise %s\n' "$*"
+  sed 's/^/  /' "$HOME/.config/mise/conf.d/lodge.toml"
+} >> "$LODGE_TEST_LOG"
+`
+)
+
+// WriteStandIns writes the stand-ins for Homebrew and mise into dir.
+func WriteStandIns(dir string) error {
+	for name, script := range map[string]string{"brew": brewStandIn, "mise": miseStandIn} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Snapshot returns each file and directory of home with its permissions
+// and content, the setup repo's last commit and its uncommitted paths, and
+// the installers' record in the file log. It leaves out what a read may
+// touch: chezmoi's state and Git's own files.
+func Snapshot(home, log string) (string, error) {
+	const source = ".local/share/chezmoi"
+	var b strings.Builder
+	err := filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(home, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == source+"/.git" || strings.HasPrefix(rel, ".config/chezmoi/chezmoistate.") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			fmt.Fprintf(&b, "%s dir %04o\n", rel, info.Mode().Perm())
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&b, "%s file %04o %x\n", rel, info.Mode().Perm(), sha256.Sum256(data))
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	repo := filepath.Join(home, filepath.FromSlash(source))
+	if _, err := os.Stat(filepath.Join(repo, ".git")); err == nil {
+		for _, args := range [][]string{{"rev-parse", "HEAD"}, {"status", "--porcelain"}} {
+			out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput()
+			if err != nil {
+				return "", fmt.Errorf("git %s: %w\n%s", args[0], err, out)
+			}
+			fmt.Fprintf(&b, "git %s: %q\n", args[0], out)
+		}
+	}
+	record, err := os.ReadFile(log)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	fmt.Fprintf(&b, "installs %q\n", record)
+	return b.String(), nil
+}

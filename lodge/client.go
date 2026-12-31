@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,10 @@ var ErrNoChange = errors.New("nothing to change")
 // ErrLocked means another Lodge process is changing this setup.
 var ErrLocked = errors.New("another Lodge is changing your setup")
 
+// ErrHasSetup means the computer already has a setup, so Setup can neither
+// start one nor bring another.
+var ErrHasSetup = errors.New("this computer already has a setup")
+
 // ErrNoSetup means the source directory holds no setup that Lodge created.
 var ErrNoSetup = errors.New("there is no setup here yet")
 
@@ -55,6 +60,14 @@ type Options struct {
 	// Chezmoi and Git name the programs. Default: "chezmoi" and "git".
 	Chezmoi string
 	Git     string
+	// Output receives what the install script prints, on both of its
+	// streams, while it runs. Default: nothing. Result.ScriptOutput holds
+	// the same text afterwards.
+	Output io.Writer
+	// DryRun makes every call that would change something check and report
+	// instead. A dry run writes no file, makes no commit, runs no
+	// installer and takes no lock.
+	DryRun bool
 }
 
 // Client changes one setup: one home directory and its chezmoi source
@@ -65,8 +78,22 @@ type Client struct {
 	env     []string
 	chezmoi string
 	git     string
-	now     func() time.Time
+	output  io.Writer
+	dryRun  bool
+	// sourceGiven is true when the caller named the source directory.
+	sourceGiven bool
+	now         func() time.Time
 }
+
+// Home returns the home directory this client works on.
+func (c *Client) Home() string { return c.home }
+
+// Source returns the chezmoi source directory: the setup repo.
+func (c *Client) Source() string { return c.source }
+
+// HasSetup reports whether the source directory holds a setup that Lodge
+// created.
+func (c *Client) HasSetup() (bool, error) { return c.hasSetup() }
 
 // New returns a Client for opts. It reads and changes nothing.
 func New(opts Options) (*Client, error) {
@@ -98,7 +125,11 @@ func New(opts Options) (*Client, error) {
 		env:     append(slices.Clone(env), "HOME="+filepath.Clean(home)),
 		chezmoi: opts.Chezmoi,
 		git:     opts.Git,
-		now:     time.Now,
+		output:  opts.Output,
+		dryRun:  opts.DryRun,
+
+		sourceGiven: opts.Source != "",
+		now:         time.Now,
 	}
 	if c.chezmoi == "" {
 		c.chezmoi = "chezmoi"
@@ -173,8 +204,33 @@ func (c *Client) run(ctx context.Context, dir string, extraEnv []string, program
 // terminal: with --no-tty and an empty standard input, a question is an
 // error.
 func (c *Client) cz(ctx context.Context, args ...string) (string, error) {
+	return c.run(ctx, c.home, nil, c.chezmoi, c.czArgs(args)...)
+}
+
+func (c *Client) czArgs(args []string) []string {
 	base := []string{"--source", c.source, "--destination", c.home, "--no-tty", "--no-pager", "--color=false"}
-	return c.run(ctx, c.home, nil, c.chezmoi, append(base, args...)...)
+	return append(base, args...)
+}
+
+// czScript runs chezmoi for the install script. What chezmoi and the
+// script print, on both streams, goes to the client's Output as it comes,
+// and is returned whole.
+func (c *Client) czScript(ctx context.Context, args ...string) (string, error) {
+	args = c.czArgs(args)
+	cmd := exec.CommandContext(ctx, c.chezmoi, args...)
+	cmd.Dir = c.home
+	cmd.Env = slices.Clone(c.env)
+	var all bytes.Buffer
+	var w io.Writer = &all
+	if c.output != nil {
+		w = io.MultiWriter(&all, c.output)
+	}
+	// One writer for both streams keeps their lines in order.
+	cmd.Stdout, cmd.Stderr = w, w
+	if err := cmd.Run(); err != nil {
+		return all.String(), &CommandError{Program: c.chezmoi, Args: args, Output: strings.TrimSpace(all.String()), Err: err}
+	}
+	return all.String(), nil
 }
 
 // gitSource runs git in the source directory.

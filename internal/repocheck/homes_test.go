@@ -72,3 +72,77 @@ func isLodgeOptions(expr ast.Expr, pkg string) bool {
 	}
 	return false
 }
+
+// TestCommandTestsSetTheirEnvironment guards the same rule for the tests
+// that run the real binary: the handlers work on the home directory that
+// HOME names, so every function in tests/e2e that starts the binary sets
+// the command's environment, and none passes on the developer's.
+func TestCommandTestsSetTheirEnvironment(t *testing.T) {
+	dir := filepath.Join(repoRoot(t), "tests", "e2e")
+	fset := token.NewFileSet()
+	pkgs, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, path := range pkgs {
+		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			runsBinary, setsEnv := false, false
+			var environ []token.Pos
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch n := n.(type) {
+				case *ast.CallExpr:
+					if isCall(n, "os", "Environ") {
+						environ = append(environ, n.Pos())
+					}
+					if isCall(n, "exec", "Command") && len(n.Args) > 0 {
+						if first, ok := n.Args[0].(*ast.CallExpr); ok {
+							if name, ok := first.Fun.(*ast.Ident); ok && name.Name == "lodgeBinary" {
+								runsBinary = true
+							}
+						}
+					}
+				case *ast.AssignStmt:
+					for _, lhs := range n.Lhs {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "Env" {
+							setsEnv = true
+						}
+					}
+				}
+				return true
+			})
+			if !runsBinary {
+				continue
+			}
+			checked++
+			for _, pos := range environ {
+				t.Errorf("%s: os.Environ passes the developer's HOME to the binary", fset.Position(pos))
+			}
+			if !setsEnv {
+				t.Errorf("%s: %s runs the lodge binary without setting its environment, so it works on the real home directory",
+					fset.Position(fn.Pos()), fn.Name.Name)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("found no function in tests/e2e that runs the binary, so this check covers nothing")
+	}
+}
+
+// isCall reports whether call is pkg.name(...).
+func isCall(call *ast.CallExpr, pkg, name string) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != name {
+		return false
+	}
+	x, ok := sel.X.(*ast.Ident)
+	return ok && x.Name == pkg
+}

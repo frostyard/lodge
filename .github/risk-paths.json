@@ -53,6 +53,11 @@
       "why": "destructive operations: the engine writes to the home directory and the setup repo through chezmoi and Git"
     },
     {
+      "glob": "cmd/**",
+      "level": "L2",
+      "why": "destructive operations: the commands run the engine on the real home directory, and decide whether a run is a dry run"
+    },
+    {
       "glob": "mise.toml",
       "level": "L1",
       "why": "supply chain: the tool pins that CI installs"

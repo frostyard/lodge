@@ -124,6 +124,30 @@ func (c *Choices) installerFor(t Tool) string {
 	return t.Installer
 }
 
+// SetupTool is a tool as a setup holds it.
+type SetupTool struct {
+	// Name is the tool's name in the catalog.
+	Name string
+	// About says in a few words what the tool does.
+	About string
+	// Package is the name the installer knows the tool by.
+	Package string
+	// Installer is Brew or Mise.
+	Installer string
+	// Version is the version that mise installs. It is empty for a tool
+	// from Homebrew, which installs its current version.
+	Version string
+}
+
+// setupTool returns t as these choices hold it.
+func (c *Choices) setupTool(t Tool) SetupTool {
+	st := SetupTool{Name: t.Name, About: t.About, Package: t.Package, Installer: c.installerFor(t)}
+	if st.Installer == Mise {
+		st.Version = c.versionFor(t)
+	}
+	return st
+}
+
 // versionFor returns the version mise installs for t.
 func (c *Choices) versionFor(t Tool) string {
 	if v, ok := c.Versions[t.Name]; ok {

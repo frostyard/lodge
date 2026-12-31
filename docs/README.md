@@ -20,6 +20,7 @@ Docs are split by the question they answer:
 - [0005 — Install everyday tools with Homebrew and languages with mise](adr/0005-install-with-homebrew-first-and-mise-for-languages.md)
 - [0006 — Write Lodge in Go, with one package behind the command and the window](adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
 - [0007 — Give desktop apps mise's tools through environment.d](adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)
+- [0008 — Refuse chezmoi settings that make chezmoi and Lodge disagree](adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
 
 ### Org-wide decisions
 
@@ -43,6 +44,8 @@ Docs are split by the question they answer:
 - [The setup repo and the engine](specs/setup-repo.md) — `.lodge.toml`, the
   repo layout, the generated files, what each call does, and the test for
   each rule
+- [The lodge command](specs/lodge-command.md) — the subcommands, their
+  flags, the exit status and the JSON documents of `--json`
 
 ### Plans
 

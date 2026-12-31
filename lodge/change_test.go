@@ -56,27 +56,42 @@ func TestSetupOnAnEmptyHomeWritesLodgesEntries(t *testing.T) {
 
 	// A second Setup finds the setup and changes nothing.
 	head := h.head()
-	if res, err = h.Setup(t.Context(), lodge.SetupOptions{Tools: []string{"bat"}}); err != nil {
+	if res, err = h.Setup(t.Context(), lodge.SetupOptions{}); err != nil {
 		t.Fatalf("second Setup: %v", err)
 	}
-	if res.Created || h.head() != head || strings.Contains(h.read(".config/lodge/Brewfile"), "bat") {
+	if res.Created || h.head() != head {
 		t.Fatal("a second Setup changed the setup that was there")
+	}
+	// It does not start another setup, and does not add tools to this one.
+	for name, opts := range map[string]lodge.SetupOptions{
+		"tools":  {Tools: []string{"bat"}},
+		"a repo": {From: "/no/such/repo"},
+	} {
+		if _, err := h.Setup(t.Context(), opts); !errors.Is(err, lodge.ErrHasSetup) {
+			t.Fatalf("Setup with %s on a computer that has a setup: %v, want ErrHasSetup", name, err)
+		}
+	}
+	if h.head() != head || strings.Contains(h.read(".config/lodge/Brewfile"), "bat") {
+		t.Fatal("a refused Setup changed the setup that was there")
+	}
+	if _, err := newHome(t).Setup(t.Context(), lodge.SetupOptions{From: "/no/such/repo", Tools: []string{"bat"}}); err == nil || !strings.Contains(err.Error(), "not both") {
+		t.Fatalf("Setup with a repo and tools: %v, want a refusal", err)
 	}
 }
 
-func TestAddStopsWhenALodgeFileWasEditedByHand(t *testing.T) {
+func TestInstallStopsWhenALodgeFileWasEditedByHand(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
 	head := h.head()
 	h.appendTo(".config/lodge/shell.bash", "export EDITED_BY_HAND=1\n")
 
-	_, err := h.Add(ctx, "bat")
+	_, err := h.Install(ctx, "bat", lodge.InstallOptions{})
 	var conflict *lodge.ConflictError
 	if !errors.As(err, &conflict) || !slices.Equal(conflict.Edited, []string{".config/lodge/shell.bash"}) {
-		t.Fatalf("Add: %v, want a conflict on Lodge's shell.bash", err)
+		t.Fatalf("Install: %v, want a conflict on Lodge's shell.bash", err)
 	}
 	if h.head() != head || h.git("status", "--porcelain") != "" {
-		t.Fatal("Add changed the setup repo although it reported a conflict")
+		t.Fatal("Install changed the setup repo although it reported a conflict")
 	}
 	st, err := h.Status(ctx)
 	if err != nil || !slices.Equal(st.Edited, []string{".config/lodge/shell.bash"}) {
@@ -109,11 +124,11 @@ func TestAFileInLodgesFolderStopsAChange(t *testing.T) {
 		t.Fatalf("Status = %+v (%v), want notes.txt under Existing", st, err)
 	}
 	var conflict *lodge.ConflictError
-	if _, err := h.Add(ctx, "bat"); !errors.As(err, &conflict) {
-		t.Fatalf("Add: %v, want a conflict", err)
+	if _, err := h.Install(ctx, "bat", lodge.InstallOptions{}); !errors.As(err, &conflict) {
+		t.Fatalf("Install: %v, want a conflict", err)
 	}
 	if h.read(".config/lodge/notes.txt") != "mine\n" {
-		t.Fatal("the file was changed although Add reported a conflict")
+		t.Fatal("the file was changed although Install reported a conflict")
 	}
 
 	res, err := h.Setup(ctx, lodge.SetupOptions{ReplaceExisting: true})
@@ -137,8 +152,8 @@ func TestUndoRefusesWhatItCannotReverse(t *testing.T) {
 		t.Fatalf("Undo on a new setup: %v, want ErrCannotUndo", err)
 	}
 
-	if _, err := h.Add(ctx, "bat"); err != nil {
-		t.Fatalf("Add: %v", err)
+	if _, err := h.Install(ctx, "bat", lodge.InstallOptions{}); err != nil {
+		t.Fatalf("Install: %v", err)
 	}
 	h.appendTo(".bashrc", "alias gs='git status'\n")
 	if _, err := h.Save(ctx); err != nil {
@@ -166,16 +181,16 @@ func TestUndoRefusesWhatItCannotReverse(t *testing.T) {
 func TestUndoTwiceBringsTheToolBack(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
-	if _, err := h.Add(ctx, "bat"); err != nil {
-		t.Fatalf("Add: %v", err)
+	if _, err := h.Install(ctx, "bat", lodge.InstallOptions{}); err != nil {
+		t.Fatalf("Install: %v", err)
 	}
 	for _, step := range []struct {
 		subject string
 		hasBat  bool
 	}{
-		{"Undo: Add bat", false},
-		{"Redo: Add bat", true},
-		{"Undo: Add bat", false},
+		{"Undo: Install bat", false},
+		{"Redo: Install bat", true},
+		{"Undo: Install bat", false},
 	} {
 		res, err := h.Undo(ctx)
 		if err != nil {
@@ -207,11 +222,11 @@ func TestRemoveTakesAToolOutOfTheSetup(t *testing.T) {
 	if _, err := h.Remove(ctx, "zoxide"); !errors.Is(err, lodge.ErrNoChange) {
 		t.Fatalf("Remove of a tool that is not in the setup: %v, want ErrNoChange", err)
 	}
-	if _, err := h.Add(ctx, "bat"); !errors.Is(err, lodge.ErrNoChange) {
-		t.Fatalf("Add of a tool that is in the setup: %v, want ErrNoChange", err)
+	if _, err := h.Install(ctx, "bat", lodge.InstallOptions{}); !errors.Is(err, lodge.ErrNoChange) {
+		t.Fatalf("Install of a tool that is in the setup: %v, want ErrNoChange", err)
 	}
-	if _, err := h.Add(ctx, "no-such-tool"); err == nil || errors.Is(err, lodge.ErrNoChange) {
-		t.Fatalf("Add of a tool that is not in the catalog: %v, want an error that names the catalog", err)
+	if _, err := h.Install(ctx, "no-such-tool", lodge.InstallOptions{}); err == nil || errors.Is(err, lodge.ErrNoChange) {
+		t.Fatalf("Install of a tool that is not in the catalog: %v, want an error that names the catalog", err)
 	}
 	if h.head() != head || h.git("status", "--porcelain") != "" {
 		t.Fatal("a refused change left something in the setup repo")
@@ -224,12 +239,12 @@ func TestAChangeStopsWhenTheRepoHasUncommittedChanges(t *testing.T) {
 	head := h.head()
 	h.write(".local/share/chezmoi/dot_vimrc", "set number\n")
 
-	_, err := h.Add(ctx, "bat")
+	_, err := h.Install(ctx, "bat", lodge.InstallOptions{})
 	if err == nil || !strings.Contains(err.Error(), "dot_vimrc") {
-		t.Fatalf("Add: %v, want an error that names dot_vimrc", err)
+		t.Fatalf("Install: %v, want an error that names dot_vimrc", err)
 	}
 	if h.head() != head || h.read(".local/share/chezmoi/dot_vimrc") != "set number\n" {
-		t.Fatal("Add committed or changed the half-finished work")
+		t.Fatal("Install committed or changed the half-finished work")
 	}
 	st, err := h.Status(ctx)
 	if err != nil || !slices.Equal(st.Uncommitted, []string{"dot_vimrc"}) {
@@ -248,11 +263,11 @@ func TestASecondLodgeIsRefusedWhileOneChangesTheSetup(t *testing.T) {
 	other := h.client()
 	head := h.head()
 	for name, change := range map[string]func() (*lodge.Result, error){
-		"Add":   func() (*lodge.Result, error) { return other.Add(ctx, "bat") },
-		"Save":  func() (*lodge.Result, error) { return other.Save(ctx) },
-		"Undo":  func() (*lodge.Result, error) { return other.Undo(ctx) },
-		"Apply": func() (*lodge.Result, error) { return other.Apply(ctx) },
-		"Setup": func() (*lodge.Result, error) { return other.Setup(ctx, lodge.SetupOptions{}) },
+		"Install": func() (*lodge.Result, error) { return other.Install(ctx, "bat", lodge.InstallOptions{}) },
+		"Save":    func() (*lodge.Result, error) { return other.Save(ctx) },
+		"Undo":    func() (*lodge.Result, error) { return other.Undo(ctx) },
+		"Apply":   func() (*lodge.Result, error) { return other.Apply(ctx) },
+		"Setup":   func() (*lodge.Result, error) { return other.Setup(ctx, lodge.SetupOptions{}) },
 	} {
 		if _, err := change(); !errors.Is(err, lodge.ErrLocked) {
 			t.Errorf("%s while the setup is locked: %v, want ErrLocked", name, err)
@@ -266,8 +281,8 @@ func TestASecondLodgeIsRefusedWhileOneChangesTheSetup(t *testing.T) {
 	}
 
 	unlock()
-	if _, err := other.Add(ctx, "bat"); err != nil {
-		t.Fatalf("Add after the lock was released: %v", err)
+	if _, err := other.Install(ctx, "bat", lodge.InstallOptions{}); err != nil {
+		t.Fatalf("Install after the lock was released: %v", err)
 	}
 }
 
@@ -322,13 +337,13 @@ func TestAFailedInstallLeavesAChangeThatApplyFinishes(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
 
-	res, err := h.client("LODGE_TEST_FAIL=1").Add(ctx, "bat")
+	res, err := h.client("LODGE_TEST_FAIL=1").Install(ctx, "bat", lodge.InstallOptions{})
 	var failed *lodge.CommandError
 	if !errors.As(err, &failed) || !strings.Contains(err.Error(), "stand-in failure") {
-		t.Fatalf("Add with a failing Homebrew: %v, want the installer's error", err)
+		t.Fatalf("Install with a failing Homebrew: %v, want the installer's error", err)
 	}
 	if res == nil || res.Commit == "" || res.Commit != h.head() {
-		t.Fatalf("Add returned %+v, want the commit it made", res)
+		t.Fatalf("Install returned %+v, want the commit it made", res)
 	}
 	mustContain(t, "the Brewfile", h.read(".config/lodge/Brewfile"), `brew "bat"`)
 	st, err := h.Status(ctx)

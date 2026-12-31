@@ -279,12 +279,51 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 			return fmt.Errorf("apply the files: %w", err)
 		}
 	}
-	out, err := c.cz(ctx, "apply", "--include=scripts", "--error-on-conflict")
+	out, err := c.czScript(ctx, "apply", "--include=scripts", "--error-on-conflict")
 	res.ScriptOutput = out
 	if err != nil {
 		return fmt.Errorf("run the install script: %w", err)
 	}
 	return nil
+}
+
+// previewApply fills res with what apply would do, and changes nothing. It
+// returns the *ConflictError that apply would return.
+func (c *Client) previewApply(ctx context.Context, replace bool, res *Result) error {
+	res.DryRun = true
+	f, err := c.inspect(ctx)
+	if err != nil {
+		return err
+	}
+	res.Unsaved, res.Missing = f.unsaved, f.missing
+	would := slices.Concat(f.pending, f.restore)
+	if conflict := f.conflict(); conflict != nil && !replace {
+		return conflict
+	}
+	if replace {
+		would = slices.Concat(would, f.existing, f.edited, f.missing)
+		res.Missing = nil
+	}
+	slices.Sort(would)
+	script, err := c.scriptPending(ctx)
+	if err != nil {
+		return err
+	}
+	if script {
+		would = append(would, InstallScript)
+	}
+	res.Would = would
+	return nil
+}
+
+// scriptPending reports whether an apply would run the install script.
+func (c *Client) scriptPending(ctx context.Context) (bool, error) {
+	out, err := c.cz(ctx, "status", "--include=scripts")
+	if err != nil {
+		return false, err
+	}
+	scripts, err := parseStatus(out)
+	return len(scripts) > 0, err
 }
 
 // lock takes the setup's lock, so the command and the window cannot change

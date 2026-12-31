@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -12,22 +14,37 @@ import (
 // The first word of a commit's Lodge-Change trailer says what the commit
 // did.
 const (
-	changeSetup  = "setup"
-	changeAdd    = "add"
-	changeRemove = "remove"
-	changeSave   = "save"
-	changeUndo   = "undo"
+	changeSetup   = "setup"
+	changeInstall = "install"
+	changeRemove  = "remove"
+	changeSave    = "save"
+	changeUndo    = "undo"
 )
 
 // ErrCannotUndo means the last commit in the setup repo is not one that
 // Undo reverses.
 var ErrCannotUndo = errors.New("there is no change to undo")
 
-// begin takes the lock and checks that a change can start: there is a
-// setup, its repo has no uncommitted changes, and no file on this computer
-// is in the way. The caller releases the lock.
+// lockForChange takes the lock for a call that changes the setup. A dry
+// run changes nothing, so it takes no lock, just as Status takes none.
+func (c *Client) lockForChange() (unlock func(), err error) {
+	if c.dryRun {
+		return func() {}, nil
+	}
+	return c.lock()
+}
+
+// begin takes the lock and checks that a change can start: chezmoi's
+// configuration fits, there is a setup, its repo has no uncommitted
+// changes, and no file on this computer is in the way. The caller releases
+// the lock.
 func (c *Client) begin(ctx context.Context) (unlock func(), f findings, err error) {
-	unlock, err = c.lock()
+	// The configuration check comes first: a call it refuses writes
+	// nothing, not even the lock file.
+	if err := c.checkConfig(ctx); err != nil {
+		return nil, f, err
+	}
+	unlock, err = c.lockForChange()
 	if err != nil {
 		return nil, f, err
 	}
@@ -50,38 +67,102 @@ func (c *Client) begin(ctx context.Context) (unlock func(), f findings, err erro
 	return unlock, f, nil
 }
 
-// Add puts a catalog tool in the setup, commits the change and applies it.
-func (c *Client) Add(ctx context.Context, tool string) (*Result, error) {
-	return c.changeTools(ctx, changeAdd, tool, "Add "+tool, func(choices *Choices, cat catalog) error {
-		if _, ok := cat[tool]; !ok {
-			return fmt.Errorf("%s is not in the catalog", tool)
+// InstallOptions says how Install puts a tool in the setup.
+type InstallOptions struct {
+	// With is the installer, Brew or Mise. Empty keeps the tool's
+	// installer: the one the setup has for it, else the catalog's.
+	With string
+	// Version is the version that mise installs, such as "22" or "lts".
+	// Empty keeps the tool's version: the one the setup has for it, else
+	// the catalog's.
+	Version string
+}
+
+// Install puts a catalog tool in the setup, commits the change and applies
+// it, which installs the tool.
+//
+// For a tool that is already in the setup, Install changes its installer
+// or its version, and returns ErrNoChange when opts asks for what the
+// setup has. It does not uninstall the copy that the other installer left.
+func (c *Client) Install(ctx context.Context, tool string, opts InstallOptions) (*Result, error) {
+	return c.changeTools(ctx, changeInstall, tool, func(choices *Choices, cat catalog) (string, SetupTool, error) {
+		t, ok := cat[tool]
+		if !ok {
+			return "", SetupTool{}, fmt.Errorf("%s is not in the catalog", tool)
 		}
-		if slices.Contains(choices.Tools, tool) {
-			return fmt.Errorf("%w: %s is already in your setup", ErrNoChange, tool)
+		if opts.With != "" && opts.With != Brew && opts.With != Mise {
+			return "", SetupTool{}, fmt.Errorf("%q is not an installer: use %q or %q", opts.With, Brew, Mise)
 		}
-		choices.Tools = append(choices.Tools, tool)
-		return nil
+		had := slices.Contains(choices.Tools, tool)
+		before := choices.setupTool(t)
+		if !had {
+			choices.Tools = append(choices.Tools, tool)
+		}
+		if opts.With != "" {
+			// The file holds only what differs from the catalog.
+			if opts.With == t.Installer {
+				delete(choices.Installer, tool)
+			} else {
+				if choices.Installer == nil {
+					choices.Installer = map[string]string{}
+				}
+				choices.Installer[tool] = opts.With
+			}
+		}
+		switch {
+		case choices.installerFor(t) != Mise && opts.Version != "":
+			return "", SetupTool{}, fmt.Errorf("%s comes from Homebrew, which installs its current version: only mise takes a version", tool)
+		case choices.installerFor(t) != Mise:
+			delete(choices.Versions, tool)
+		case opts.Version == (&Choices{}).versionFor(t):
+			delete(choices.Versions, tool)
+		case opts.Version != "":
+			if choices.Versions == nil {
+				choices.Versions = map[string]string{}
+			}
+			choices.Versions[tool] = opts.Version
+		}
+		after := choices.setupTool(t)
+		if had && after == before {
+			return "", SetupTool{}, fmt.Errorf("%w: %s is already in your setup", ErrNoChange, tool)
+		}
+		subject := "Install " + tool
+		if had || opts.With != "" || opts.Version != "" {
+			subject = installSubject(after)
+		}
+		return subject, after, nil
 	})
 }
 
+// installSubject names an install that chose the installer or the version.
+func installSubject(t SetupTool) string {
+	if t.Installer == Mise {
+		return fmt.Sprintf("Install %s %s with %s", t.Name, t.Version, Mise)
+	}
+	return fmt.Sprintf("Install %s with %s", t.Name, t.Installer)
+}
+
 // Remove takes a tool out of the setup, commits the change and applies it.
-// It does not uninstall the tool.
+// It does not uninstall the tool: Result.Tool says which installer holds
+// it.
 func (c *Client) Remove(ctx context.Context, tool string) (*Result, error) {
-	return c.changeTools(ctx, changeRemove, tool, "Remove "+tool, func(choices *Choices, _ catalog) error {
+	return c.changeTools(ctx, changeRemove, tool, func(choices *Choices, cat catalog) (string, SetupTool, error) {
 		i := slices.Index(choices.Tools, tool)
 		if i < 0 {
-			return fmt.Errorf("%w: %s is not in your setup", ErrNoChange, tool)
+			return "", SetupTool{}, fmt.Errorf("%w: %s is not in your setup", ErrNoChange, tool)
 		}
+		before := choices.setupTool(cat[tool])
 		choices.Tools = slices.Delete(choices.Tools, i, i+1)
 		delete(choices.Installer, tool)
 		delete(choices.Versions, tool)
-		return nil
+		return "Remove " + tool, before, nil
 	})
 }
 
 // changeTools runs one change to the choices: edit, write Lodge's files,
-// commit, apply.
-func (c *Client) changeTools(ctx context.Context, kind, tool, subject string, edit func(*Choices, catalog) error) (*Result, error) {
+// commit, apply. edit returns the commit's subject and the tool as the
+// setup holds it: after an install, before a removal.
+func (c *Client) changeTools(ctx context.Context, kind, name string, edit func(*Choices, catalog) (string, SetupTool, error)) (*Result, error) {
 	unlock, _, err := c.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -96,21 +177,55 @@ func (c *Client) changeTools(ctx context.Context, kind, tool, subject string, ed
 	if err != nil {
 		return nil, err
 	}
-	if err := edit(&choices, cat); err != nil {
+	subject, tool, err := edit(&choices, cat)
+	if err != nil {
 		return nil, err
 	}
 	if err := choices.validate(cat); err != nil {
 		return nil, err
 	}
+	res := &Result{Subject: subject, Tool: &tool}
+	if c.dryRun {
+		res.DryRun = true
+		res.Would, err = c.wouldWrite(choices, cat)
+		return res, err
+	}
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return nil, err
 	}
-	commit, err := c.commit(ctx, subject, kind+" "+tool)
-	if err != nil {
+	if res.Commit, err = c.commit(ctx, subject, kind+" "+name); err != nil {
 		return nil, err
 	}
-	res := &Result{Commit: commit, Subject: subject}
 	return res, c.apply(ctx, false, res)
+}
+
+// wouldWrite lists what a change to choices would write on this computer:
+// each of Lodge's files whose content changes, as a path relative to the
+// home directory, and InstallScript when one of the two install lists
+// changes. It writes nothing.
+func (c *Client) wouldWrite(choices Choices, cat catalog) ([]string, error) {
+	var would []string
+	script := false
+	for src, content := range render(choices, cat) {
+		old, err := os.ReadFile(filepath.Join(c.source, filepath.FromSlash(src)))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if err == nil && string(old) == content {
+			continue
+		}
+		if src == srcBrewfile || src == srcMiseFile {
+			script = true
+		}
+		if rel, ok := homePath(src); ok {
+			would = append(would, rel)
+		}
+	}
+	slices.Sort(would)
+	if script {
+		would = append(would, InstallScript)
+	}
+	return would, nil
 }
 
 // Save records the edits to the person's own files in the setup repo, so
@@ -126,6 +241,15 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	if len(f.unsaved) == 0 {
 		return nil, fmt.Errorf("%w: no file of yours has an edit to save", ErrNoChange)
 	}
+	res := &Result{
+		Subject: "Save your edits to " + strings.Join(f.unsaved, ", "),
+		Saved:   f.unsaved,
+		Missing: f.missing,
+	}
+	if c.dryRun {
+		res.DryRun = true
+		return res, nil
+	}
 	args := []string{"re-add"}
 	for _, rel := range f.unsaved {
 		args = append(args, c.abs(rel))
@@ -133,16 +257,14 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	if _, err := c.cz(ctx, args...); err != nil {
 		return nil, err
 	}
-	subject := "Save your edits to " + strings.Join(f.unsaved, ", ")
-	commit, err := c.commit(ctx, subject, changeSave)
-	if err != nil {
+	if res.Commit, err = c.commit(ctx, res.Subject, changeSave); err != nil {
 		return nil, err
 	}
-	return &Result{Commit: commit, Subject: subject, Missing: f.missing}, nil
+	return res, nil
 }
 
-// Undo reverses the last change that Add, Remove or Undo made, commits the
-// reversal and applies it. It does not uninstall a tool.
+// Undo reverses the last change that Install, Remove or Undo made, commits
+// the reversal and applies it. It does not uninstall a tool.
 //
 // It returns ErrCannotUndo when the last commit is the start of the setup,
 // a Save, or a commit that Lodge did not make. A Save is not undone
@@ -166,7 +288,7 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	short, last, change := parts[0], parts[1], strings.TrimSpace(parts[2])
 	kind, _, _ := strings.Cut(change, " ")
 	switch kind {
-	case changeAdd, changeRemove, changeUndo:
+	case changeInstall, changeRemove, changeUndo:
 	case changeSetup:
 		return nil, fmt.Errorf("%w: the setup has no change yet", ErrCannotUndo)
 	case changeSave:
@@ -174,16 +296,34 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	default:
 		return nil, fmt.Errorf("%w: Lodge did not make the last commit in your setup repo (%s %s)", ErrCannotUndo, short, last)
 	}
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{Subject: undoSubject(last)}
+	if c.dryRun {
+		// The reversal brings back the choices of the commit before.
+		data, err := c.gitSource(ctx, nil, "show", "HEAD^:"+choicesFile)
+		if err != nil {
+			return nil, err
+		}
+		choices, err := parseChoices([]byte(data))
+		if err != nil {
+			return nil, err
+		}
+		if err := choices.validate(cat); err != nil {
+			return nil, err
+		}
+		res.DryRun = true
+		res.Would, err = c.wouldWrite(choices, cat)
+		return res, err
+	}
 
 	if _, err := c.gitSource(ctx, nil, "revert", "--no-commit", "HEAD"); err != nil {
 		return nil, err
 	}
 	// Write Lodge's files again from the choices that are back, so they
 	// match this Lodge and not the one that made the commit.
-	cat, err := loadCatalog()
-	if err != nil {
-		return nil, err
-	}
 	choices, err := c.loadChoices(cat)
 	if err != nil {
 		return nil, err
@@ -191,12 +331,9 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return nil, err
 	}
-	subject := undoSubject(last)
-	commit, err := c.commit(ctx, subject, changeUndo+" "+short)
-	if err != nil {
+	if res.Commit, err = c.commit(ctx, res.Subject, changeUndo+" "+short); err != nil {
 		return nil, err
 	}
-	res := &Result{Commit: commit, Subject: subject}
 	return res, c.apply(ctx, false, res)
 }
 
@@ -215,7 +352,10 @@ func undoSubject(last string) string {
 // files and runs the install script. It stops with a *ConflictError when a
 // file is in the way.
 func (c *Client) Apply(ctx context.Context) (*Result, error) {
-	unlock, err := c.lock()
+	if err := c.checkConfig(ctx); err != nil {
+		return nil, err
+	}
+	unlock, err := c.lockForChange()
 	if err != nil {
 		return nil, err
 	}
@@ -224,13 +364,16 @@ func (c *Client) Apply(ctx context.Context) (*Result, error) {
 		return nil, err
 	}
 	res := &Result{}
+	if c.dryRun {
+		return res, c.previewApply(ctx, false, res)
+	}
 	return res, c.apply(ctx, false, res)
 }
 
 // Status is how this computer and the setup repo differ from the setup.
 type Status struct {
-	// Tools are the tools in the setup.
-	Tools []string
+	// Tools are the tools in the setup, in the order of their names.
+	Tools []SetupTool
 	// Unsaved are the person's own files with edits that Save has not
 	// recorded.
 	Unsaved []string
@@ -246,14 +389,15 @@ type Status struct {
 	// have yet. InstallScript stands for the install script.
 	Pending []string
 	// NotLoaded are the person's own files that no longer hold the entry
-	// that loads Lodge's file.
+	// that loads Lodge's file. Entry returns the entry of each.
 	NotLoaded []string
 	// Uncommitted are paths in the setup repo with changes that are not
 	// committed.
 	Uncommitted []string
 }
 
-// InstallScript is the entry in Status.Pending for the install script.
+// InstallScript is the entry in Status.Pending and Result.Would for the
+// install script.
 const InstallScript = "install script"
 
 // Clean reports whether this computer matches the setup and nothing waits
@@ -265,6 +409,9 @@ func (s *Status) Clean() bool {
 
 // Status compares this computer with the setup. It changes nothing.
 func (c *Client) Status(ctx context.Context) (*Status, error) {
+	if err := c.checkConfig(ctx); err != nil {
+		return nil, err
+	}
 	if err := c.requireSetup(); err != nil {
 		return nil, err
 	}
@@ -281,22 +428,20 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		return nil, err
 	}
 	st := &Status{
-		Tools:    choices.Tools,
 		Unsaved:  f.unsaved,
 		Missing:  f.missing,
 		Edited:   f.edited,
 		Existing: f.existing,
 		Pending:  slices.Concat(f.pending, f.restore),
 	}
-	out, err := c.cz(ctx, "status", "--include=scripts")
+	for _, name := range choices.Tools {
+		st.Tools = append(st.Tools, choices.setupTool(cat[name]))
+	}
+	script, err := c.scriptPending(ctx)
 	if err != nil {
 		return nil, err
 	}
-	scripts, err := parseStatus(out)
-	if err != nil {
-		return nil, err
-	}
-	if len(scripts) > 0 {
+	if script {
 		st.Pending = append(st.Pending, InstallScript)
 	}
 	for _, f := range entryFiles {

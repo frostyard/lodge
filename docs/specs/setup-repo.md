@@ -3,11 +3,13 @@
 This contract governs the chezmoi repo that Lodge creates (the setup repo),
 the `.lodge.toml` file in it, the files that Lodge generates from it, and
 what each call of the Go package `github.com/frostyard/lodge/lodge` does to
-the repo and to the home directory. The `lodge` command and the window will
-call that package; a person can read the repo with plain chezmoi and Git.
+the repo and to the home directory. The `lodge` command calls that package
+([command spec](lodge-command.md)), and the window will; a person can read
+the repo with plain chezmoi and Git.
 
 Phase 1 of the [roadmap](../plans/roadmap.md#phase-1--the-engine-medium)
-built it, with three catalog tools. The
+built it, with three catalog tools. Phase 2 added the choice of installer
+and version, the dry run and the check of chezmoi's configuration. The
 [design overview](../design/overview.md) describes the whole design: a key,
 file or command that only the design names is not part of this contract yet.
 
@@ -16,7 +18,8 @@ file or command that only the design names is not part of this contract yet.
 ### Paths
 
 The setup repo is chezmoi's default source directory,
-`~/.local/share/chezmoi`.
+`~/.local/share/chezmoi`. Lodge refuses to work when chezmoi itself would
+use another directory (rule 19).
 
 | In the setup repo | In the home directory | Owner | Holds |
 | --- | --- | --- | --- |
@@ -115,34 +118,65 @@ The two entries in the person's files are:
 
 ### The calls
 
-`lodge.New(Options)` returns a `Client` for one home directory. Every call
-below except `Status` takes the lock.
+`lodge.New(Options)` returns a `Client` for one home directory.
+
+| `Options` field | Default | Holds |
+| --- | --- | --- |
+| `Home` | The current user's home directory | The home directory |
+| `Source` | `<Home>/.local/share/chezmoi` | The setup repo |
+| `Env` | This process's environment | The environment of the programs Lodge runs; Lodge sets `HOME` in it |
+| `Chezmoi`, `Git` | `chezmoi`, `git` | The programs |
+| `Output` | none | Where the install script's output goes while it runs (rule 20) |
+| `DryRun` | `false` | Makes every call check and report instead of change (rule 18) |
+
+Every call below except `HasSetup` and `Entry` reads chezmoi's configuration
+first (rule 19). `Setup`, `Install`, `Remove`, `Save`, `Undo` and `Apply`
+then take the lock, unless the call is a dry run.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
-| `Setup(SetupOptions)` | With no setup: starts one with `Tools`, or clones the one at `From`. Then applies. With a setup: applies it. `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
-| `Add(tool)` | Puts a catalog tool in `tools`, then applies | `Add <tool>` |
+| `Setup(SetupOptions)` | With no setup: starts one with `Tools`, or clones the one at `From`. Then applies. With a setup: applies it (rule 21). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
+| `Install(tool, InstallOptions)` | Puts a catalog tool in `tools`, then applies. `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes the files and runs the install script | none |
 | `Status()` | Compares the home directory with the setup; changes nothing | none |
+| `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
+| `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
-`add <tool>`, `remove <tool>`, `save` or `undo <short hash>`.
+`install <tool>`, `remove <tool>`, `save` or `undo <short hash>`.
+
+| `Result` field | Holds |
+| --- | --- |
+| `Created` | `true` when `Setup` started a new setup |
+| `Commit`, `Subject` | The commit the call made, and its first line. A dry run sets `Subject` only. |
+| `Tool` | The tool that `Install` or `Remove` changed, as the setup holds it: after an install, before a removal |
+| `Saved` | The person's files whose edits `Save` recorded |
+| `Backups` | The copy of each file that the call changed or replaced |
+| `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
+| `ScriptOutput` | What the install script printed, on both streams |
+| `DryRun` | `true` when the call only checked and reported |
+| `Would` | What a dry run found the call would write: paths relative to the home directory, in order, then `install script` when the script would run |
+
+A call that returns a `Result` with a `Commit` and an error saved the change
+in the repo, but did not bring this computer in line (rule 10).
 
 | Error | Means |
 | --- | --- |
 | `ErrNoSetup` | The source directory has no `.lodge.toml` |
-| `ErrNoChange` | The tool is already in or out of the setup, or no file has an edit to save |
+| `ErrHasSetup` | The computer has a setup, and `Setup` was asked to start or bring another (rule 21) |
+| `ErrNoChange` | The setup already holds the tool that way, the tool is not in the setup, or no file has an edit to save |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
 | `*ConflictError` | Files are in the way: `Existing` (chezmoi never wrote them) and `Edited` (Lodge's files, changed by hand) |
+| `*ConfigError` | chezmoi's configuration has a setting that Lodge does not work with; `Problems` names each (rule 19) |
 | `*CommandError` | chezmoi, Git or the install script failed; `Output` holds what it printed |
 
 | `Status` field | Lists |
 | --- | --- |
-| `Tools` | The tools in the setup |
+| `Tools` | The tools in the setup, each with its `Name`, `About`, `Package`, `Installer` and, for a tool from mise, `Version` |
 | `Unsaved` | The person's files with edits that `Save` has not recorded |
 | `Missing` | The person's files that were deleted on this computer |
 | `Edited` | Lodge's files that were changed by hand |
@@ -154,7 +188,8 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 ## Rules
 
 Each rule names the test that checks it. The tests are in `lodge/`, and run
-the pinned chezmoi against temporary home directories.
+the pinned chezmoi against temporary home directories. The
+[command spec](lodge-command.md) has the rules of the `lodge` command.
 
 1. **One layout.** `Setup` refuses a source directory that holds files but no
    `.lodge.toml`, and writes nothing. It refuses a repo cloned from `From`
@@ -182,17 +217,18 @@ the pinned chezmoi against temporary home directories.
 6. **A Lodge file that was changed by hand stops a change** before the repo
    changes. `Setup` with `ReplaceExisting` copies it, then writes Lodge's
    file. A Lodge file that was deleted is written again without a question
-   (`TestAddStopsWhenALodgeFileWasEditedByHand`, `TestDeletedFilesComeBack`).
+   (`TestInstallStopsWhenALodgeFileWasEditedByHand`,
+   `TestDeletedFilesComeBack`).
 7. **An edit that is not saved survives.** No call writes over a file of the
    person's that has an edit, and no call but `Setup` with `ReplaceExisting`
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
-8. **One change is one commit.** `Add`, `Remove`, `Save` and `Undo` each make
-   one commit. Each refuses to start when the repo has changes that are not
+8. **One change is one commit.** `Install`, `Remove`, `Save` and `Undo` each
+   make one commit. Each refuses to start when the repo has changes that are not
    committed, and leaves them
    (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
-9. **Undo reverses a tool change only.** It reverses a commit of kind `add`,
-   `remove` or `undo`. It returns `ErrCannotUndo` for the start of the setup,
+9. **Undo reverses a tool change only.** It reverses a commit of kind
+   `install`, `remove` or `undo`. It returns `ErrCannotUndo` for the start of the setup,
    for a `save` (that would write over the person's file with older
    content), and for a commit without the trailer
    (`TestUndoRefusesWhatItCannotReverse`, `TestUndoTwiceBringsTheToolBack`).
@@ -226,6 +262,50 @@ the pinned chezmoi against temporary home directories.
 16. **No test works on the real home directory.** Every `lodge.Options` in a
     test file sets `Home` (`internal/repocheck`:
     `TestEngineTestsNameTheirHome`).
+17. **The person's installer and version win.** `Install` with `With` records
+    the installer in `[installer]`, and with `Version` the version in
+    `[versions]`; each key is written only while it differs from the catalog.
+    A tool moves between the Brewfile and mise's list with its installer. A
+    version for a tool that Homebrew installs, and an installer other than
+    `brew` or `mise`, are refused before anything changes. `Install` returns
+    `ErrNoChange` when it asks for what the setup has
+    ([ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
+    step 1; `TestInstallChoosesTheInstallerAndTheVersion`).
+18. **A dry run changes nothing.** With `Options.DryRun`, each call makes the
+    same checks and returns the same refusals as the real call, then reports
+    in `Result.Would` what it would write. It writes no file in the home
+    directory or the repo, makes no commit, runs no installer and takes no
+    lock. A dry run of `Setup` with `From` reports only that the source
+    directory is free (`TestADryRunChangesNothing`).
+19. **A chezmoi setting that makes chezmoi and Lodge disagree stops every
+    call**, before the lock and before any write, with a `*ConfigError`:
+    `git.autoAdd`, `git.autoCommit` or `git.autoPush` on, a `mode` other
+    than `file`, a `destDir` other than the home directory, and a
+    `sourceDir` other than Lodge's source directory. The last also covers a
+    custom `XDG_DATA_HOME`, and does not apply when the caller set
+    `Options.Source`. Lodge leaves the person's configuration file as it is
+    ([ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md);
+    `TestChezmoiSettingsThatDoNotFitStopLodge`,
+    `TestOtherChezmoiSettingsStayThePersons`,
+    `TestASourceTheCallerNamedIsNotCompared`).
+20. **The install script's output reaches the caller.** Each line that the
+    script or an installer prints, on standard output or standard error,
+    goes to `Options.Output` while the script runs and is in
+    `Result.ScriptOutput`, also when the install fails
+    (`TestTheInstallScriptsOutputReachesThePerson`).
+21. **A computer has one setup.** On a computer that has a setup, `Setup`
+    with `Tools`, or with a `From` other than the repo the setup was cloned
+    from, returns `ErrHasSetup` and changes nothing. The same `From` again
+    applies the setup, so a second try with `ReplaceExisting` works. `From`
+    together with `Tools` is refused
+    (`TestSetupOnAnEmptyHomeWritesLodgesEntries`,
+    `TestSetupChangeSaveUndoAndSecondHome`).
+22. **What the calls report matches the setup.** `Status.Tools` and
+    `Result.Tool` give each tool's installer and, for mise, its version;
+    `Entry` returns the lines that `Setup` wrote
+    (`TestStatusListsEachToolWithItsInstaller`,
+    `TestRemoveSaysWhichInstallerHoldsTheTool`,
+    `TestEntryIsTheLineThatSetupWrites`).
 
 ## Derived artifacts
 
@@ -236,15 +316,15 @@ the pinned chezmoi against temporary home directories.
 
 ## Not covered yet
 
-- No command calls the engine; Phase 2 adds the commands.
-- `Add` cannot choose an installer or a version. The engine reads and follows
-  `[installer]` and `[versions]`, but no call writes them.
-- Steps 3 to 5 of ADR-0005's installer order need Homebrew's and mise's own
-  lists.
+- `Install` takes catalog tools only. Steps 3 to 5 of ADR-0005's installer
+  order need Homebrew's and mise's own lists.
+- No call sets `[git]` `name` and `email`.
+- A dry run does not list the packages that the install script would
+  install.
 - A deleted file of the person's cannot be saved as a deletion.
 - Nothing pushes or pulls the repo.
-- Not checked: a chezmoi configuration file that changes chezmoi's behaviour
-  (for example `autoCommit`), and a custom `XDG_DATA_HOME` or
+- Not checked: chezmoi settings other than the six of rule 19, such as
+  hooks, `umask`, `scriptEnv`, `interpreters` and `encryption`; and a custom
   `XDG_CONFIG_HOME`.
 - Not checked: a real login with `environment.d/lodge.conf`. The test asks
   systemd's reader, not a desktop session.
@@ -257,7 +337,10 @@ the pinned chezmoi against temporary home directories.
 
 - Rationale: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
-  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
+  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
+- The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)
 - Plan: [roadmap, Phase 1](../plans/roadmap.md#phase-1--the-engine-medium)
+  and [Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)
