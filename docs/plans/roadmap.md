@@ -79,7 +79,11 @@ that can be seen working. Sizes are relative.
   `lodge status` that show what is here and not in the setup
   ([ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md);
   spec rules 34 to 36), checked with stand-ins for the installers on
-  2026-12-31, not with the real ones. Open: `check` and `sync`.
+  2026-12-31, not with the real ones. Built: `lodge sync`, and the list of
+  changes that are not sent in `lodge status`
+  ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md); spec rules
+  37 to 44), checked on 2026-12-31 with repos in a directory of the same
+  computer, not with a repo at a Git host. Open: `check`.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).

@@ -7,9 +7,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 7 commands work (`lodge setup`,
-`status`, `install`, `remove`, `save`, `undo`, `apply`), for the 7 tools of
-the catalog and for any other tool that Homebrew or mise has.
+**State:** pre-release. The engine and 9 commands work (`lodge setup`,
+`status`, `install`, `remove`, `add`, `save`, `undo`, `apply`, `sync`), for
+the 7 tools of the catalog and for any other tool that Homebrew or mise has.
 Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
@@ -121,6 +121,20 @@ design doc as intent.
   computer may have tools of its own. `AddTool` keeps a tool with the
   installer that holds it, and its commit has the kind `install <tool>`, so
   `Undo` needs no new case.
+- **Only `Sync` talks to another repo, and it never forces**
+  ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). It works
+  with the remote `origin` and the repo's branch. Every Git call that
+  reaches the other repo gets `network` (`GIT_TERMINAL_PROMPT=0`) as its
+  environment. `Sync` starts only when the person's edits are saved
+  (`ErrUnsaved`), and scans their files before it sends a commit. Two
+  computers' changes become one merge commit of kind `sync`: Git merges the
+  person's files, `mergeChoices` merges `.lodge.toml`, and `writeGenerated`
+  writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
+  `mergeChoices` and in `TestMergeChoicesTakesEachSidesChange`. A clash
+  returns a `*DivergedError` and leaves no half-made merge. `Undo` refuses a
+  `sync` commit. `Status.Unsent` comes from the repo here, with no network
+  call, and does not count for `Clean`. A test syncs with a bare repo in a
+  temporary directory, never with a Git host.
 - **`add` and `remove` read their argument one way** (`isFileArg` in
   `cmd/lodge/commands.go`): a `/`, or a leading `.` or `~`, makes it a file,
   and a bare name is a tool, also when a file of that name is in the working

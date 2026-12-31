@@ -235,11 +235,11 @@ does. It runs only when asked.
 | `lodge check` | Look for clashes with the person's own files |
 | `lodge undo` | Reverse the last change |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed |
-| `lodge sync` | Pull, apply and push |
+| `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-`setup`, `status`, `install`, `remove`, `add`, `save`, `undo` and `apply`
-are built; the [command spec](../specs/lodge-command.md) is their contract.
-`check` and `sync` are not. Every command takes `--dry-run`, which checks and
+`setup`, `status`, `install`, `remove`, `add`, `save`, `undo`, `apply` and
+`sync` are built; the [command spec](../specs/lodge-command.md) is their
+contract. `check` is not. Every command takes `--dry-run`, which checks and
 reports without changing anything, and `--json`.
 
 `add` and `remove` take a tool or a file. A name with a `/`, or one that
@@ -253,6 +253,18 @@ into the repo
 refuses files that usually hold secrets, such as SSH private keys and saved
 logins, and `add`, `save` and a new `setup` scan the files they record.
 `--no-scan` skips the scan for a finding that is not a secret.
+
+`lodge sync` works with one Git repo, the remote `origin` of the setup repo
+([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). It starts
+only when the person's edits are saved, and scans the files it sends. When
+two computers both changed the setup, it makes one merge commit: Git merges
+the person's own files, and Lodge merges the choices in `.lodge.toml` and
+writes its own files again from them. A plain `git merge` of two installs
+stops with conflicts in `.lodge.toml` and in two generated files. When both
+computers changed one choice, or the same lines of a file, in two ways,
+`sync` stops and changes nothing; the person makes the same choice here and
+runs it again. `lodge status` lists the changes that are not sent, and
+`lodge undo` does not reverse the merge commit.
 
 ### Pointing `brew` and `mise` the right way
 
@@ -293,7 +305,11 @@ project installs, every other subcommand and all scripts go straight through.
 8. **Scan what goes into the repo.** Before `add`, `save` or a new `setup`
    records a file of the person's, chezmoi scans it for secrets, in a dry
    run against an empty directory. A finding stops the call before anything
-   changes (ADR-0010).
+   changes (ADR-0010). `sync` scans the person's files again before it
+   sends a commit.
+9. **Never leave a merge half-made.** `sync` checks the choices of both
+   computers before Git touches the working tree, and takes a merge back
+   when Git cannot merge a file. It never forces a push (ADR-0012).
 
 Undo reverses the last change to the tools or to the list of files. It does
 not uninstall: `lodge remove` prints the command that does. It leaves a file
@@ -420,6 +436,17 @@ Each of these cost a failed prototype run:
 - **`brew leaves` leaves out a formula that another one depends on**, also
   when the person installed it on request. Lodge asks
   `brew list --formula --installed-on-request` (ADR-0011).
+- **A plain `git merge` of two installs conflicts in three files**:
+  `.lodge.toml`, whose tools are one line, and the generated `Brewfile` and
+  `shell.bash`. `git rebase` stops on the same three, and `chezmoi update`
+  runs a rebase. So `sync` merges the choices itself and writes Lodge's
+  files again (ADR-0012).
+- **A remote's branch can be missing while the repo is not empty.** A push
+  would put the setup beside the branches there, where `lodge setup <repo>`
+  does not find it. `sync` refuses such a repo (spec rule 37).
+- **Git asks on the terminal when it has no password.** `sync` runs Git
+  with `GIT_TERMINAL_PROMPT=0`, so a missing password is an error (spec
+  rule 43).
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
@@ -516,6 +543,19 @@ The fourth slice added the tools that are here already. Observed on
 | `brew info --json=v2 --formula` has an `installed` list: 1 entry for an installed formula, none for one that is not | The real Homebrew: 4 installed formulae, 1 of them also by its alias, and `cowsay`, which is not installed |
 | Each of 33 rules, broken on purpose in a copy of the code, made a test fail: 11 for the lists of `status` (what counts as in the setup, the copies, the names Lodge does not take, an answer that failed, the question to Homebrew, `clean`), 13 for `AddTool` (who holds a tool, the order when both do, `--with`, the version, the alias, the catalog's settings, the copies, the trailer, a tool of the setup), 8 for the command (a bare name, `--with` for a file, the text and the JSON keys) and 1 for the stand-in | `go test` on the changed copy, with `LODGE_TEST_CHEZMOI` set |
 
+The fifth slice added `lodge sync`. Observed on 2026-12-31, same machine,
+Git 2.53.0 and chezmoi 2.75.1, on the branch `phase-2-sync` from commit
+`724bbaa`. Every repo was a directory of a throwaway home, and `brew` and
+`mise` were stand-ins:
+
+| Observed | How |
+| --- | --- |
+| Two homes with one setup; one installed `zoxide` and the other `fzf`. `git merge origin/main` in the second stopped with conflicts in `.lodge.toml`, `Brewfile` and `shell.bash`, and `git rebase origin/main` stopped on the same 3 files | Plain Git in the second home's setup repo, 1 run each |
+| There, `lodge sync` received `Install zoxide`, made the commit `Put the changes of two computers together`, and sent 3 commits. The first home's next `lodge sync` received them, and a third `lodge sync` said that nothing is new | The built binary in the 2 homes, with a bare repo between them, 1 run |
+| There, both homes changed the same line of `~/.bashrc`: `lodge sync` in the second stopped, named `.bashrc`, and left the file and the repo's working tree as they were | Same |
+| `lodge sync` without a repo, with an edit that is not saved, and with a path that holds no repo, each stopped with a message and exit status 1. `lodge undo` after the merge commit was refused | Same |
+| Each of 66 rules, broken on purpose in a copy of the code, made a test fail: 47 for the engine (the address, a repo with other branches or another history, the scan, the dry run, the merge of the choices, the merge commit, a clash, what stays after a failed apply or push, `Status`) and 19 for the command (`--to`, `--no-scan`, the text, the JSON keys, the advice for each error) | 64 in one run of all, and 2 with the tests that were added after it |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -525,6 +565,12 @@ attempt loaded its line at the end of the startup file.
 
 - A `brew bundle` run that installs a formula: the runs above found every
   formula installed. A real run on the owner's home.
+- `lodge sync` with a repo at a Git host, over SSH or HTTPS: what Git
+  prints when it has no password, and a repo that the host protects. The
+  tests and the runs above use directories of the same computer. `lodge
+  sync` on the owner's real home, whose setup has no remote yet.
+- A sync of three or more computers, and a merge of commits that are
+  themselves merges.
 - Prompt marks (`OSC 133;A` and `B`) with the six shell tools: not looked
   at in this run.
 - Removing mise's copy of a tool that both installers hold, so that
@@ -561,7 +607,8 @@ attempt loaded its line at the end of the startup file.
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
-  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
+  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
+  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
   [command spec](../specs/lodge-command.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4

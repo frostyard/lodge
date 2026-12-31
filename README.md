@@ -16,6 +16,7 @@ Built:
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
 - **Keep what you have already.** `lodge status` lists the tools that Homebrew and mise hold on this computer and that your setup does not have. `lodge add ripgrep` keeps one, with the installer that holds it, and installs nothing new. [Design: which installer](docs/design/overview.md#which-installer)
 - **Keep your own settings files.** `lodge add ~/.config/starship.toml` puts a file of yours in your setup, and `lodge save` records your later edits. Lodge refuses a file that usually holds a secret, and scans what it records. [Spec: the command](docs/specs/lodge-command.md#rules)
+- **The same setup on every computer.** `lodge sync` brings the changes of your other computers here and sends yours, through a Git repo that you made for it. When two computers both changed the setup, it puts the changes together, and stops when both changed the same thing in two ways. [Spec: the command](docs/specs/lodge-command.md#rules)
 - **Undo, and a look before you change.** Each change is one commit in your chezmoi repo, `lodge undo` takes the last one back, and `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
@@ -45,6 +46,8 @@ build/lodge status                 # what is different on this computer, and wha
 build/lodge add ripgrep            # keep a tool that is installed already
 build/lodge add ~/.config/starship.toml   # keep a settings file of yours
 build/lodge undo                   # take the last change back
+build/lodge sync --to git@example.org:you/dotfiles.git   # keep your setup in an empty Git repo of yours
+build/lodge sync                   # later: bring the changes of your other computers, and send yours
 ```
 
 Lodge puts one line at the top of your `~/.bashrc` and `~/.gitconfig`, and keeps a copy of each file first. `build/lodge --help` lists every command; the [command spec](docs/specs/lodge-command.md) has the details.
