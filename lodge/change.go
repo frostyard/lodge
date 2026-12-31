@@ -19,6 +19,8 @@ const (
 	changeRemove  = "remove"
 	changeSave    = "save"
 	changeUndo    = "undo"
+	changeAdd     = "add"
+	changeForget  = "forget"
 )
 
 // ErrCannotUndo means the last commit in the setup repo is not one that
@@ -247,6 +249,10 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	if len(f.unsaved) == 0 {
 		return nil, fmt.Errorf("%w: no file of yours has an edit to save", ErrNoChange)
 	}
+	// `chezmoi re-add` records a secret that its scan finds, and only warns.
+	if err := c.scan(ctx, f.unsaved...); err != nil {
+		return nil, err
+	}
 	res := &Result{
 		Subject: "Save your edits to " + strings.Join(f.unsaved, ", "),
 		Saved:   f.unsaved,
@@ -269,8 +275,9 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	return res, nil
 }
 
-// Undo reverses the last change that Install, Remove or Undo made, commits
-// the reversal and applies it. It does not uninstall a tool.
+// Undo reverses the last change that Install, Remove, AddFile, RemoveFile
+// or Undo made, commits the reversal and applies it. It does not uninstall
+// a tool, and it leaves a file of the person's on this computer as it is.
 //
 // It returns ErrCannotUndo when the last commit is the start of the setup,
 // a Save, or a commit that Lodge did not make. A Save is not undone
@@ -294,7 +301,7 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	short, last, change := parts[0], parts[1], strings.TrimSpace(parts[2])
 	kind, _, _ := strings.Cut(change, " ")
 	switch kind {
-	case changeInstall, changeRemove, changeUndo:
+	case changeInstall, changeRemove, changeUndo, changeAdd, changeForget:
 	case changeSetup:
 		return nil, fmt.Errorf("%w: the setup has no change yet", ErrCannotUndo)
 	case changeSave:
@@ -380,6 +387,9 @@ func (c *Client) Apply(ctx context.Context) (*Result, error) {
 type Status struct {
 	// Tools are the tools in the setup, in the order of their names.
 	Tools []SetupTool
+	// Files are the person's own files in the setup, in the order of their
+	// paths: the two that load Lodge's files, and the ones AddFile keeps.
+	Files []string
 	// Unsaved are the person's own files with edits that Save has not
 	// recorded.
 	Unsaved []string
@@ -434,6 +444,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		return nil, err
 	}
 	st := &Status{
+		Files:    f.own,
 		Unsaved:  f.unsaved,
 		Missing:  f.missing,
 		Edited:   f.edited,

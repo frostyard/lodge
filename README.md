@@ -14,6 +14,7 @@ Built:
 - **Add a tool in one step.** `lodge install starship` puts the tool in your setup, with its shell lines, and installs it. `lodge install ripgrep` works for anything else that Homebrew or mise has. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
+- **Keep your own settings files.** `lodge add ~/.config/starship.toml` puts a file of yours in your setup, and `lodge save` records your later edits. Lodge refuses a file that usually holds a secret, and scans what it records. [Spec: the command](docs/specs/lodge-command.md#rules)
 - **Undo, and a look before you change.** Each change is one commit in your chezmoi repo, `lodge undo` takes the last one back, and `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
@@ -39,6 +40,7 @@ build/lodge setup --dry-run        # see what a new setup would write
 build/lodge setup --tools starship,fzf,zoxide   # start a setup in ~/.local/share/chezmoi
 build/lodge install ripgrep        # any Homebrew or mise tool
 build/lodge install node --version 22
+build/lodge add ~/.config/starship.toml   # keep a settings file of yours
 build/lodge status                 # what is different on this computer
 build/lodge undo                   # take the last change back
 ```

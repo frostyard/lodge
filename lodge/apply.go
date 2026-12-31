@@ -77,33 +77,40 @@ func (c *Client) managed(ctx context.Context, include string) ([]string, error) 
 }
 
 // targets returns what Lodge lets chezmoi apply: every managed file, Lodge's
-// own directory, and each managed directory that does not exist yet.
+// own directory, and each managed directory that does not exist yet. It
+// also returns the person's own files among them, relative to the home
+// directory.
 //
 // A managed directory that already exists is left out, because chezmoi
 // would change its permissions to its own default: with a plain
 // `chezmoi apply`, a ~/.config of mode 0700 becomes 0775 under umask 0002.
 // Lodge never changes a directory it did not create.
-func (c *Client) targets(ctx context.Context) ([]string, error) {
+func (c *Client) targets(ctx context.Context) (targets, own []string, err error) {
 	dirs, err := c.managed(ctx, "dirs")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	files, err := c.managed(ctx, "files,symlinks")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	own := c.abs(lodgeDir)
-	var out []string
+	for _, file := range files {
+		if rel, ok := within(c.home, file); ok && !lodgeOwned(rel) {
+			own = append(own, rel)
+		}
+	}
+	slices.Sort(own)
+	lodges := c.abs(lodgeDir)
 	for _, dir := range dirs {
-		if dir == own {
-			out = append(out, dir)
+		if dir == lodges {
+			targets = append(targets, dir)
 			continue
 		}
 		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-			out = append(out, dir)
+			targets = append(targets, dir)
 		}
 	}
-	return append(out, files...), nil
+	return append(targets, files...), own, nil
 }
 
 // ownConfigDir creates ~/.config when the home directory has none, and
@@ -162,6 +169,8 @@ func lodgeOwned(rel string) bool {
 type findings struct {
 	// targets is what an apply may write, as absolute paths.
 	targets []string
+	// own are the person's own files in the setup.
+	own []string
 	// unsaved are the person's own files, edited since chezmoi wrote them.
 	unsaved []string
 	// missing are the person's own files, deleted since chezmoi wrote them.
@@ -183,7 +192,7 @@ type findings struct {
 func (c *Client) inspect(ctx context.Context) (findings, error) {
 	var f findings
 	var err error
-	if f.targets, err = c.targets(ctx); err != nil {
+	if f.targets, f.own, err = c.targets(ctx); err != nil {
 		return f, err
 	}
 	if len(f.targets) == 0 {

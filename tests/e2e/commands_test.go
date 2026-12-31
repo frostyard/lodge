@@ -2,6 +2,8 @@ package e2e
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -238,6 +240,9 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 	}
 
 	p.ok("setup", "--tools", "bat")
+	p.write(".config/kept.toml", "a = 1\n")
+	p.write(".config/starship.toml", "format = \"$all\"\n")
+	p.ok("add", ".config/kept.toml")
 	p.ok("install", "zoxide")
 	p.write(".bashrc", p.read(".bashrc")+"alias gs='git status'\n")
 	if err := os.WriteFile(p.log, nil, 0o644); err != nil {
@@ -251,6 +256,8 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 		{[]string{"install", "node", "--dry-run"}, []string{"Would put node in your setup. mise would install it, at version lts.", "  ~/.config/mise/conf.d/lodge.toml\n"}},
 		{[]string{"install", "bat", "--with", "mise", "-n"}, []string{"Would make this change in your setup repo: Install bat latest with mise"}},
 		{[]string{"remove", "bat", "--dry-run"}, []string{"Would take bat out of your setup. It would stay installed.", "  ~/.config/lodge/Brewfile\n"}},
+		{[]string{"add", ".config/starship.toml", "--dry-run"}, []string{"Would keep ~/.config/starship.toml in your setup.", "Would make this change in your setup repo: Keep ~/.config/starship.toml"}},
+		{[]string{"remove", ".config/kept.toml", "-n"}, []string{"Would take ~/.config/kept.toml out of your setup. The file would stay on this computer."}},
 		{[]string{"save", "--dry-run"}, []string{"Would save your edits to ~/.bashrc."}},
 		{[]string{"undo", "--dry-run"}, []string{"Would reverse the last change.", "Undo: Install zoxide"}},
 		{[]string{"apply", "--dry-run"}, []string{"This computer is already in line with your setup."}},
@@ -443,5 +450,131 @@ func TestWithoutChezmoiLodgeSaysWhatToInstall(t *testing.T) {
 	}
 	if after := p.snapshot(); after != before {
 		t.Fatalf("a command without chezmoi changed something:\n%s\nwant\n%s", after, before)
+	}
+}
+
+// TestAPersonKeepsAFileOfTheirs: `lodge add` and `lodge remove` for a file.
+func TestAPersonKeepsAFileOfTheirs(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup", "--tools", "bat")
+	p.write(".config/starship.toml", "format = \"$all\"\n")
+	p.write(".ssh/work", "not a key, but the name says otherwise\n")
+
+	// The command runs in the home directory, so the path is relative to
+	// it. A path with ~ names the same file.
+	stdout, _ := p.ok("add", ".config/starship.toml")
+	mustSay(t, "add", stdout, "~/.config/starship.toml is in your setup. `lodge save` records the edits you make to it.",
+		"in your setup repo: Keep ~/.config/starship.toml", "`lodge undo` takes this back.")
+	stdout, _ = p.ok("add", "~/.config/starship.toml")
+	mustSay(t, "a second add", stdout, "Nothing to change: ~/.config/starship.toml is already in your setup.")
+
+	stdout, _ = p.ok("status")
+	mustSay(t, "status", stdout, "It keeps 3 files of yours:\n  ~/.bashrc\n  ~/.config/starship.toml\n  ~/.gitconfig\n",
+		"This computer matches your setup.")
+	stdout, _ = p.ok("status", "--json")
+	var st struct {
+		Clean bool     `json:"clean"`
+		Files []string `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &st); err != nil || !st.Clean ||
+		!slices.Equal(st.Files, []string{".bashrc", ".config/starship.toml", ".gitconfig"}) {
+		t.Fatalf("status --json = %+v (%v), want a clean setup with three files\n%s", st, err, stdout)
+	}
+
+	_, stderr := p.fails("add", ".ssh/work")
+	mustSay(t, "add of a file that holds a secret", stderr, "~/.ssh/work usually holds an SSH private key, so Lodge does not keep it",
+		"A setup repo can be public: keep a secret in a password manager")
+	_, stderr = p.fails("add", "bat")
+	mustSay(t, "add of a tool", stderr, "bat is not a file here", "`lodge install bat` puts a tool in your setup")
+	_, stderr = p.fails("add", "/etc/hostname")
+	mustSay(t, "add of a file outside the home", stderr, "/etc/hostname is not a file in your home directory")
+
+	p.write(".config/odd.toml", "a = 1\n")
+	if err := os.Chmod(filepath.Join(p.home, ".config", "odd.toml"), 0o604); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _ = p.ok("add", "./.config/odd.toml", "--json")
+	var doc struct {
+		Commit string `json:"commit"`
+		File   struct {
+			Path   string `json:"path"`
+			Before string `json:"permissions_before"`
+			After  string `json:"permissions_after"`
+		} `json:"file"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || doc.Commit == "" || doc.File.Path != ".config/odd.toml" ||
+		doc.File.Before != "0604" || doc.File.After == "0604" || len(doc.File.After) != 4 {
+		t.Fatalf("add --json = %+v (%v), want the file and its permissions before and after\n%s", doc, err, stdout)
+	}
+
+	stdout, _ = p.ok("remove", ".config/starship.toml")
+	mustSay(t, "remove of a file", stdout, "Took ~/.config/starship.toml out of your setup. The file stays on this computer.",
+		"`lodge undo` takes this back.")
+	if got := p.read(".config/starship.toml"); got != "format = \"$all\"\n" {
+		t.Fatalf("remove changed the file: %q", got)
+	}
+	stdout, _ = p.ok("undo")
+	mustSay(t, "undo", stdout, "Reversed the last change.", "a file of yours stays as it is", "Undo: Stop keeping ~/.config/starship.toml")
+	_, stderr = p.fails("remove", ".bashrc")
+	mustSay(t, "remove of ~/.bashrc", stderr, "~/.bashrc loads Lodge's file, so it stays in your setup")
+	if st := p.status(); !st.Clean {
+		t.Fatalf("status at the end = %+v, want a clean setup", st)
+	}
+}
+
+// TestASecretStaysOutOfTheSetup: setup, save and add refuse a file in
+// which chezmoi's scan finds a secret, and --no-scan lets it past.
+func TestASecretStaysOutOfTheSetup(t *testing.T) {
+	// The token is put together here, and opens nothing.
+	sum := sha256.Sum256([]byte("a token that Lodge's tests made up"))
+	body := strings.NewReplacer("+", "a", "/", "b", "=", "c").Replace(base64.StdEncoding.EncodeToString(sum[:]))
+	token := "export GITHUB_TOKEN=ghp" + "_" + body[:36] + "\n"
+	const refused = "~/.bashrc seems to hold a secret, so Lodge does not put it in your setup repo: line 2: "
+	const advice = "run the command again with --no-scan when that is not a secret"
+
+	p := newPerson(t)
+	p.write(".bashrc", "# my own .bashrc\n"+token)
+	before := p.snapshot()
+	_, stderr := p.fails("setup", "--tools", "bat", "--dry-run")
+	mustSay(t, "a dry run of setup", stderr, refused, advice)
+	if after := p.snapshot(); after != before {
+		t.Fatalf("a refused dry run of setup changed something:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	_, stderr = p.fails("setup", "--tools", "bat")
+	mustSay(t, "setup", stderr, refused, advice)
+	mustNotSay(t, "setup", stderr, "ghp_")
+	if got := p.read(".bashrc"); got != "# my own .bashrc\n"+token {
+		t.Fatalf("a refused setup changed ~/.bashrc:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(p.home, ".local", "share")); err == nil {
+		t.Fatal("a refused setup created ~/.local/share")
+	}
+
+	p.write(".bashrc", "# my own .bashrc\n")
+	p.ok("setup", "--tools", "bat")
+	bashrc := p.read(".bashrc")
+	p.write(".bashrc", strings.Replace(bashrc, "\n", "\n"+token, 1))
+	_, stderr = p.fails("save")
+	mustSay(t, "save", stderr, refused, advice)
+	stdout, _ := p.fails("save", "--json")
+	var doc struct {
+		Error   bool   `json:"error"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || !strings.Contains(doc.Message, "seems to hold a secret") {
+		t.Fatalf("save --json = %+v (%v), want the error document\n%s", doc, err, stdout)
+	}
+	if st := p.status(); !slices.Equal(st.Unsaved, []string{".bashrc"}) {
+		t.Fatalf("after a refused save, status = %+v, want .bashrc unsaved", st)
+	}
+
+	p.write("notes.txt", token)
+	_, stderr = p.fails("add", "notes.txt")
+	mustSay(t, "add", stderr, "~/notes.txt seems to hold a secret", advice)
+
+	stdout, _ = p.ok("save", "--no-scan")
+	mustSay(t, "save --no-scan", stdout, "~/.bashrc")
+	if st := p.status(); !st.Clean {
+		t.Fatalf("status at the end = %+v, want a clean setup", st)
 	}
 }

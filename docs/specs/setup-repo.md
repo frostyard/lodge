@@ -9,7 +9,9 @@ the repo with plain chezmoi and Git.
 
 Phase 1 of the [roadmap](../plans/roadmap.md#phase-1--the-engine-medium)
 built it, with three catalog tools. Phase 2 added the choice of installer
-and version, the dry run and the check of chezmoi's configuration. The
+and version, the dry run, the check of chezmoi's configuration, tools
+outside the catalog, and the person's own files with the scan for secrets.
+The
 [design overview](../design/overview.md) describes the whole design: a key,
 file or command that only the design names is not part of this contract yet.
 
@@ -32,9 +34,11 @@ use another directory (rule 19).
 | `dot_config/mise/conf.d/lodge.toml` | `~/.config/mise/conf.d/lodge.toml` | Lodge | The tools that mise installs |
 | `dot_config/environment.d/lodge.conf` | `~/.config/environment.d/lodge.conf` | Lodge | `PATH` for apps that do not start from a terminal |
 | `.chezmoiscripts/run_onchange_after_lodge-install.sh.tmpl` | none | Lodge | The install script |
+| chezmoi's name for the file, such as `dot_config/starship.toml` | The file, such as `~/.config/starship.toml` | the person | A file that `AddFile` put in the setup |
 
 chezmoi names a file of the person's by its permissions: a `~/.bashrc` that
-only its owner can read is `private_dot_bashrc`.
+only its owner can read is `private_dot_bashrc`. It gives the file the
+permissions that the name and the umask leave (rule 31).
 
 Lodge keeps three things outside the repo:
 
@@ -139,16 +143,19 @@ The two entries in the person's files are:
 | `Chezmoi`, `Git` | `chezmoi`, `git` | The programs |
 | `Output` | none | Where the install script's output goes while it runs (rule 20) |
 | `DryRun` | `false` | Makes every call check and report instead of change (rule 18) |
+| `SkipSecretScan` | `false` | Lets `AddFile`, `Save` and `Setup` put a file in the repo without the scan for secrets (rule 29) |
 
 Every call below except `HasSetup` and `Entry` reads chezmoi's configuration
-first (rule 19). `Setup`, `Install`, `Remove`, `Save`, `Undo` and `Apply`
-then take the lock, unless the call is a dry run.
+first (rule 19). `Setup`, `Install`, `Remove`, `AddFile`, `RemoveFile`,
+`Save`, `Undo` and `Apply` then take the lock, unless the call is a dry run.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
 | `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. Then applies. With a setup: applies it (rule 21). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
 | `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, or a name that Homebrew or mise on this computer has (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
+| `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
+| `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes the files and runs the install script | none |
@@ -157,13 +164,15 @@ then take the lock, unless the call is a dry run.
 | `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
-`install <tool>`, `remove <tool>`, `save` or `undo <short hash>`.
+`install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `save` or
+`undo <short hash>`. A path is relative to the home directory.
 
 | `Result` field | Holds |
 | --- | --- |
 | `Created` | `true` when `Setup` started a new setup |
 | `Commit`, `Subject` | The commit the call made, and its first line. A dry run sets `Subject` only. |
 | `Tool` | The tool that `Install` or `Remove` changed, as the setup holds it: after an install, before a removal |
+| `File` | The file that `AddFile` or `RemoveFile` changed in the setup: its `Path`, relative to the home directory, and its permissions on this computer `Before` and `After` the call (rule 31) |
 | `Saved` | The person's files whose edits `Save` recorded |
 | `Backups` | The copy of each file that the call changed or replaced |
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
@@ -178,11 +187,12 @@ in the repo, but did not bring this computer in line (rule 10).
 | --- | --- |
 | `ErrNoSetup` | The source directory has no `.lodge.toml` |
 | `ErrHasSetup` | The computer has a setup, and `Setup` was asked to start or bring another (rule 21) |
-| `ErrNoChange` | The setup already holds the tool that way, the tool is not in the setup, or no file has an edit to save |
+| `ErrNoChange` | The setup already holds the tool that way, the tool is not in the setup, the file is already in the setup or is not in it, or no file has an edit to save |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
 | `*UnknownToolError` | The catalog has no tool of that name, and neither has an installer that Lodge could ask; `Asked` names the installers that have no such tool (rule 24) |
 | `*MissingProgramError` | chezmoi or Git is not on the `PATH`; `Program` names it (rule 26) |
+| `*SecretFileError` | Lodge did not put a file in the repo: `Kind` says what a file of that name usually holds, or `Found` says what chezmoi's scan reported, with the line (rule 29) |
 | `*ConflictError` | Files are in the way: `Existing` (chezmoi never wrote them) and `Edited` (Lodge's files, changed by hand) |
 | `*ConfigError` | chezmoi's configuration has a setting that Lodge does not work with; `Problems` names each (rule 19) |
 | `*CommandError` | chezmoi, Git or the install script failed; `Output` holds what it printed |
@@ -190,6 +200,7 @@ in the repo, but did not bring this computer in line (rule 10).
 | `Status` field | Lists |
 | --- | --- |
 | `Tools` | The tools in the setup, each with its `Name`, `About`, `Package`, `Installer` and, for a tool from mise, `Version` |
+| `Files` | The person's own files in the setup, `~/.bashrc` and `~/.gitconfig` included, relative to the home directory |
 | `Unsaved` | The person's files with edits that `Save` has not recorded |
 | `Missing` | The person's files that were deleted on this computer |
 | `Edited` | Lodge's files that were changed by hand |
@@ -236,15 +247,18 @@ the pinned chezmoi against temporary home directories. The
    person's that has an edit, and no call but `Setup` with `ReplaceExisting`
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
-8. **One change is one commit.** `Install`, `Remove`, `Save` and `Undo` each
-   make one commit. Each refuses to start when the repo has changes that are not
+8. **One change is one commit.** `Install`, `Remove`, `AddFile`,
+   `RemoveFile`, `Save` and `Undo` each make one commit. Each refuses to start when the repo has changes that are not
    committed, and leaves them
    (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
-9. **Undo reverses a tool change only.** It reverses a commit of kind
-   `install`, `remove` or `undo`. It returns `ErrCannotUndo` for the start of the setup,
+9. **Undo reverses a change to the tools or to the list of files.** It
+   reverses a commit of kind `install`, `remove`, `add`, `forget` or `undo`.
+   The reversal of an `add` or a `forget` leaves the file on this computer
+   as it is. It returns `ErrCannotUndo` for the start of the setup,
    for a `save` (that would write over the person's file with older
    content), and for a commit without the trailer
-   (`TestUndoRefusesWhatItCannotReverse`, `TestUndoTwiceBringsTheToolBack`).
+   (`TestUndoRefusesWhatItCannotReverse`, `TestUndoTwiceBringsTheToolBack`,
+   `TestUndoReversesAFileChange`).
 10. **A failed install keeps the change.** Lodge applies files first, then
     the install script. When the script fails, the call returns its `Result`
     with the commit and a `*CommandError`; `Status` lists `install script`
@@ -289,7 +303,8 @@ the pinned chezmoi against temporary home directories. The
     in `Result.Would` what it would write. It writes no file in the home
     directory or the repo, makes no commit, runs no installer and takes no
     lock. A dry run of `Setup` with `From` reports only that the source
-    directory is free (`TestADryRunChangesNothing`).
+    directory is free (`TestADryRunChangesNothing`,
+    `TestADryRunOfAFileChangeChangesNothing`).
 19. **A chezmoi setting that makes chezmoi and Lodge disagree stops every
     call**, before the lock and before any write, with a `*ConfigError`:
     `git.autoAdd`, `git.autoCommit` or `git.autoPush` on, a `mode` other
@@ -364,6 +379,65 @@ the pinned chezmoi against temporary home directories. The
     directory has none, and does not hand it to chezmoi. chezmoi otherwise
     creates it for its own record and then stops on it
     (`TestSetupFromARepoOnAHomeWithoutAConfigFolder`).
+28. **`AddFile` keeps a file of the person's.** It records the file in the
+    repo with `chezmoi add`, makes one commit, and applies that one file.
+    `Status.Files` lists it, `Save` records its later edits, and a second
+    computer gets it. A folder that holds the file keeps its permissions on
+    this computer (rule 4). A path that reaches the home directory through
+    a link, such as `/home/<user>` on Snow, names the same file
+    (`TestAddFileKeepsAFileOfThePersons`,
+    `TestAddFileTakesAPathThroughALinkToTheHome`).
+29. **Lodge puts no secret that it can find into the repo**
+    ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)). Each
+    refusal is a `*SecretFileError`, and changes nothing.
+    - By name: `AddFile` refuses a file whose path is in the table below.
+      Nothing overrides the names.
+    - By content: `AddFile`, `Save` and a new `Setup` run chezmoi's scan on
+      each file whose content they would put into the repo (the named file,
+      the files with an edit, and an existing `~/.bashrc` and
+      `~/.gitconfig`), before they change anything, and in a dry run as
+      well. The scan is `chezmoi add --dry-run --secrets=error` against an
+      empty source directory outside the home directory.
+    - `Options.SkipSecretScan` skips the scan, not the names.
+
+    | A path, relative to the home directory | Refused as |
+    | --- | --- |
+    | In `.ssh/`: every file but `config`, `known_hosts`, `authorized_keys`, `allowed_signers`, `*.pub` and the files of `config.d/` | An SSH private key |
+    | `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, in any folder | An SSH private key |
+    | `.env` and `.env.*`, in any folder | The secrets of a project |
+    | `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.kdbx`, in any folder | A key or saved passwords |
+    | The files in `secretFiles` of `lodge/files.go`, such as `.netrc`, `.git-credentials`, `.aws/credentials`, `.kube/config`, `.docker/config.json`, `.config/gh/hosts.yml` and `.bash_history` | Saved logins, or the commands the person typed |
+    | Every file under a folder in `secretFolders` of `lodge/files.go`, such as `.gnupg` (but not its `*.conf` settings files), `.password-store`, `.local/share/atuin`, `.config/gcloud` and `.mozilla` | Keys, saved passwords, or a browser's or a tool's saved logins |
+
+    (`TestAddFileRefusesAFileThatHoldsASecret`,
+    `TestSaveRefusesAFileThatHoldsASecret`,
+    `TestSetupRefusesASecretInThePersonsFile`).
+30. **`AddFile` keeps a settings file in the home directory, and nothing
+    else.** It refuses, and changes nothing: a path outside the home
+    directory; a file that Lodge writes; a path in the setup repo, in
+    `~/.config/chezmoi`, or in Lodge's lock and backup directories; a
+    folder; a link; a file that is not a regular file; a file of more than
+    1 MiB; a name with a control character; and a file in `~/.ssh` that
+    someone else can read, unless its name ends in `.pub`, because rule 31
+    would make it writable by its group under umask 0002
+    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`).
+31. **chezmoi sets the permissions of a file in the setup.** A file that
+    only its owner can read keeps that. Any other file gets the permissions
+    that the umask leaves, on every computer: a file of mode 0644 becomes
+    0664 under umask 0002. That holds for the file that `AddFile` takes,
+    and for the `~/.bashrc` and `~/.gitconfig` that a new `Setup` takes.
+    `Result.File` gives the file's permissions before and after `AddFile`
+    (`TestAddFileSaysWhenThePermissionsChange`,
+    `TestSetupSetsThePermissionsOfThePersonsFiles`).
+32. **`RemoveFile` leaves the file.** It takes the file out of the repo with
+    `chezmoi forget`, makes one commit, and changes nothing in the home
+    directory. It refuses `~/.bashrc` and `~/.gitconfig`, which load Lodge's
+    files, and a file that Lodge writes
+    (`TestRemoveFileLeavesTheFile`).
+33. **`Status` writes nothing.** It runs `git status` with
+    `--no-optional-locks`, so Git does not refresh its index and the
+    repo's `.git` directory keeps its time
+    (`TestStatusWritesNothingInTheRepo`).
 
 ## Not covered yet
 
@@ -375,6 +449,16 @@ the pinned chezmoi against temporary home directories. The
   after `Install` of `rg`, the tool to remove is `ripgrep`.
 - A tool that both installers hold on one computer: Lodge does not report
   the copy that its setup does not use.
+- `AddFile` keeps one regular file. Not covered: a folder with its files,
+  and a link.
+- Nothing keeps a file that rule 29 refuses by name, and the setup holds no
+  encrypted file.
+- Not scanned: what the repo holds already, and a repo that `Setup` brings
+  with `From`.
+- A dry run of `AddFile` does not say whether the file's permissions would
+  change.
+- `RemoveFile` leaves a folder in the repo's working tree that has no file
+  left. Git does not track it.
 - No call sets `[git]` `name` and `email`.
 - A dry run does not list the packages that the install script would
   install.
@@ -396,7 +480,8 @@ the pinned chezmoi against temporary home directories. The
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
   [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
-  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
+  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
+  [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

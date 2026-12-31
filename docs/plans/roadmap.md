@@ -70,7 +70,12 @@ that can be seen working. Sizes are relative.
   temporary homes on 2026-12-31 (`go test ./tests/e2e/`), not in a real
   terminal and not on a real home.
 - [ ] Add `lodge add`, `lodge check` and `lodge sync`
-  ([design: commands](../design/overview.md#commands)).
+  ([design: commands](../design/overview.md#commands)). Built: `lodge add
+  <file>` and `lodge remove <file>`, with the scan for secrets in `add`,
+  `save` and a new `setup`
+  ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md);
+  [spec](../specs/setup-repo.md#rules), rules 28 to 33). Open: `add` for a
+  tool that is installed already, `check` and `sync`.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
