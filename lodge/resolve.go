@@ -230,7 +230,16 @@ func (c *Client) pick(ctx context.Context, choices *Choices, cat catalog, name, 
 	if slices.Contains(choices.Tools, name) && (with == "" || with == choices.Installer[name]) {
 		return choices.tool(cat, name), nil
 	}
-	return c.resolve(ctx, name, with)
+	t, err := c.resolve(ctx, name, with)
+	if err != nil {
+		return t, err
+	}
+	// An alias of Homebrew's can stand for a catalog entry: "delta" is
+	// the formula "git-delta".
+	if entry, ok := cat[t.Name]; ok {
+		return entry, nil
+	}
+	return t, nil
 }
 
 // newChoices returns the choices of a new setup with tools: catalog names,

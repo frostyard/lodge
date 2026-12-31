@@ -22,7 +22,8 @@ documents are.
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
 | `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps something that is on this computer already. A tool stays with the installer that holds it, and nothing new is installed (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
-| `lodge undo` | `Undo` | Reverses the last install, removal or undo. |
+| `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
+| `lodge undo` | `Undo` | Reverses the last install, removal, change to the Git settings or undo. |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
 | `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
@@ -35,6 +36,10 @@ documents are.
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
+| `--name <name>` | `git` | The name that Git puts on the person's commits. An empty value clears it |
+| `--email <address>` | `git` | The email address for the same. An empty value clears it |
+| `--aliases on\|off` | `git` | Turns the set of 16 Git aliases on or off |
+| `--defaults on\|off` | `git` | Turns the set of 7 Git defaults on or off |
 | `--to <address>` | `sync` | The Git repo that keeps the setup, for a setup that syncs with none yet: a URL, an address such as `git@example.org:you/dotfiles.git`, or the path of a repo on this computer. A relative path is read from the working directory |
 | `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan the person's files for secrets (rules 10 and 13) |
 | `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
@@ -60,7 +65,8 @@ check` exits 0 whether or not it found a difference.
 ### The result document
 
 `setup`, `install`, `remove`, `add`, `save`, `undo`, `apply` and `sync`
-print this document with `--json`. A key with no value is left out, except `dry_run`.
+print this document with `--json`, and so does `git` with a flag that names
+a setting. A key with no value is left out, except `dry_run`.
 
 | Key | Type | Holds |
 | --- | --- | --- |
@@ -79,6 +85,7 @@ print this document with `--json`. A key with no value is left out, except `dry_
 | `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
 | `script_output` | string | What the install script printed, on both streams |
 | `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo held no setup yet; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
+| `git` | object | After `git` with a change: the Git settings as the setup then holds them, or would hold them in a dry run, as [the Git document](#the-git-document) |
 
 ```json
 {
@@ -129,6 +136,41 @@ print this document with `--json`. A key with no value is left out, except `dry_
 | `clashes` | array of objects | Each thing that the person's shell has another way: `tool`, `kind` (`alias`, `function` or `key`), `name`, `key` and `keymap` (both `""` unless the kind is `key`), `lodge`, `yours_kind` and `yours` (both `""` when the shell has nothing), as in `ShellReport.Clashes` of the [setup repo spec](setup-repo.md#the-calls) |
 | `lost_hooks` | array of objects | Each prompt command of a tool that the person's shell does not run: `tool`, `variable` and `command` |
 
+### The Git document
+
+`lodge git --json` without `--name`, `--email`, `--aliases` and `--defaults`
+prints this document. Every key is present, and a list is `[]` when it has
+no entry.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `name`, `email` | string | The person's name and email address for Git; `""` when not set |
+| `aliases`, `defaults` | object | For each set: `on`, and `settings`, each setting of the set in the set's order as an object with `key` (such as `alias.st`) and `value`. The settings are listed whether the set is on or off |
+| `tools` | array of objects | Each tool of the setup that brings Git settings, by name: `tool`, and `settings` as above |
+
+```json
+{
+  "name": "Your Name",
+  "email": "you@example.com",
+  "aliases": {
+    "on": true,
+    "settings": [{ "key": "alias.s", "value": "status -s" }]
+  },
+  "defaults": {
+    "on": false,
+    "settings": [{ "key": "init.defaultBranch", "value": "main" }]
+  },
+  "tools": [
+    {
+      "tool": "git-delta",
+      "settings": [{ "key": "delta.navigate", "value": "true" }]
+    }
+  ]
+}
+```
+
+The example shows one setting of each list.
+
 ### The error document
 
 A command that fails with `--json` prints this document on standard output,
@@ -145,7 +187,8 @@ Each rule names the test that checks it. The tests in `tests/e2e` build the
 real binary and run it in a temporary home directory, with the pinned
 chezmoi and with stand-ins for Homebrew and mise. Rule 15 also names two
 tests in `cmd/lodge`, which write the text and the advice from a report
-that no single shell gives.
+that no single shell gives, and rule 16 names four there, which write the
+text and the document from settings that no single setup holds.
 
 1. **The commands work in the order a person uses them.** Setup, install,
    save, remove, undo and apply each print what they did, and `status` ends
@@ -256,6 +299,32 @@ that no single shell gives.
 
     (`TestAPersonChecksTheirShell`, `TestCheckTextNamesEachKindOfFinding`,
     `TestCheckErrorsSayWhatToDo`).
+16. **`git` shows and changes the Git settings of the setup**
+    ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)).
+    - Without one of its four flags, it lists the name, the email address,
+      whether each set is on, each setting of both sets, and the settings
+      that the setup's tools add. It says that a line of the person's own in
+      `~/.gitconfig` wins. It changes nothing.
+    - `--aliases` and `--defaults` take `on` or `off`. Another word, or no
+      word, is an error that names the flag and the two words, and changes
+      nothing. The command takes no argument.
+    - A change prints what the setup then holds, the change in the setup
+      repo, and that `lodge undo` takes it back. The real Git then reads the
+      new values, and `status` is clean.
+    - The values that the setup holds already are nothing to change
+      (rule 5). An empty `--name` or `--email` clears the value.
+    - With `--json`, a change prints the result document with `git`, and
+      the command without those flags prints the Git document.
+    - Without a setup, it says the next step (rule 6). A chezmoi setting
+      that does not fit stops it, with or without a flag.
+    - `--dry-run` changes nothing, and says what the setup would hold
+      (rule 2).
+
+    (`TestAPersonSetsUpGit`, `TestDryRunFlagChangesNothing`,
+    `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`,
+    `TestGitTextShowsEachSetOnAndOff`,
+    `TestGitHeadlineSaysWhatTheSetupHolds`, `TestOnOrOffTakesTwoWords`,
+    `TestGitDocumentHasEveryList`).
 
 ## Not covered yet
 
@@ -264,6 +333,10 @@ that no single shell gives.
   a difference, and does not turn a tool's alias, function or key off.
 - `install` does not say when a tool takes a key that another tool of the
   setup binds. `check` lists it afterwards.
+- `git` turns a whole set on or off: it takes no single alias or default.
+  It does not say when a line of the person's `~/.gitconfig` replaces a
+  setting of Lodge's. Its text names the keys that a tool adds, not their
+  values; the Git document has both.
 - `sync` works with one repo and one branch. It does not create a repo at a
   Git host, does not change the address, and does not show a clash in a dry
   run.
@@ -291,7 +364,8 @@ that no single shell gives.
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
-  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)
+  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

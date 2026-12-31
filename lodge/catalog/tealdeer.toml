@@ -1,0 +1,4 @@
+name = "tealdeer"
+about = "Short examples for a command (tldr)"
+package = "tealdeer"
+installer = "brew"

@@ -1,0 +1,4 @@
+name = "btop"
+about = "Watch processes, memory and disks"
+package = "btop"
+installer = "brew"

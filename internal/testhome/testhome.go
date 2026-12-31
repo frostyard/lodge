@@ -66,8 +66,8 @@ var Chezmoi = sync.OnceValues(func() (string, error) {
 //
 // Formulae and Registry are the lists they know when a variable is unset.
 const (
-	Formulae = "ripgrep rg=ripgrep jq svu go python@3.13"
-	Registry = "node=core:node go=core:go svu=aqua:caarlos0/svu ripgrep=aqua:BurntSushi/ripgrep,cargo:ripgrep usage=aqua:jdx/usage"
+	Formulae = "sk skim=sk htop svu deno python@3.13"
+	Registry = "node=core:node deno=core:deno svu=aqua:caarlos0/svu sk=aqua:skim-rs/skim,cargo:skim usage=aqua:jdx/usage"
 
 	brewStandIn = `#!/bin/sh
 if [ "$1" = info ]; then

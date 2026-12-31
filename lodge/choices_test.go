@@ -32,7 +32,7 @@ func TestChoicesAreTheSameAfterWritingAndReading(t *testing.T) {
 		Tools:     []string{"bat", "node"},
 		Installer: map[string]string{"bat": Mise},
 		Versions:  map[string]string{"bat": "0.25", "node": "22"},
-		Git:       GitChoices{Name: `Ada "Countess" Lovelace`, Email: "ada@example.com"},
+		Git:       GitChoices{Name: `Ada "Countess" Lovelace`, Email: "ada@example.com", Aliases: true, Defaults: true},
 	}
 	if err := want.validate(mustCatalog(t)); err != nil {
 		t.Fatalf("validate: %v", err)
@@ -47,6 +47,20 @@ func TestChoicesAreTheSameAfterWritingAndReading(t *testing.T) {
 	}
 	if again := got.encode(); string(again) != string(written) {
 		t.Fatalf("encode is not stable:\n%s\n---\n%s", written, again)
+	}
+
+	// The keys of [git] are in order, and a switch that is off is not
+	// written.
+	if !strings.HasSuffix(string(written), "\n[git]\naliases = true\ndefaults = true\nemail = \"ada@example.com\"\nname = \"Ada \\\"Countess\\\" Lovelace\"\n") {
+		t.Fatalf("[git] is written as:\n%s", written)
+	}
+	one := Choices{Version: choicesVersion, Git: GitChoices{Defaults: true}}
+	if got := string(one.encode()); !strings.HasSuffix(got, "tools = []\n\n[git]\ndefaults = true\n") {
+		t.Fatalf("choices with one switch on are written as:\n%s", got)
+	}
+	off, err := parseChoices([]byte("version = 1\ntools = []\n\n[git]\naliases = false\ndefaults = true\n"))
+	if err != nil || off.Git != one.Git {
+		t.Fatalf("parseChoices of a switch that is off: %+v, %v", off.Git, err)
 	}
 
 	empty := Choices{Version: choicesVersion}

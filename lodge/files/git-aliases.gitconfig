@@ -1,0 +1,17 @@
+[alias]
+	s = status -s
+	st = status
+	d = diff
+	dc = diff --cached
+	ds = diff --stat
+	br = branch
+	branches = branch -vv
+	co = checkout
+	cob = checkout -b
+	ci = commit
+	ca = commit --amend
+	l = log --oneline -20
+	lg = log --oneline --graph --decorate -20
+	last = log -1 HEAD --stat
+	undo = reset HEAD~1 --mixed
+	unstage = reset HEAD --

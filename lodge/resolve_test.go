@@ -37,8 +37,8 @@ func (h *home) without(installer string) {
 
 // TestInstallAsksTheInstallersForAToolOutsideTheCatalog checks the order
 // of ADR-0005 for a tool that the catalog does not have. The stand-ins
-// know ripgrep (alias rg), svu and go in both installers, jq and
-// python@3.13 in Homebrew only, and usage in mise only; go is a language.
+// know sk (alias skim), svu and deno in both installers, htop and
+// python@3.13 in Homebrew only, and usage in mise only; deno is a language.
 func TestInstallAsksTheInstallersForAToolOutsideTheCatalog(t *testing.T) {
 	ctx := t.Context()
 	for name, tc := range map[string]struct {
@@ -50,20 +50,20 @@ func TestInstallAsksTheInstallersForAToolOutsideTheCatalog(t *testing.T) {
 		inChoices string
 	}{
 		"an everyday tool that both have comes from Homebrew": {
-			ask: "ripgrep", want: lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew},
-			subject: "Install ripgrep", inChoices: "[installer]\nripgrep = \"brew\"",
+			ask: "sk", want: lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew},
+			subject: "Install sk", inChoices: "[installer]\nsk = \"brew\"",
 		},
 		"a Homebrew alias becomes the formula's name": {
-			ask: "rg", want: lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew},
-			subject: "Install ripgrep", inChoices: `tools = ["ripgrep"]`,
+			ask: "skim", want: lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew},
+			subject: "Install sk", inChoices: `tools = ["sk"]`,
 		},
 		"a formula with a version in its name": {
 			ask: "python@3.13", want: lodge.SetupTool{Name: "python@3.13", Package: "python@3.13", Installer: lodge.Brew},
 			subject: "Install python@3.13", inChoices: "[installer]\n\"python@3.13\" = \"brew\"",
 		},
 		"a language comes from mise, and Homebrew is not asked": {
-			ask: "go", want: lodge.SetupTool{Name: "go", Package: "go", Installer: lodge.Mise, Version: "latest"},
-			subject: "Install go", notAsked: "brew", inChoices: "[installer]\ngo = \"mise\"",
+			ask: "deno", want: lodge.SetupTool{Name: "deno", Package: "deno", Installer: lodge.Mise, Version: "latest"},
+			subject: "Install deno", notAsked: "brew", inChoices: "[installer]\ndeno = \"mise\"",
 		},
 		"a tool that only mise has comes from mise": {
 			ask: "usage", want: lodge.SetupTool{Name: "usage", Package: "usage", Installer: lodge.Mise, Version: "latest"},
@@ -75,9 +75,9 @@ func TestInstallAsksTheInstallersForAToolOutsideTheCatalog(t *testing.T) {
 			subject: "Install svu 3 with mise", notAsked: "brew", inChoices: "[versions]\nsvu = \"3\"",
 		},
 		"the person's installer is Homebrew": {
-			ask: "go", opts: lodge.InstallOptions{With: lodge.Brew},
-			want:    lodge.SetupTool{Name: "go", Package: "go", Installer: lodge.Brew},
-			subject: "Install go with brew", notAsked: "mise", inChoices: "[installer]\ngo = \"brew\"",
+			ask: "deno", opts: lodge.InstallOptions{With: lodge.Brew},
+			want:    lodge.SetupTool{Name: "deno", Package: "deno", Installer: lodge.Brew},
+			subject: "Install deno with brew", notAsked: "mise", inChoices: "[installer]\ndeno = \"brew\"",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -129,22 +129,22 @@ func TestInstallRefusesAToolThatNoInstallerHas(t *testing.T) {
 			asked: []string{lodge.Brew, lodge.Mise},
 		},
 		"the chosen installer does not have it": {
-			ask: "jq", opts: lodge.InstallOptions{With: lodge.Mise}, want: "mise has no tool named jq", asked: []string{lodge.Mise},
+			ask: "htop", opts: lodge.InstallOptions{With: lodge.Mise}, want: "mise has no tool named htop", asked: []string{lodge.Mise},
 		},
 		"Homebrew does not have it, and it was chosen": {
 			ask: "usage", opts: lodge.InstallOptions{With: lodge.Brew}, want: "Homebrew has no formula named usage", asked: []string{lodge.Brew},
 		},
 		"the chosen installer is not on this computer": {
-			ask: "jq", opts: lodge.InstallOptions{With: lodge.Brew}, without: []string{lodge.Brew},
-			want: "Homebrew is not on this computer, so Lodge cannot ask it for jq",
+			ask: "htop", opts: lodge.InstallOptions{With: lodge.Brew}, without: []string{lodge.Brew},
+			want: "Homebrew is not on this computer, so Lodge cannot ask it for htop",
 		},
 		"only mise is here, and it does not have it": {
-			ask: "jq", without: []string{lodge.Brew}, want: "jq is not in the catalog, and mise has no tool of that name",
+			ask: "htop", without: []string{lodge.Brew}, want: "htop is not in the catalog, and mise has no tool of that name",
 			asked: []string{lodge.Mise},
 		},
 		"no installer is on this computer": {
-			ask: "jq", without: []string{lodge.Brew, lodge.Mise},
-			want: "jq is not in the catalog, and neither Homebrew nor mise is on this computer to ask",
+			ask: "htop", without: []string{lodge.Brew, lodge.Mise},
+			want: "htop is not in the catalog, and neither Homebrew nor mise is on this computer to ask",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -183,12 +183,12 @@ func TestInstallRefusesAToolThatNoInstallerHas(t *testing.T) {
 func TestOnlyMiseIsHere(t *testing.T) {
 	h := setUp(t)
 	h.without(lodge.Brew)
-	res, err := h.Install(t.Context(), "ripgrep", lodge.InstallOptions{})
+	res, err := h.Install(t.Context(), "sk", lodge.InstallOptions{})
 	if err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 	if res.Tool.Installer != lodge.Mise {
-		t.Fatalf("Tool = %+v, want ripgrep from mise", res.Tool)
+		t.Fatalf("Tool = %+v, want sk from mise", res.Tool)
 	}
 }
 
@@ -198,7 +198,7 @@ func TestOnlyMiseIsHere(t *testing.T) {
 func TestAToolOutsideTheCatalogLivesInTheSetup(t *testing.T) {
 	ctx := t.Context()
 	a := setUp(t, "bat")
-	for _, tool := range []string{"rg", "usage"} {
+	for _, tool := range []string{"skim", "usage"} {
 		if _, err := a.Install(ctx, tool, lodge.InstallOptions{}); err != nil {
 			t.Fatalf("Install %s: %v", tool, err)
 		}
@@ -209,7 +209,7 @@ func TestAToolOutsideTheCatalogLivesInTheSetup(t *testing.T) {
 	}
 	want := []lodge.SetupTool{
 		{Name: "bat", About: "Show a file with colours and line numbers", Package: "bat", Installer: lodge.Brew},
-		{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew},
+		{Name: "sk", Package: "sk", Installer: lodge.Brew},
 		{Name: "usage", Package: "usage", Installer: lodge.Mise, Version: "latest"},
 	}
 	if !slices.Equal(st.Tools, want) || !st.Clean() {
@@ -241,28 +241,28 @@ func TestAToolOutsideTheCatalogLivesInTheSetup(t *testing.T) {
 	if asked := a.asked(); asked != "" {
 		t.Fatalf("a new version for a tool in the setup asked the installers:\n%s", asked)
 	}
-	if _, err := a.Install(ctx, "ripgrep", lodge.InstallOptions{Version: "14"}); err == nil || !strings.Contains(err.Error(), "only mise takes a version") {
+	if _, err := a.Install(ctx, "sk", lodge.InstallOptions{Version: "14"}); err == nil || !strings.Contains(err.Error(), "only mise takes a version") {
 		t.Fatalf("a version for a Homebrew tool: %v, want a refusal", err)
 	}
 	// The same again changes nothing, under either name.
-	for _, tool := range []string{"ripgrep", "rg"} {
+	for _, tool := range []string{"sk", "skim"} {
 		if _, err := a.Install(ctx, tool, lodge.InstallOptions{}); !errors.Is(err, lodge.ErrNoChange) {
 			t.Fatalf("Install %s again: %v, want ErrNoChange", tool, err)
 		}
 	}
 
 	// Remove takes the tool and its installer out; Undo brings both back.
-	res, err := a.Remove(ctx, "ripgrep")
+	res, err := a.Remove(ctx, "sk")
 	if err != nil || res.Tool == nil || res.Tool.Installer != lodge.Brew {
-		t.Fatalf("Remove ripgrep: %+v, %v", res, err)
+		t.Fatalf("Remove sk: %+v, %v", res, err)
 	}
-	mustNotContain(t, ".lodge.toml", a.git("show", "HEAD:.lodge.toml"), "ripgrep")
-	mustNotContain(t, "the Brewfile", a.read(".config/lodge/Brewfile"), "ripgrep")
+	mustNotContain(t, ".lodge.toml", a.git("show", "HEAD:.lodge.toml"), "sk")
+	mustNotContain(t, "the Brewfile", a.read(".config/lodge/Brewfile"), "sk")
 	if _, err := a.Undo(ctx); err != nil {
 		t.Fatalf("Undo: %v", err)
 	}
-	mustContain(t, ".lodge.toml", a.git("show", "HEAD:.lodge.toml"), `ripgrep = "brew"`)
-	mustContain(t, "the Brewfile", a.read(".config/lodge/Brewfile"), `brew "ripgrep"`)
+	mustContain(t, ".lodge.toml", a.git("show", "HEAD:.lodge.toml"), `sk = "brew"`)
+	mustContain(t, "the Brewfile", a.read(".config/lodge/Brewfile"), `brew "sk"`)
 	a.mustBeClean()
 }
 
@@ -273,7 +273,7 @@ func TestSetupTakesToolsOutsideTheCatalog(t *testing.T) {
 	h := newHome(t)
 	dry := h.dry()
 	before := h.everything()
-	res, err := dry.Setup(ctx, lodge.SetupOptions{Tools: []string{"bat", "rg", "go"}})
+	res, err := dry.Setup(ctx, lodge.SetupOptions{Tools: []string{"bat", "skim", "deno"}})
 	if err != nil || !res.DryRun {
 		t.Fatalf("a dry run of Setup: %+v, %v", res, err)
 	}
@@ -281,19 +281,19 @@ func TestSetupTakesToolsOutsideTheCatalog(t *testing.T) {
 		t.Fatalf("a dry run that asked the installers changed something:\n%s\nwant\n%s", after, before)
 	}
 
-	if _, err := h.Setup(ctx, lodge.SetupOptions{Tools: []string{"bat", "rg", "go"}}); err != nil {
+	if _, err := h.Setup(ctx, lodge.SetupOptions{Tools: []string{"bat", "skim", "deno"}}); err != nil {
 		t.Fatalf("Setup: %v", err)
 	}
 	choices := h.git("show", "HEAD:.lodge.toml")
-	mustContain(t, ".lodge.toml", choices, `tools = ["bat", "go", "ripgrep"]`)
-	mustContain(t, ".lodge.toml", choices, "[installer]\ngo = \"mise\"\nripgrep = \"brew\"")
-	mustContain(t, "the Brewfile", h.read(".config/lodge/Brewfile"), "brew \"bat\"\nbrew \"ripgrep\"\n")
-	mustContain(t, "mise's list", h.read(".config/mise/conf.d/lodge.toml"), `go = "latest"`)
+	mustContain(t, ".lodge.toml", choices, `tools = ["bat", "deno", "sk"]`)
+	mustContain(t, ".lodge.toml", choices, "[installer]\ndeno = \"mise\"\nsk = \"brew\"")
+	mustContain(t, "the Brewfile", h.read(".config/lodge/Brewfile"), "brew \"bat\"\nbrew \"sk\"\n")
+	mustContain(t, "mise's list", h.read(".config/mise/conf.d/lodge.toml"), `deno = "latest"`)
 	h.mustBeClean()
 
 	for name, tools := range map[string][]string{
 		"a tool nobody has":            {"bat", "no-such-tool"},
-		"one tool under two names":     {"rg", "ripgrep"},
+		"one tool under two names":     {"skim", "sk"},
 		"a name that is not a tool's":  {"../bat"},
 		"a catalog tool named twice":   {"bat", "bat"},
 		"an empty name among the rest": {"bat", ""},

@@ -1,0 +1,4 @@
+name = "shfmt"
+about = "Format shell scripts"
+package = "shfmt"
+installer = "brew"

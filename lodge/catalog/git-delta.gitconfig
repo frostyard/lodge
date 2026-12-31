@@ -1,0 +1,6 @@
+[core]
+	pager = "if command -v delta >/dev/null 2>&1; then delta; else ${PAGER:-less}; fi"
+[interactive]
+	diffFilter = "if command -v delta >/dev/null 2>&1; then delta --color-only; else cat; fi"
+[delta]
+	navigate = true

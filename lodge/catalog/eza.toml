@@ -1,0 +1,4 @@
+name = "eza"
+about = "List files, with colours and Git status"
+package = "eza"
+installer = "brew"

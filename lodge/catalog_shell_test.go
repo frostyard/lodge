@@ -3,6 +3,7 @@ package lodge
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -331,4 +332,62 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 	}
 	// Not a rule, and worth a look when it changes: the prompt marks.
 	t.Logf("prompt marks (OSC 133 A and B): %d without Lodge, %d with", len(oscPrompt.FindAll(without, -1)), len(oscPrompt.FindAll(with, -1)))
+}
+
+// TestCatalogToolsHaveTheInstallersOwnNames asks the real Homebrew and the
+// real mise for every catalog entry. Homebrew must know each of its
+// entries under the entry's name, not as an alias, and mise must build in
+// each language (ADR-0005, ADR-0014). Homebrew answers from the list of
+// formulae it has on this computer.
+func TestCatalogToolsHaveTheInstallersOwnNames(t *testing.T) {
+	brew, errBrew := exec.LookPath(Brew)
+	mise, errMise := exec.LookPath(Mise)
+	if errBrew != nil || errMise != nil {
+		cannotRun(t, "Homebrew or mise is not on the PATH")
+	}
+	cat, err := loadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	var formulae []string
+	for _, name := range slices.Sorted(maps.Keys(cat)) {
+		tool := cat[name]
+		if tool.Installer == Brew {
+			formulae = append(formulae, tool.Package)
+			continue
+		}
+		out, err := exec.CommandContext(ctx, mise, "registry", tool.Package).Output()
+		if err != nil {
+			t.Errorf("mise registry %s: %v", tool.Package, err)
+			continue
+		}
+		if core := strings.HasPrefix(string(out), "core:"); core != tool.Language {
+			t.Errorf("mise's backends for %s are %q, and the catalog says language = %v", name, strings.TrimSpace(string(out)), tool.Language)
+		}
+	}
+	cmd := exec.CommandContext(ctx, brew, append([]string{"info", "--json=v2", "--formula"}, formulae...)...)
+	cmd.Env = append(os.Environ(), brewQuestion...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("brew info: %v\n%s", err, stderr.String())
+	}
+	var info struct {
+		Formulae []struct {
+			Name string `json:"name"`
+		} `json:"formulae"`
+	}
+	if err := json.Unmarshal(out, &info); err != nil {
+		t.Fatalf("brew info: %v", err)
+	}
+	var got []string
+	for _, formula := range info.Formulae {
+		got = append(got, formula.Name)
+	}
+	if !slices.Equal(got, formulae) {
+		t.Fatalf("Homebrew knows the catalog's entries as\n%q, want their own names\n%q", got, formulae)
+	}
 }

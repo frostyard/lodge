@@ -11,8 +11,9 @@ Phase 1 of the [roadmap](../plans/roadmap.md#phase-1--the-engine-medium)
 built it, with three catalog tools. Phase 2 added the choice of installer
 and version, the dry run, the check of chezmoi's configuration, tools
 outside the catalog, the person's own files with the scan for secrets, the
-tools that are on a computer already, the sync with a Git repo, and the
-comparison of the person's shell with the tools' lines. The
+tools that are on a computer already, the sync with a Git repo, the
+comparison of the person's shell with the tools' lines, and the Git
+settings: two sets of Lodge's, and what a tool brings. The
 [design overview](../design/overview.md) describes the whole design: a key,
 file or command that only the design names is not part of this contract yet.
 
@@ -59,20 +60,24 @@ Lodge keeps three things outside the repo:
 | `[versions]` | table of strings | no | Each key is in `tools` and is installed by mise; each value is not empty |
 | `[git]` `name` | string | no | No control character |
 | `[git]` `email` | string | no | No control character |
+| `[git]` `aliases` | boolean | no | `true` turns the alias set on (rule 51). Lodge writes the key only when it is `true` |
+| `[git]` `defaults` | boolean | no | `true` turns the default set on (rule 51). Lodge writes the key only when it is `true` |
 
 ```toml
 # Lodge wrote this file. It holds your choices; Lodge builds its other files
 # from it. Change it with Lodge, not by hand.
 version = 1
-tools = ["bat", "node", "ripgrep", "zoxide"]
+tools = ["bat", "htop", "node", "zoxide"]
 
 [installer]
-ripgrep = "brew"
+htop = "brew"
 
 [versions]
 node = "22"
 
 [git]
+aliases = true
+defaults = true
 email = "you@example.com"
 name = "Your Name"
 ```
@@ -80,23 +85,31 @@ name = "Your Name"
 ### The catalog
 
 An entry is `lodge/catalog/<name>.toml`, built into the program. A file
-`<name>.bash` beside it holds the lines the tool needs in a Bash startup.
+`<name>.bash` beside it holds the lines the tool needs in a Bash startup,
+and a file `<name>.gitconfig` the Git settings that the tool brings
+([the Git settings](#the-git-settings)).
 
 | Key | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `name` | string | yes | The file's name; lower-case letters, digits and `._+-` |
 | `about` | string | yes | Not empty |
-| `package` | string | yes | The name the installer knows |
+| `package` | string | yes | The name the installer knows. With `installer = "brew"` it is the entry's name, which is the formula's own name (rule 56) |
 | `installer` | string | yes | `"brew"` or `"mise"` |
 | `language` | boolean | no | `true` only with `installer = "mise"` |
 | `version` | string | no | Only with `installer = "mise"`; the version unless `[versions]` sets one |
 | `order` | integer | with a `.bash` file | 1 to 99, and only with a `.bash` file: a lower number's shell lines load first. No two entries share one |
 | `keys` | array of strings | no | Only with a `.bash` file: the keys that the lines bind in Bash's default keymap, each written `Ctrl+R`, `Alt+C`, `Alt+Shift+C` or `Ctrl+Alt+E`, and each once (rule 49) |
 
-The catalog holds 7 tools. Homebrew installs 6 of them: `bat`, and with shell
-lines `starship` (order 10), `fzf` (30), `direnv` (40), `atuin` (80) and
-`zoxide` (90). mise installs `node`, a language, at version `lts`. `fzf`
-states the keys Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R.
+The catalog holds 26 tools.
+
+- Homebrew installs 23. Five have shell lines: `starship` (order 10), `fzf`
+  (30), `direnv` (40), `atuin` (80) and `zoxide` (90). `fzf` states the keys
+  Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R. Two have Git
+  settings: `gh` and `git-delta`. The other 16 are `bat`, `btop`, `dust`,
+  `dysk`, `eza`, `fd`, `glab`, `jq`, `just`, `lazygit`, `ripgrep`,
+  `shellcheck`, `shfmt`, `tealdeer`, `tmux` and `yq`.
+- mise installs 3, each a language: `node` at version `lts`, and `go` and
+  `python` without a version of the catalog's.
 
 A tool outside the catalog has no entry: it has no description and no shell
 lines, its package is its name, and `[installer]` in `.lodge.toml` says who
@@ -111,7 +124,7 @@ Lodge wrote it.
 | File | Content after the comment |
 | --- | --- |
 | `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). |
-| `gitconfig` | `[user]` with `name` and `email`, each when set. |
+| `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | `mise/conf.d/lodge.toml` | `[tools]`, then `<package> = "<version>"` for each chosen tool that mise installs. The version is the one in `[versions]`, else the catalog's, else `latest`. |
 | `environment.d/lodge.conf` | `PATH=$HOME/.local/share/mise/shims:$PATH`, when a chosen tool is installed by mise. |
@@ -150,7 +163,7 @@ The two entries in the person's files are:
 
 Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
-`RemoveFile`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
+`RemoveFile`, `SetGit`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
 the call is a dry run.
 
 | Call | What it does | Commit it makes |
@@ -161,6 +174,8 @@ the call is a dry run.
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
 | `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
 | `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
+| `SetGit(GitOptions)` | Sets `name`, `email`, `aliases` and `defaults` of `[git]`, each when the option names it, then applies (rule 55). An empty `Name` or `Email` clears the value. | `Set the Git settings: <what changed>`, such as `name, aliases on` |
+| `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes the files and runs the install script | none |
@@ -172,8 +187,8 @@ the call is a dry run.
 | `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for several keys, and for a key without Ctrl or Alt | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
-`install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `save`,
-`undo <short hash>` or `sync`. A path is relative to the home directory.
+`install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `git`,
+`save`, `undo <short hash>` or `sync`. A path is relative to the home directory.
 `AddTool` makes a commit of kind `install <tool>`.
 
 | `Result` field | Holds |
@@ -183,6 +198,7 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `Tool` | The tool that `Install`, `AddTool` or `Remove` changed, as the setup holds it: after an install, before a removal |
 | `Copies` | After `AddTool`: each copy of `Tool` that the setup does not install, as in `Status.Copies` |
 | `File` | The file that `AddFile` or `RemoveFile` changed in the setup: its `Path`, relative to the home directory, and its permissions on this computer `Before` and `After` the call (rule 31) |
+| `Git` | After `SetGit`: the Git settings as the setup then holds them, as `Git()` returns them. In a dry run, as the setup would hold them |
 | `Saved` | The person's files whose edits `Save` recorded |
 | `Backups` | The copy of each file that the call changed or replaced |
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
@@ -201,7 +217,7 @@ any other error this computer is not in line with them yet (rule 42).
 | --- | --- |
 | `ErrNoSetup` | The source directory has no `.lodge.toml` |
 | `ErrHasSetup` | The computer has a setup, and `Setup` was asked to start or bring another (rule 21) |
-| `ErrNoChange` | The setup already holds the tool that way, `AddTool` was asked for a tool of the setup, the tool is not in the setup, the file is already in the setup or is not in it, or no file has an edit to save |
+| `ErrNoChange` | The setup already holds the tool that way, `AddTool` was asked for a tool of the setup, the tool is not in the setup, the file is already in the setup or is not in it, no file has an edit to save, or `SetGit` named no setting or only values that the setup has |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
 | `ErrNoRemote` | `Sync` was called without `To` for a setup that syncs with no repo (rule 37) |
@@ -234,6 +250,13 @@ any other error this computer is not in line with them yet (rule 42).
 | `Unsent` | The commits here that the repo at `Remote` did not have when this computer last talked to it, oldest first, each with its `Commit` and `Subject` (rule 44) |
 | `Copies` | The copies of the setup's tools that the setup does not install, each with the `Tool`, the `Installer` that holds the copy, the `Name` that installer knows it by and the `Version` (rule 34). They do not count for `Clean`. |
 
+| `GitSettings` field | Holds |
+| --- | --- |
+| `Name`, `Email` | `name` and `email` of `[git]`; either can be empty |
+| `Aliases`, `Defaults` | Whether each set is on |
+| `AliasSet`, `DefaultSet` | The settings of each set, in the order of its file, whether the set is on or off: each with its `Key`, such as `alias.st`, and its `Value` |
+| `Tools` | The settings that the setup's tools bring, by the tool's name: each with the `Tool` and its `Settings` |
+
 | `ShellReport` field | Holds |
 | --- | --- |
 | `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines |
@@ -248,6 +271,60 @@ any other error this computer is not in line with them yet (rule 42).
 
 `ShellReport.Clean` is `true` when `NotLoaded` is `false` and `Inactive`,
 `Dropped`, `Clashes` and `LostHooks` are empty.
+
+### The Git settings
+
+The two sets are `lodge/files/git-defaults.gitconfig` and
+`lodge/files/git-aliases.gitconfig`, built into the program (rule 51).
+
+| Default | Value |
+| --- | --- |
+| `init.defaultBranch` | `main` |
+| `push.autoSetupRemote` | `true` |
+| `pull.rebase` | `true` |
+| `fetch.prune` | `true` |
+| `rebase.autoStash` | `true` |
+| `diff.colorMoved` | `zebra` |
+| `merge.conflictStyle` | `zdiff3` |
+
+| Alias | Runs `git` |
+| --- | --- |
+| `s` | `status -s` |
+| `st` | `status` |
+| `d` | `diff` |
+| `dc` | `diff --cached` |
+| `ds` | `diff --stat` |
+| `br` | `branch` |
+| `branches` | `branch -vv` |
+| `co` | `checkout` |
+| `cob` | `checkout -b` |
+| `ci` | `commit` |
+| `ca` | `commit --amend` |
+| `l` | `log --oneline -20` |
+| `lg` | `log --oneline --graph --decorate -20` |
+| `last` | `log -1 HEAD --stat` |
+| `undo` | `reset HEAD~1 --mixed` |
+| `unstage` | `reset HEAD --` |
+
+A tool's settings are in its catalog file (rule 54):
+
+| Tool | Setting | Value |
+| --- | --- | --- |
+| `gh` | `credential.https://github.com.helper` | `!command -v gh >/dev/null 2>&1 && gh auth git-credential` |
+| `gh` | `credential.https://gist.github.com.helper` | The same |
+| `git-delta` | `core.pager` | `if command -v delta >/dev/null 2>&1; then delta; else ${PAGER:-less}; fi` |
+| `git-delta` | `interactive.diffFilter` | `if command -v delta >/dev/null 2>&1; then delta --color-only; else cat; fi` |
+| `git-delta` | `delta.navigate` | `true` |
+
+Lodge reads these four files in a plain part of Git's format (rule 53):
+
+- a line `[section]` or `[section "subsection"]`;
+- a line `key = value`, after a section line;
+- a line that starts with `#` or `;`, and an empty line.
+
+A value is bare, without `"`, `\`, `#` or `;` in it, or it is in double
+quotes, where `\"` and `\\` are the only escapes. A setting's key is
+`section.key`, or `section.subsection.key`.
 
 ## Rules
 
@@ -290,12 +367,13 @@ has them (rule 50). The
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
-   `RemoveFile`, `Save` and `Undo` each make one commit. `Sync` makes one
+   `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
    when it puts the changes of two computers together, and none otherwise.
    Each refuses to start when the repo has changes that are not committed,
    and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
-9. **Undo reverses a change to the tools or to the list of files.** It
-   reverses a commit of kind `install`, `remove`, `add`, `forget` or `undo`.
+9. **Undo reverses a change to the tools, to the list of files or to the
+   Git settings.** It reverses a commit of kind `install`, `remove`, `add`,
+   `forget`, `git` or `undo`.
    The reversal of an `add` or a `forget` leaves the file on this computer
    as it is. It returns `ErrCannotUndo` for the start of the setup,
    for a `save` (that would write over the person's file with older
@@ -303,6 +381,7 @@ has them (rule 50). The
    and for a commit without the trailer
    (`TestUndoRefusesWhatItCannotReverse`, `TestUndoTwiceBringsTheToolBack`,
    `TestUndoReversesAFileChange`,
+   `TestSetGitChangesTheGitSettingsInOneCommit`,
    `TestSyncPutsTheChangesOfTwoComputersTogether`).
 10. **A failed install keeps the change.** Lodge applies files first, then
     the install script. When the script fails, the call returns its `Result`
@@ -399,8 +478,10 @@ has them (rule 50). The
     `brew info --json=v2 --formula <name>` knows a formula; else mise, when
     its registry has the name. Only the installer that `With` names is
     asked, and Homebrew is not asked about a language. The tool's name in
-    the setup is the formula's own name, so an alias such as `rg` becomes
-    `ripgrep`. `[installer]` records the answer, so a second computer asks
+    the setup is the formula's own name, so an alias such as `nvim` becomes
+    `neovim`. When that name is a catalog entry's, as `ripgrep` is for
+    `rg`, the tool is the catalog's (rule 56). Else `[installer]` records
+    the answer, so a second computer asks
     nobody, and neither does a later change to a tool in the setup
     (`TestInstallAsksTheInstallersForAToolOutsideTheCatalog`,
     `TestOnlyMiseIsHere`, `TestAToolOutsideTheCatalogLivesInTheSetup`,
@@ -568,13 +649,15 @@ has them (rule 50). The
     - Git merges the person's own files.
     - Lodge merges `.lodge.toml` from the last commit that both sides have:
       `tools` by name, each key of `[installer]` and `[versions]`, and
-      `name` and `email` of `[git]`. A value that one side changed is that
-      side's; a value that both changed in the same way is that.
+      `name`, `email`, `aliases` and `defaults` of `[git]`. A value that one
+      side changed is that side's; a value that both changed in the same way
+      is that.
     - Lodge's files are written again from the merged choices (rule 12).
     - `Result.Commit` and `Result.Subject` are the merge commit's, and
       `Sync.Combined` is `true`
       (`TestSyncPutsTheChangesOfTwoComputersTogether`,
-      `TestMergeChoicesTakesEachSidesChange`).
+      `TestMergeChoicesTakesEachSidesChange`,
+      `TestMergeChoicesTakesASwitchFromTheSideThatChangedIt`).
 40. **A clash stops `Sync`** (ADR-0012). When both sides changed one value
     of `.lodge.toml` in two ways, or Git cannot merge a file of the
     person's, `Sync` returns a `*DivergedError`. It makes no commit, and the
@@ -716,8 +799,115 @@ has them (rule 50). The
     `script` is missing. With `LODGE_TEST_REAL_TOOLS=require` they fail
     there instead. GitHub's CI has none of the programs, so it does not run
     them.
+51. **`[git]` has two switches, and each turns on one fixed set**
+    ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)).
+    With `defaults = true` the Git file holds the 7 defaults, and with
+    `aliases = true` the 16 aliases, as
+    [the Git settings](#the-git-settings) list them. A set that is off is
+    not in the file. Each alias runs a command that Git has, and no alias
+    has the name of one: Git ignores such an alias
+    (`TestTheGitSetsHoldWhatTheDocsSay`, `TestEveryAliasRunsAGitCommand`,
+    `TestRenderWritesGitSettingsInTheirOrder`,
+    `TestChoicesAreTheSameAfterWritingAndReading`).
+52. **The Git file has one order, and no key twice** (ADR-0014).
+    `~/.config/lodge/gitconfig` holds `[user]`, the defaults, the aliases,
+    then each tool's settings by the tool's name, each part exactly while
+    its choice is in the setup. No two of the two sets and the catalog's
+    files set one key, compared without case, so the order decides nothing.
+    A set holds no `[user]`, `[include]` or `[includeIf]`, the alias set
+    holds aliases only, and the default set holds none and does not set
+    `core.excludesFile`: Git then reads the person's `~/.config/git/ignore`
+    (`TestRenderWritesGitSettingsInTheirOrder`,
+    `TestNoTwoGitPartsSetOneKey`, `TestReadCatalogRejectsABadEntry`,
+    `TestTheDefaultsLeaveYourIgnoreFileInUse`).
+53. **Lodge reads its Git files as Git does** (ADR-0014). Lodge reads the
+    plain part of the format that [the Git settings](#the-git-settings)
+    describe, and refuses any other line with its number. For each of the
+    four files, the real Git lists the same keys and values that Lodge
+    reads, and it reads the whole generated file as the parts one after the
+    other (`TestParseGitFileReadsThePlainFormat`,
+    `TestParseGitFileRefusesWhatItDoesNotRead`,
+    `TestGitReadsLodgesGitFilesAsLodgeDoes`,
+    `TestRenderWritesGitSettingsInTheirOrder`).
+54. **A tool's Git settings change nothing without the tool** (ADR-0014).
+    The setup's files reach a computer before its tools do. With the real
+    Git and a `PATH` that has no `gh` and no `delta`:
+    - `git credential fill` for `github.com` and `gist.github.com` prints no
+      line about `gh` and goes on to ask the person. With a `gh` on the
+      `PATH` it returns that program's answer. For another host, Git does
+      not run `gh`.
+    - Run by the shell, as Git runs them, the value of `core.pager` runs
+      the pager of the person's `PAGER`, and the value of
+      `interactive.diffFilter` passes its input on unchanged. With a `delta`
+      on the `PATH` both run `delta`, the filter with `--color-only`.
+
+    A catalog file with Git settings has at least one setting, and no
+    `[user]`, `[include]` or `[includeIf]`
+    (`TestAToolsGitSettingsDoNothingWithoutTheTool`,
+    `TestReadCatalogRejectsABadEntry`).
+55. **`SetGit` changes the Git settings in one commit, and the person's own
+    line still wins** (ADR-0014,
+    [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md)).
+    - `SetGit` changes only the values that its options name, without the
+      spaces around a name or an email address, and makes one commit of
+      kind `git` (rule 8) that `Undo` reverses (rule 9).
+    - It returns `ErrNoChange` when the options name no setting, and when
+      the setup holds every named value already. It refuses a name or an
+      email address with a control character. Neither changes anything.
+    - A dry run reports the subject, the settings as they would be and
+      `.config/lodge/gitconfig` in `Would` (rule 18).
+    - `Git` returns both sets whether they are on or off, and the settings
+      of the setup's tools. It returns `ErrNoSetup` without a setup, and
+      changes nothing.
+    - The real Git reads the values that `SetGit` wrote. A line in the
+      person's `~/.gitconfig` after Lodge's `[include]` wins over the same
+      key of a set, and the other keys of the set stay.
+    - `Sync` carries the settings to a second computer and merges the
+      switches (rule 39). It works with both sets on: Lodge runs Git in the
+      setup repo with the person's configuration, `pull.rebase` included.
+
+    (`TestSetGitChangesTheGitSettingsInOneCommit`,
+    `TestSetGitRefusesWhatChangesNothingOrIsNotAValue`,
+    `TestADryRunOfSetGitChangesNothing`,
+    `TestGitShowsBothSetsAndTheToolsSettings`,
+    `TestYourOwnGitLinesWinOverLodges`,
+    `TestSyncCarriesTheGitSettingsAndRunsWithThem`).
+56. **A catalog entry that Homebrew installs has the formula's own name**
+    (ADR-0014). `package` of such an entry is its `name`. `Install` of an
+    alias of Homebrew's, such as `delta` for `git-delta`, then gives the
+    catalog's entry, with its description and its settings, and writes no
+    `[installer]` key. With the real installers, Homebrew knows each of its
+    entries under the entry's name, and mise's first backend for each of
+    its entries starts with `core:` exactly when the entry is a language.
+    That test
+    skips on a computer without Homebrew or mise, as the tests of rule 50
+    do (`TestReadCatalogRejectsABadEntry`,
+    `TestInstallOfAnAliasFindsTheCatalogEntry`,
+    `TestCatalogToolsHaveTheInstallersOwnNames`).
 
 ## Not covered yet
+
+- No call says that a line of the person's `~/.gitconfig` replaces a
+  setting of Lodge's. `Check` compares shells, not Git settings.
+- A person turns a whole set on or off. No call chooses single aliases or
+  defaults, and the catalog's tools other than `gh` and `git-delta` bring no
+  settings files.
+- Lodge does not check Git's version. Read in Git's release notes, not
+  checked here: `push.autoSetupRemote` needs Git 2.37 and `zdiff3` needs
+  2.35. The tests ran with Git 2.53.0.
+- For `gh`, Lodge writes the helper line only. It does not sign in, and it
+  does not clear a helper that the system's Git configuration sets before
+  it. Not checked: the real `gh` as the helper; the test uses a stand-in.
+- Not checked: `git diff` and `git add -p` themselves with the catalog's
+  `core.pager` and `interactive.diffFilter` in a test. The test runs the two
+  values with the shell. ADR-0014 records a run by hand of both commands on
+  a pseudo-terminal.
+- A setup that held `gh` or `git-delta` as a tool outside the catalog gets
+  the tool's Git settings with the next change that Lodge makes, not
+  before. Its `[installer]` key stays
+  (`TestAToolThatJoinedTheCatalogKeepsItsSetup`).
+- The starter setup of the design is not built: `Setup` takes the tools it
+  is given.
 
 - `Check` reads the files of a terminal window's Bash: `/etc/bash.bashrc`
   and `~/.bashrc`. It does not read what a login shell reads, it finds
@@ -763,7 +953,6 @@ has them (rule 50). The
   change.
 - `RemoveFile` leaves a folder in the repo's working tree that has no file
   left. Git does not track it.
-- No call sets `[git]` `name` and `email`.
 - A dry run does not list the packages that the install script would
   install.
 - A deleted file of the person's cannot be saved as a deletion.
@@ -796,7 +985,8 @@ has them (rule 50). The
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
-  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)
+  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

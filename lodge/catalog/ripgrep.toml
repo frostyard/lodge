@@ -1,0 +1,4 @@
+name = "ripgrep"
+about = "Search the text of files"
+package = "ripgrep"
+installer = "brew"

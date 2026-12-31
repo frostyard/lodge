@@ -1,0 +1,4 @@
+name = "fd"
+about = "Find files by name"
+package = "fd"
+installer = "brew"

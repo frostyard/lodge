@@ -1,0 +1,4 @@
+name = "lazygit"
+about = "Work on a Git repo in one full-screen view"
+package = "lazygit"
+installer = "brew"

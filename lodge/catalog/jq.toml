@@ -1,0 +1,4 @@
+name = "jq"
+about = "Read and change JSON"
+package = "jq"
+installer = "brew"

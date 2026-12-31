@@ -1,0 +1,4 @@
+name = "yq"
+about = "Read and change YAML"
+package = "yq"
+installer = "brew"
