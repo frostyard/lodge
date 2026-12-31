@@ -3,7 +3,7 @@
 
 Lodge is a command, and later a window, for people on Linux who want their terminal, command-line tools and Git set up the same way on every machine. It keeps your choices in an ordinary chezmoi repo and installs tools with Homebrew or mise, so the repo still sets up a machine that has no Lodge.
 
-**Status:** pre-release. Nothing is released; this repository holds the design, the plan and a command that prints only its help and version.
+**Status:** pre-release. Nothing is released; this repository holds the design, the plan, the engine for three tools, and a command that prints only its help and version.
 
 **Documentation:** [docs/README.md](docs/README.md)
 
@@ -38,7 +38,7 @@ This build has no commands. The [design](docs/design/overview.md#commands) lists
 ## Develop
 
 ```sh
-mise install   # the pinned Node.js and golangci-lint
+mise install   # the pinned Node.js, golangci-lint and chezmoi
 make ci        # what CI runs
 ```
 

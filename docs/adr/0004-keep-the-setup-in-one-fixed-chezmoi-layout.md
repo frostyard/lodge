@@ -64,7 +64,8 @@ Lodge supports Bash first.
 ## References
 
 - Shapes: [design overview](../design/overview.md),
-  [product vision](../design/vision.md), [roadmap](../plans/roadmap.md)
+  [product vision](../design/vision.md), [roadmap](../plans/roadmap.md),
+  [setup repo spec](../specs/setup-repo.md)
 - Builds on: [ADR-0001](0001-record-architecture-decisions.md)
 - Related: [ADR-0005](0005-install-with-homebrew-first-and-mise-for-languages.md),
   [ADR-0006](0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)

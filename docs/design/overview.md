@@ -30,10 +30,11 @@ lodge window ──┘        │             └─► install script ─► br
 
 | Path | State | What it is |
 | --- | --- | --- |
-| `lodge/` | empty package | The engine: all logic lives here (ADR-0006) |
+| `lodge/` | built for 3 tools | The engine: choices, generated files, setup, apply, save, undo, status and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
+| `lodge/catalog/`, `lodge/files/` | built | The catalog entries and the install script, built into the program |
 | `cmd/lodge/` | root command only | Cobra handlers: parse flags, call `lodge/`, format output |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
-| `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY` |
+| `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY`, every engine test names its home |
 | `tests/e2e/` | built | Builds the real binary and runs it with a temporary `HOME` |
 
 The window (Phase 3) adds a second entry point on
@@ -68,6 +69,7 @@ The window (Phase 3) adds a second entry point on
     Brewfile
     starship.toml                     only while it's on
   dot_config/mise/conf.d/lodge.toml   languages            Lodge writes
+  dot_config/environment.d/lodge.conf desktop apps' PATH   Lodge writes
   .chezmoiscripts/
     run_onchange_after_lodge-install.sh.tmpl               fixed text
 ```
@@ -77,6 +79,9 @@ hold". It makes turning a tool off, and undo, clean up on every machine.
 
 The entry at the top of `~/.bashrc` sources `~/.config/lodge/shell.bash`. The
 entry at the top of `~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`.
+
+The [setup repo spec](../specs/setup-repo.md) is the exact contract for the
+part that is built: every path, every key and what each call does.
 
 ### Configuration
 
@@ -98,6 +103,10 @@ name = "Your Name"
 email = "you@example.com"
 aliases = true
 ```
+
+The engine reads `version`, `tools`, `[installer]`, `[versions]` and the
+`name` and `email` of `[git]` today, and refuses a key it does not know.
+`aliases` and the other tools come with the catalog in Phase 2.
 
 Lodge reads no environment variable of its own. The build sets
 `main.version`, `main.commit`, `main.date` and `main.builtBy` with `-ldflags`
@@ -192,23 +201,43 @@ project installs, every other subcommand and all scripts go straight through.
 
 ### Changing files safely
 
-1. **Look first.** Lodge reads `chezmoi status` before every change. chezmoi
-   can write some files and then stop at a conflict, so Lodge settles
-   conflicts before it starts.
-2. **Never overwrite silently.** On a first setup Lodge lists files that
-   already exist, backs them up to `~/.local/share/lodge/backups/`, and asks.
-   If a Lodge file was edited by hand, it offers to move the edit into the
-   person's own file.
-3. **Apply in two steps.** Files first, with `--less-interactive
+1. **Look first.** Before every change Lodge reads `chezmoi status` and
+   chezmoi's record of what it wrote, and sorts each difference: an edit of
+   the person's (left alone), a file chezmoi never wrote (in the way), a
+   Lodge file changed by hand (in the way), or a change from the repo
+   (applied). chezmoi can write some files and then stop at a conflict, so
+   Lodge stops before it starts.
+2. **Never overwrite silently.** A file that is in the way stops the call
+   before the repo or the home changes. A setup may replace such files when
+   the person says so; Lodge copies each one to
+   `~/.local/share/lodge/backups/` first. Later: for a Lodge file that was
+   edited by hand, offer to move the edit into the person's own file.
+3. **Leave folders alone.** chezmoi sets the permissions of every folder it
+   applies. Lodge gives it the files, Lodge's own folder and the folders
+   that do not exist yet, never a folder that is already there.
+4. **Apply in two steps.** Files first, with `--less-interactive
    --error-on-conflict --exclude=scripts`. Then the install script, with
    `--include=scripts --error-on-conflict`. In one step, `--less-interactive`
-   refuses to re-run the script after the tool list changes.
-4. **Show installs before running them.** `chezmoi diff` prints the script,
-   and Lodge lists the packages.
-5. **One writer.** The command and the window share a lock.
+   refuses to re-run the script after the tool list changes. When the script
+   fails, the change stays in the repo and a later apply finishes it.
+5. **Show installs before running them** (Phase 2). `chezmoi diff` prints the
+   script, and Lodge lists the packages.
+6. **One writer.** The command and the window share a lock.
 
-Undo reverses files and settings. It does not uninstall; it asks about that
-separately.
+Undo reverses the last tool change: files and settings. It does not
+uninstall; it asks about that separately. It does not reverse a save, because
+that would write over the person's file with older content.
+
+Steps 1 to 4 and 6 are built and tested; the
+[spec](../specs/setup-repo.md#rules) names the test for each rule.
+
+### Apps outside the terminal
+
+An editor started from the desktop loads no shell file. Lodge writes
+`~/.config/environment.d/lodge.conf`, which puts mise's shims on the
+session's `PATH` while the setup has a tool from mise
+([ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)).
+It takes effect at the next login.
 
 ### The window
 
@@ -251,6 +280,19 @@ Each of these cost a failed prototype run:
   anything.
 - **`mise install -g` is an error.** The global install command is
   `mise use -g`.
+- **chezmoi sets the permissions of a folder that already exists.** A plain
+  apply changed a `~/.config` of mode 0700 to 0775 (umask 0002) without a
+  word. With `--less-interactive` the same folder stopped the apply. Lodge
+  names its targets instead (step 3 above).
+- **`chezmoi status` shows a file that chezmoi never wrote and one that only
+  the repo changed in the same way** (` M`). Lodge tells them apart with
+  `chezmoi state dump`.
+- **Git gives the files of a clone the permissions that the umask leaves.**
+  Lodge writes the repo's files the same way, or two homes differ.
+- **A mise shim does not work under another `HOME`.** The tests ask
+  `mise which chezmoi` for the program, or take it from `LODGE_TEST_CHEZMOI`.
+- **A `README.md` in the root of a chezmoi repo becomes `~/README.md`.** A
+  file whose name starts with a dot does not.
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
@@ -275,6 +317,18 @@ Phase 1 or 2.
 | With the terminal's script loaded: the window title escape is sent at every prompt, and the terminal gets the right exit status (0, then 7) | Bash in a pseudo-terminal with `VTE_VERSION` set, login and non-login, Debian's `.bashrc` |
 | Prompt marks are absent in a stock account and with Lodge; a three-line hook after Starship restores them, with the right status | Same setup |
 
+Phase 1 turned these into tests. Observed on 2026-12-31, same machine, with
+`go test ./lodge/` under umask 0002, 0022 and 0077, and the chezmoi that
+`mise.toml` pins:
+
+| Observed | Test |
+| --- | --- |
+| Create a setup, add a tool, save a hand edit, undo a tool, set up a second home: both homes hold the same files with the same permissions, and both statuses are clean | `TestSetupChangeSaveUndoAndSecondHome` |
+| A `~/.config` of mode 0700 keeps its mode | same test |
+| An interactive Bash gets Lodge's lines first and the person's lines win; a Bash that is not interactive gets nothing | `TestYourOwnLinesWinOverLodges` |
+| systemd's reader gives a login the shims directory first on `PATH` | `TestSystemdReadsTheSessionFile` |
+| Each of 8 rules, broken on purpose in a copy of the code, made a test fail: existing folders, the entry's place, unsaved files, chezmoi's record, the lock, the script's digests, the check before a change, undo after a save | the tests the [spec](../specs/setup-repo.md#rules) names |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -287,7 +341,10 @@ attempt loaded its line at the end of the startup file.
   Homebrew's runs.
 - A real terminal window: the title as displayed, and what the terminal does
   with the exit status.
-- Apps started from the desktop, which load no shell file.
+- Apps started from the desktop after a real login (ADR-0007). The test asks
+  systemd's reader only.
+- A chezmoi configuration file of the person's, and a custom
+  `XDG_DATA_HOME` or `XDG_CONFIG_HOME`.
 - Zsh and Fish for the clash reader. Debian trixie.
 - Anything in a window.
 
@@ -295,8 +352,9 @@ attempt loaded its line at the end of the startup file.
 
 - Rationale: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
-  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
-- Contracts: none yet
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
+  [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)
+- Contracts: [setup repo spec](../specs/setup-repo.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4
 - Product: [vision](vision.md)
 - Repository structure: [agent-ready repository](agent-ready-repository.md)

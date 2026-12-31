@@ -19,10 +19,13 @@ the canonical paths; keep content tool-agnostic.
 
 ## Build, test, lint
 
-- `mise install` — the pinned Node.js and golangci-lint. Go comes from
-  `go.mod`'s `go` line, the only Go pin.
+- `mise install` — the pinned Node.js, golangci-lint and chezmoi. Go comes
+  from `go.mod`'s `go` line, the only Go pin.
 - `make build` — `build/lodge`, with `CGO_ENABLED=0`.
-- `make test` — `go test ./...`, the end-to-end tests included.
+- `make test` — `go test ./...`, the end-to-end tests included. The tests of
+  `lodge/` run the pinned chezmoi and need Git, Bash and `sh`; they fail,
+  not skip, when chezmoi is missing. `LODGE_TEST_CHEZMOI=<path>` runs them
+  against another chezmoi.
 - `make fmt` — `gofmt -s -w` on the Go files.
 - `make verify` — the credential-free gate that changes no file: the template
   gate (`make verify-template`), `go mod tidy -diff`, `go vet`, the gofmt
@@ -60,6 +63,30 @@ design doc as intent.
 - **No test touches the developer's home or installs anything.** A test that
   runs the binary gives it a temporary `HOME` (`tests/e2e/cli_test.go`). A
   test never runs the real `brew`, `mise` or `chezmoi` against the real home.
+  A test of `lodge/` gets its home from `newHome` in `lodge/home_test.go`:
+  a temporary directory, an environment with nothing of the developer's, and
+  stand-ins for `brew` and `mise` that record their calls. A `lodge.Options`
+  without `Home` means the real home, so
+  `internal/repocheck/homes_test.go` fails on one in a test file.
+- **The engine runs chezmoi and Git, and nothing else writes to a home.**
+  `Client.cz` gives chezmoi the source, the destination, `--no-tty` and an
+  empty standard input, so a question is an error and not a hang. Every call
+  that changes a setup takes the lock first, then checks before it writes
+  (`Client.begin`). The contract, with the test for each rule, is
+  [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
+  the commit that changes the behaviour.
+- **Never hand chezmoi a directory that exists** (`Client.targets`). chezmoi
+  sets the permissions of every directory it applies; a plain apply changed
+  a `~/.config` of mode 0700 to 0775. The only exception is Lodge's own
+  `~/.config/lodge`.
+- **Lodge's files are generated whole, from `.lodge.toml` and the catalog**
+  (`render` in `lodge/render.go`). A new generated file goes into `render`,
+  into `lodgeOwned` and into the spec's path table. A catalog entry is
+  `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines;
+  `TestEveryCatalogEntryIsValid` loads every entry.
+- **A reader refuses a key it does not know** (`decodeStrict`), in
+  `.lodge.toml` and in a catalog entry: writing the file back would drop
+  the key.
 - **Tests under `tests/e2e/` build the real binary** and run it as a
   subprocess. They are part of `go test ./...`, so they stay fast and
   read-only.
@@ -101,8 +128,9 @@ and the review; `promoted_to`: the test or the rule). See `.memory/README.md`.
 which means the high risk tier. Add a path when you add a file of that kind
 (signing, auth, publish, secrets, destructive operations, CI), with a `why`
 that names its category. Code that writes to a person's home directory is a
-destructive operation: add it when Phase 1 lands. The gate requires schema
-version 2.
+destructive operation: `lodge/**` is L2 for that reason, and a new package
+that writes to a home goes on the list in the same PR. The gate requires
+schema version 2.
 
 **Vendored files.** `scripts/lib/risk-paths.mjs`,
 `scripts/lib/check-readme.mjs` and `scripts/check-corrections.mjs` are copies
@@ -120,7 +148,7 @@ baseline B17, rules R1 to R12).
 - A person's choices live in their own chezmoi repo, never here. This
   repository holds no one's dotfiles, name, email address or secrets;
   examples use `Your Name` and `you@example.com`.
-- The catalog of tools and their settings belongs here, from Phase 2.
+- The catalog of tools and their settings belongs here, in `lodge/catalog/`.
 - No build output is committed: `build/` and `dist/` are ignored.
 - An org-wide rule is decided in frostyard/core (an ADR listed in
   `docs/org-adrs.md`); this repository only follows it. Change the 3 vendored
@@ -140,13 +168,18 @@ baseline B17, rules R1 to R12).
 - **Version rule:** none yet; Phase 2 sets it (svu, from Conventional Commits,
   core ADR-0012). Use Conventional Commit messages now.
 - **Go dependencies** (take versions from `go.mod`, never from prose):
-  `github.com/frostyard/clix` (the entry point: version string, common flags)
-  and `github.com/spf13/cobra`. Dependabot groups Go updates monthly with the
-  prefix `build`.
-- **Tools Lodge will drive:** chezmoi, Homebrew and mise. No code calls them
-  yet. When it does, read their behaviour in a test, not in their docs: the
-  [design overview](docs/design/overview.md#operational-notes) lists what the
-  prototypes found.
+  `github.com/frostyard/clix` (the entry point: version string, common flags),
+  `github.com/spf13/cobra` and `github.com/pelletier/go-toml/v2` (reads
+  `.lodge.toml` and the catalog). Dependabot groups Go updates monthly with
+  the prefix `build`.
+- **Tools Lodge drives:** chezmoi and Git, from `lodge/`; Homebrew and mise,
+  from the install script that chezmoi runs. `mise.toml` pins the chezmoi
+  that the tests run. After a chezmoi bump, run the tests and read what
+  changed in `chezmoi status`, `chezmoi state dump` and the flags
+  `--less-interactive` and `--error-on-conflict`: the engine depends on
+  their exact behaviour. Read a tool's behaviour in a test, not in its docs:
+  the [design overview](docs/design/overview.md#operational-notes) lists what
+  the prototypes found.
 - **Other pins** (Dependabot bumps the action SHAs monthly; change a
   `mise.toml` or `mise.lock` pin with `mise lock`):
   - frostyard/core's reusable workflow `pr-triage.yml`, pinned in
