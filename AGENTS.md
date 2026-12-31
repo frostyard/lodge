@@ -96,6 +96,20 @@ design doc as intent.
   writes (`Client.begin`). The contract, with the test for each rule, is
   [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
   the commit that changes the behaviour.
+- **No secret goes into a setup repo**
+  ([ADR-0010](docs/adr/0010-keep-secrets-out-of-the-setup-repo.md)). A call
+  that puts the content of a file of the person's into the repo runs
+  `Client.scan` on it before its first write, and in a dry run: `AddFile`,
+  `Save` and a new `Setup` do. `chezmoi re-add` records a secret and only
+  warns, and a plain `chezmoi add` warns too. `Options.SkipSecretScan`
+  (`--no-scan`) skips the scan, never the names in `lodge/files.go`. A test
+  puts a secret-shaped string together at run time (`madeUpKey` and
+  `madeUpToken` in `lodge/files_test.go`), so the repository holds none.
+- **A file of the person's gets chezmoi's permissions.** chezmoi sets them
+  from the file's name in the repo and the umask, so a file of mode 0644
+  becomes 0664 under umask 0002. `AddFile` reports the change
+  (`Result.File`), and a test that compares permissions asks the umask
+  (`TestAddFileSaysWhenThePermissionsChange`).
 - **Never hand chezmoi a directory that exists** (`Client.targets`). chezmoi
   sets the permissions of every directory it applies; a plain apply changed
   a `~/.config` of mode 0700 to 0775. The only exception is Lodge's own

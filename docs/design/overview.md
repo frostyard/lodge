@@ -210,7 +210,7 @@ does. It runs only when asked.
 | `lodge setup [repo]` | Start a new setup, or bring yours to this machine |
 | `lodge status` | Show what is different on this computer |
 | `lodge install <tool>` | Choose the installer, save it, install it. `--with` and `--version` override |
-| `lodge remove <tool>` | Take it out of the setup, and print the command that uninstalls it |
+| `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
 | `lodge add <tool or file>` | Keep something that is already here |
 | `lodge save` | Save edits made to the person's own files |
 | `lodge check` | Look for clashes with the person's own files |
@@ -218,14 +218,19 @@ does. It runs only when asked.
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed |
 | `lodge sync` | Pull, apply and push |
 
-`setup`, `status`, `install`, `remove`, `save`, `undo` and `apply` are built;
-the [command spec](../specs/lodge-command.md) is their contract. `add`,
-`check` and `sync` are not. Every command takes `--dry-run`, which checks and
-reports without changing anything, and `--json`.
+`setup`, `status`, `install`, `remove`, `add` for a file, `save`, `undo` and
+`apply` are built; the [command spec](../specs/lodge-command.md) is their
+contract. `add` for a tool, `check` and `sync` are not. Every command takes
+`--dry-run`, which checks and reports without changing anything, and
+`--json`.
 
 Each change is one local commit. Only `lodge sync` pushes, because the repo
-may be public. For the same reason, `lodge add` refuses files that usually
-hold secrets, such as SSH private keys and saved logins.
+may be public. For the same reason, Lodge puts no secret that it can find
+into the repo
+([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)): `lodge add`
+refuses files that usually hold secrets, such as SSH private keys and saved
+logins, and `add`, `save` and a new `setup` scan the files they record.
+`--no-scan` skips the scan for a finding that is not a secret.
 
 ### Pointing `brew` and `mise` the right way
 
@@ -263,12 +268,17 @@ project installs, every other subcommand and all scripts go straight through.
 7. **Check chezmoi's own settings first.** A setting that makes chezmoi
    commit or push by itself, write symlinks, or use another repo or home
    stops the call before the lock (ADR-0008).
+8. **Scan what goes into the repo.** Before `add`, `save` or a new `setup`
+   records a file of the person's, chezmoi scans it for secrets, in a dry
+   run against an empty directory. A finding stops the call before anything
+   changes (ADR-0010).
 
-Undo reverses the last tool change: files and settings. It does not
-uninstall: `lodge remove` prints the command that does. It does not reverse
-a save, because that would write over the person's file with older content.
+Undo reverses the last change to the tools or to the list of files. It does
+not uninstall: `lodge remove` prints the command that does. It leaves a file
+of the person's as it is, and it does not reverse a save, because that would
+write over the person's file with older content.
 
-Steps 1 to 7 are built and tested; the
+Steps 1 to 8 are built and tested; the
 [spec](../specs/setup-repo.md#rules) names the test for each rule.
 
 ### Apps outside the terminal
@@ -362,6 +372,19 @@ Each of these cost a failed prototype run:
 - **Atuin brings bash-preexec.** `atuin init bash` (18.30.1) installs a
   `DEBUG` trap and puts `__bp_precmd_invoke_cmd` first in `PROMPT_COMMAND`.
 - **`fzf --bash` binds Ctrl+R too.** The lines that load later win the key.
+- **chezmoi sets a file's permissions from its name in the repo and the
+  umask.** A file that others can read gets what the umask leaves, on every
+  computer: the owner's `~/.bashrc` went from 0644 to 0664 in `lodge setup`
+  (umask 0002). A file that only its owner can read stays private.
+  `lodge add` says when the permissions change (spec rule 31), and refuses a
+  file in `~/.ssh` that others can read (spec rule 30).
+- **`chezmoi re-add` records a secret and only warns**, and it has no
+  `--secrets` flag. `chezmoi add --dry-run --secrets=error` scans without
+  writing a file, but creates the source directory when there is none. So
+  Lodge scans against an empty directory of its own (ADR-0010).
+- **`git status` writes.** It refreshes the index under a lock, which
+  changed the time of the repo's `.git` on every `lodge status`. Lodge
+  passes `--no-optional-locks` (spec rule 33).
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
@@ -427,6 +450,23 @@ script that typed into the pseudo-terminal was not kept:
 | `brew info --json=v2 --formula` answers in 0.4 seconds: the formula's own name for an alias (`delta` gives `git-delta`), and exit status 1 with `No available formula` for an unknown name. `mise registry <name>` answers in 0.01 seconds: the backends in order (`core:node`), and exit status 1 with `not found in registry` | The real programs, 1 run each |
 | Each of 9 rules, broken on purpose in a copy of the code, made a test fail: a language goes to Homebrew, the alias is kept, both installers are asked although one was chosen, shell lines in name order, no `~/.config` before chezmoi, no check for chezmoi and Git, the installer of an outside tool is not written, a tool in the setup is asked about again, and the process's `PATH` finds the installers | the tests the [spec](../specs/setup-repo.md#rules) names in rules 23 to 27 |
 
+The third slice added the person's own files and the scan for secrets.
+Observed on 2026-12-31, same machine, chezmoi 2.75.1 and Git 2.53.0, on the
+branch `phase-2-add` from commit `2cfb509`. The token and the key were made
+up for the runs:
+
+| Observed | How |
+| --- | --- |
+| The owner's real home has a setup: one commit, `Start the setup`, of 2026-12-31 13:01 -0500, with `bat`, `node` and `zoxide`. `lodge status` from commit `2cfb509` reports that the computer matches it | `git log` in `~/.local/share/chezmoi`, and `lodge status`; the owner ran the setup (read in the log, not watched) |
+| There, `~/.bashrc` has mode 0664 and the copy that the setup kept has 0644; the umask is 0002 | `stat` on both files |
+| There, each `lodge status` from commit `2cfb509` changed the time of `~/.local/share/chezmoi/.git`, and no file in it | `stat` before and after, 2 runs |
+| In a throwaway home: `lodge add` kept a Starship settings file, an SSH `config` of mode 0600 and a public key; refused a private key by its name and an `.npmrc` with a made-up token by its content; and refused a folder, a link, Lodge's own file, a file of the repo and `/etc/hostname`. `status` listed the files, and `remove` and `undo` did what they print | The built binary, by hand, 1 run each |
+| There, the public key went from mode 0644 to 0664, and `lodge add` said so | Same |
+| `chezmoi re-add` wrote a token line of `~/.bashrc` into the repo and exited 0; `chezmoi add --dry-run --secrets=error` exited 1 for the same file and changed nothing | In that home, 1 run each |
+| In a home with no setup, `chezmoi add --dry-run --secrets=error` created an empty `~/.local/share/chezmoi` | `find` before and after |
+| Each of 25 rules, broken on purpose in a copy of the code, made a test fail: 15 for the files (the names, the limits, what is Lodge's, the apply after the add, undo, the dry runs, `git status`) and 10 for the scan (save, a new setup and its dry run, the empty directory, the skip and the names, every file scanned, `--no-scan`, the advice) | `go test` on the changed copy, with `LODGE_TEST_CHEZMOI` set |
+| `go test ./lodge/ ./tests/e2e/` passes under umask 0002, 0022 and 0077 | 1 run each |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -440,6 +480,12 @@ attempt loaded its line at the end of the startup file.
   at in this run.
 - Removing mise's copy of a tool that both installers hold, so that
   Homebrew's runs.
+- OpenSSH's own check of `~/.ssh/config`: rule 30 rests on its documented
+  refusal of a file that the group can write, which was not run here.
+- A finding of the scan that is not a secret, on a real file: the tests use
+  a made-up key and token.
+- `lodge add`, `lodge save` with the scan, and `lodge remove <file>` on the
+  owner's real home.
 - A real terminal window: the title as displayed, and what the terminal does
   with the exit status.
 - Apps started from the desktop after a real login (ADR-0007). The test asks
@@ -458,6 +504,7 @@ attempt loaded its line at the end of the startup file.
   [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md),
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
+  [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
   [command spec](../specs/lodge-command.md)
