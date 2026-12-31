@@ -3,7 +3,7 @@
 
 Lodge is a command, and later a window, for people on Linux who want their terminal, command-line tools and Git set up the same way on every machine. It keeps your choices in an ordinary chezmoi repo and installs tools with Homebrew or mise, so the repo still sets up a machine that has no Lodge.
 
-**Status:** pre-release. Nothing is released; seven tools come with settings, and any other Homebrew or mise tool installs without.
+**Status:** pre-release. Nothing is released; the catalog holds 26 tools, and any other Homebrew or mise tool installs without settings.
 
 **Documentation:** [docs/README.md](docs/README.md)
 
@@ -11,9 +11,10 @@ Lodge is a command, and later a window, for people on Linux who want their termi
 
 Built:
 
-- **Add a tool in one step.** `lodge install starship` puts the tool in your setup, with its shell lines, and installs it. `lodge install ripgrep` works for anything else that Homebrew or mise has. [Spec: the command](docs/specs/lodge-command.md)
+- **Add a tool in one step.** `lodge install starship` puts the tool in your setup, with its shell lines, and installs it. `lodge install htop` works for anything else that Homebrew or mise has. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
+- **Git set up with two switches.** `lodge git --aliases on --defaults on` adds 16 short Git commands, such as `git st` and `git lg`, and 7 common defaults. `gh` and `delta` bring their Git settings when you install them, and a line of your own in `~/.gitconfig` still wins. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Keep what you have already.** `lodge status` lists the tools that Homebrew and mise hold on this computer and that your setup does not have. `lodge add ripgrep` keeps one, with the installer that holds it, and installs nothing new. [Design: which installer](docs/design/overview.md#which-installer)
 - **Keep your own settings files.** `lodge add ~/.config/starship.toml` puts a file of yours in your setup, and `lodge save` records your later edits. Lodge refuses a file that usually holds a secret, and scans what it records. [Spec: the command](docs/specs/lodge-command.md#rules)
 - **The same setup on every computer.** `lodge sync` brings the changes of your other computers here and sends yours, through a Git repo that you made for it. When two computers both changed the setup, it puts the changes together, and stops when both changed the same thing in two ways. [Spec: the command](docs/specs/lodge-command.md#rules)
@@ -22,7 +23,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A bigger catalog**, with Git settings. Today it holds Starship, fzf, direnv, Atuin, zoxide, bat and Node. [Design: the catalog](docs/design/overview.md#the-catalog)
+- **A starter setup**, and settings files for tools such as Starship. Today the catalog's 26 tools come with a description, 5 with shell lines and 2 with Git settings. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **A window**, for the same things without a terminal. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
@@ -40,7 +41,8 @@ The result is `build/lodge`. It needs [chezmoi](https://www.chezmoi.io/) and Git
 ```sh
 build/lodge setup --dry-run        # see what a new setup would write
 build/lodge setup --tools starship,fzf,zoxide   # start a setup in ~/.local/share/chezmoi
-build/lodge install ripgrep        # any Homebrew or mise tool
+build/lodge install htop           # any Homebrew or mise tool
+build/lodge git --aliases on --defaults on   # short Git commands and common defaults
 build/lodge install node --version 22
 build/lodge status                 # what is different on this computer, and what is here outside your setup
 build/lodge add ripgrep            # keep a tool that is installed already

@@ -91,12 +91,19 @@ that can be seen working. Sizes are relative.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
-- [ ] Add the [catalog](../design/overview.md#the-catalog). Built: 7 of the
-  tools in the design's table (`starship`, `fzf`, `direnv`, `atuin`,
-  `zoxide`, `bat`, `node`), checked together in a real Bash on 2026-12-31
+- [ ] Add the [catalog](../design/overview.md#the-catalog). Built: the 26
+  tools of the design's table. The 5 with shell lines were checked together
+  in a real Bash on 2026-12-31, and the names of all 26 against the real
+  Homebrew and mise
   ([design](../design/overview.md#what-the-prototypes-showed)). Built:
-  `keys` (spec rule 49). Open: the other tools, `starter`, Git settings and
-  tool settings files.
+  `keys` (spec rule 49). Built: the Git settings, which are the two sets
+  `aliases` and `defaults`, the settings that `git-delta` and `gh` bring,
+  and `lodge git`
+  ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md);
+  spec rules 51 to 56), checked on 2026-12-31 with the real Git in
+  temporary homes, and with a stand-in for `gh`. Open: `starter`, and tool
+  settings files such as Starship's. The global ignore file needs no entry:
+  `lodge add ~/.config/git/ignore` keeps it.
 - [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
   it loads the terminal's own script and requires the window title and the
   exit status. Built (spec rule 50): it passed on the owner's machine on
