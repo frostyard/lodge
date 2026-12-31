@@ -71,8 +71,14 @@ that can be seen working. Sizes are relative.
   terminal and not on a real home.
 - [ ] Add `lodge add`, `lodge check` and `lodge sync`
   ([design: commands](../design/overview.md#commands)).
-- [ ] Add the [catalog](../design/overview.md#the-catalog), and installs of
-  tools outside it (steps 3 to 5 of ADR-0005).
+- [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
+  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
+  [spec](../specs/setup-repo.md#rules), rules 23 and 24).
+- [ ] Add the [catalog](../design/overview.md#the-catalog). Built: 7 of the
+  tools in the design's table (`starship`, `fzf`, `direnv`, `atuin`,
+  `zoxide`, `bat`, `node`), checked together in a real Bash on 2026-12-31
+  ([design](../design/overview.md#what-the-prototypes-showed)). Open: the
+  other tools, `keys` and `starter`, Git settings and tool settings files.
 - [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
   it loads the terminal's own script and requires the window title and the
   exit status. Decide whether `shell.bash` restores the terminal's prompt

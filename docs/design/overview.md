@@ -5,13 +5,15 @@ Living document. Rationale:
 [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
 [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
 [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md),
-[ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md).
+[ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
+[ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md).
 Contracts: the [setup repo spec](../specs/setup-repo.md) and the
 [command spec](../specs/lodge-command.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2026-12-31:** the engine and 7 commands are built, for 3 catalog
-tools (see [Architecture](#architecture)). A section under
+**State on 2026-12-31:** the engine and 7 commands are built. The catalog
+has 7 tools, and any other tool of Homebrew or mise installs without
+settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
 roadmap phase lands. Update each section in place when it does.
 
@@ -34,7 +36,7 @@ lodge window ──┘        │             └─► install script ─► br
 
 | Path | State | What it is |
 | --- | --- | --- |
-| `lodge/` | built for 3 tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
+| `lodge/` | built; 7 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries and the install script, built into the program |
 | `cmd/lodge/` | 7 of 10 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
@@ -134,6 +136,15 @@ order (ADR-0005):
 4. Homebrew, if it has the tool.
 5. mise, for anything else.
 
+Steps 3 to 5 are for a tool outside the catalog, and are built
+([ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)): Lodge asks
+`mise registry <name>` and `brew info --json=v2 --formula <name>` when the
+tool is installed, and writes the answer into `[installer]`. A language is a
+tool that mise builds in: its first backend is `core`. The tool keeps the
+formula's own name, so `lodge install rg` puts `ripgrep` in the setup. A
+second computer reads the answer and asks nobody
+([spec](../specs/setup-repo.md#rules), rules 23 and 24).
+
 The Brewfile step uses `--no-upgrade`, so adding one tool does not update the
 others. `mise use -g` writes a new tool to `~/.config/mise/config.toml`. Lodge
 leaves that file out of the repo and lists what it finds there as "not in your
@@ -164,6 +175,14 @@ starter = true
 
 Any other Homebrew or mise tool can still be installed. It comes without
 settings.
+
+Built so far: `starship`, `fzf`, `direnv`, `atuin`, `zoxide`, `bat` and
+`node`. `keys` and `starter` are not built. An entry with shell lines has an
+`order`, and `shell.bash` loads the lines lowest first: mise, then Starship
+(10), fzf (30), direnv (40), Atuin (80) and zoxide (90). The order is what
+gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
+prompt hook last. Atuin loads with `--disable-up-arrow`, so the Up key
+stays Bash's. Starship gets no settings file yet.
 
 ### Clash checks
 
@@ -331,6 +350,18 @@ Each of these cost a failed prototype run:
   is not on `PATH` is skipped with a line on standard error, so that a
   machine without Homebrew still gets its files. The command shows the
   script's output, and its wording does not claim an install.
+- **chezmoi creates `~/.config` for its own record, then stops on it.** On
+  a home with no `~/.config`, `chezmoi apply` first made
+  `~/.config/chezmoi` (mode 0700 for both), then met `.config` among its
+  targets with another mode than its own default, and exited 1 without a
+  message under `--error-on-conflict`. Lodge creates `~/.config` first and
+  does not hand it to chezmoi (spec rule 27).
+- **`exec.LookPath` reads this process's `PATH`.** The programs Lodge runs
+  get `Options.Env`. `Client.find` looks on that `PATH`, so a test never
+  reaches the developer's Homebrew.
+- **Atuin brings bash-preexec.** `atuin init bash` (18.30.1) installs a
+  `DEBUG` trap and puts `__bp_precmd_invoke_cmd` first in `PROMPT_COMMAND`.
+- **`fzf --bash` binds Ctrl+R too.** The lines that load later win the key.
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
@@ -377,6 +408,25 @@ machine, with `go test ./...`:
 | A chezmoi configuration with `git.autoCommit`, `git.autoAdd`, `git.autoPush`, `mode = "symlink"`, a `sourceDir` or a `destDir` stops every call before it writes anything | `TestChezmoiSettingsThatDoNotFitStopLodge` |
 | Each of 8 rules, broken on purpose in a copy of the code, made a test fail: the `--dry-run` flag, the dry run of an install, the configuration check, the script's live output, `--silent`, the chosen installer, the order of check and lock, and a second setup with tools | the tests the specs name |
 
+The second slice added tools outside the catalog and four catalog entries.
+Observed on 2026-12-31, same machine, with Homebrew 7.0.25, mise 2026.12.22,
+Bash 5.3.15, and from Homebrew: Starship 1.28.1, fzf 0.77.0, direnv 2.38.2,
+Atuin 18.30.1, zoxide 0.11.0. The homes were throwaway directories, and the
+script that typed into the pseudo-terminal was not kept:
+
+| Observed | How |
+| --- | --- |
+| `lodge setup --tools bat,zoxide,node` on a copy of the owner's `.bashrc`, `.gitconfig`, `.profile` and `.bash_profile`: one line added to `.bashrc`, two to `.gitconfig`, a copy of each kept; `brew bundle` reported both formulae in use; mise installed Node into that home | The binary of `25d8143`, with the real `brew` and `mise` on `PATH`. Both formulae were installed already, so Homebrew installed nothing |
+| There, `install node --version 24`, `remove zoxide`, `undo` and `save` did what they print, and `z` went and came back in an interactive Bash | Same |
+| `lodge setup --dry-run` and `lodge status` on the owner's real home: no file and no directory was created or changed | Timestamps of `.bashrc`, `.gitconfig`, `~/.config`, `~/.local/share` and `~/.local/state` before and after, and a search for newer files |
+| `lodge install rg` there, with the real Homebrew: `ripgrep` is in `tools`, `[installer]` says `brew`, the Brewfile lists it, and `brew bundle` ends with "7 Brewfile dependencies now installed". With the real programs, `install go` picks mise, `install delta` picks Homebrew's `git-delta`, `install jq --with mise` picks mise, and an unknown name is refused | The binary of this branch, in the second throwaway home; the last four as dry runs |
+| With the six shell tools in a stock Debian account and the terminal's script loaded: Ctrl+R is bound to Atuin and opens it, Ctrl+T is bound to fzf, `z` is a function, and direnv's hook is in `PROMPT_COMMAND` | An interactive Bash in a pseudo-terminal with `VTE_VERSION` set, login and non-login; `bind -X` and `bind -s` |
+| There, after `(exit 7)`: the prompt's arrow turns red, `STARSHIP_CMD_STATUS` is 7 and the terminal gets `vte.shell.postexec=7`; the window title escape is sent at every prompt | Same |
+| There, the Up key stays Bash's `previous-history`. fzf's lines alone bind Ctrl+R to fzf's own history search, so the order is what gives the key to Atuin | `bind -p` and `bind -X`, in that Bash and in a Bash with only `fzf --bash` |
+| That Bash starts in 0.4 seconds | Same; 1 run each |
+| `brew info --json=v2 --formula` answers in 0.4 seconds: the formula's own name for an alias (`delta` gives `git-delta`), and exit status 1 with `No available formula` for an unknown name. `mise registry <name>` answers in 0.01 seconds: the backends in order (`core:node`), and exit status 1 with `not found in registry` | The real programs, 1 run each |
+| Each of 9 rules, broken on purpose in a copy of the code, made a test fail: a language goes to Homebrew, the alias is kept, both installers are asked although one was chosen, shell lines in name order, no `~/.config` before chezmoi, no check for chezmoi and Git, the installer of an outside tool is not written, a tool in the setup is asked about again, and the process's `PATH` finds the installers | the tests the [spec](../specs/setup-repo.md#rules) names in rules 23 to 27 |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -384,7 +434,10 @@ attempt loaded its line at the end of the startup file.
 
 **Not checked:**
 
-- Real `brew bundle` and `mise install` runs from the install script.
+- A `brew bundle` run that installs a formula: the runs above found every
+  formula installed. A real run on the owner's home.
+- Prompt marks (`OSC 133;A` and `B`) with the six shell tools: not looked
+  at in this run.
 - Removing mise's copy of a tool that both installers hold, so that
   Homebrew's runs.
 - A real terminal window: the title as displayed, and what the terminal does
@@ -404,7 +457,8 @@ attempt loaded its line at the end of the startup file.
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
   [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md),
-  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
+  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
+  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
   [command spec](../specs/lodge-command.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4

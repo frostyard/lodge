@@ -3,22 +3,22 @@
 
 Lodge is a command, and later a window, for people on Linux who want their terminal, command-line tools and Git set up the same way on every machine. It keeps your choices in an ordinary chezmoi repo and installs tools with Homebrew or mise, so the repo still sets up a machine that has no Lodge.
 
-**Status:** pre-release. Nothing is released; the command works for three tools (`bat`, `zoxide` and `node`).
+**Status:** pre-release. Nothing is released; seven tools come with settings, and any other Homebrew or mise tool installs without.
 
 **Documentation:** [docs/README.md](docs/README.md)
 
 ## What it does
 
-Built, for three tools:
+Built:
 
-- **Add a tool in one step.** `lodge install bat` puts the tool in your setup and installs it. [Spec: the command](docs/specs/lodge-command.md)
+- **Add a tool in one step.** `lodge install starship` puts the tool in your setup, with its shell lines, and installs it. `lodge install ripgrep` works for anything else that Homebrew or mise has. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
 - **Undo, and a look before you change.** Each change is one commit in your chezmoi repo, `lodge undo` takes the last one back, and `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A catalog of common tools**, each with sensible settings. [Design: the catalog](docs/design/overview.md#the-catalog)
+- **A bigger catalog**, with Git settings. Today it holds Starship, fzf, direnv, Atuin, zoxide, bat and Node. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Clash checks.** See which keys and aliases two tools, or a tool and your own files, both claim. [Design: clash checks](docs/design/overview.md#clash-checks)
 - **A window**, for the same things without a terminal. [Design: the window](docs/design/overview.md#the-window)
 
@@ -36,7 +36,8 @@ The result is `build/lodge`. It needs [chezmoi](https://www.chezmoi.io/) and Git
 
 ```sh
 build/lodge setup --dry-run        # see what a new setup would write
-build/lodge setup --tools bat      # start a setup in ~/.local/share/chezmoi
+build/lodge setup --tools starship,fzf,zoxide   # start a setup in ~/.local/share/chezmoi
+build/lodge install ripgrep        # any Homebrew or mise tool
 build/lodge install node --version 22
 build/lodge status                 # what is different on this computer
 build/lodge undo                   # take the last change back

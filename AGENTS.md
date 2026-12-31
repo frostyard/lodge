@@ -7,8 +7,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 7 commands work for 3 catalog tools
-(`lodge setup`, `status`, `install`, `remove`, `save`, `undo`, `apply`).
+**State:** pre-release. The engine and 7 commands work (`lodge setup`,
+`status`, `install`, `remove`, `save`, `undo`, `apply`), for the 7 tools of
+the catalog and for any other tool that Homebrew or mise has.
 Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
@@ -103,7 +104,19 @@ design doc as intent.
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
   into `lodgeOwned` and into the spec's path table. A catalog entry is
   `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines;
-  `TestEveryCatalogEntryIsValid` loads every entry.
+  `TestEveryCatalogEntryIsValid` loads every entry. An entry with shell
+  lines has an `order` that no other entry has: it decides who gets a key
+  that two tools bind. Before a new entry with shell lines merges, load it
+  with the others in a real interactive Bash and record what you saw in
+  the design's [table](docs/design/overview.md#what-the-prototypes-showed):
+  no test has the real tools.
+- **Lodge finds a program with `Client.find`, never `exec.LookPath`.** The
+  programs Lodge runs get `Options.Env`; `exec.LookPath` reads this
+  process's `PATH`, and in a test that is the developer's. The stand-ins for
+  `brew` and `mise` (`internal/testhome`) answer the questions Lodge asks
+  about a tool outside the catalog, from `LODGE_TEST_FORMULAE` and
+  `LODGE_TEST_REGISTRY`, and record each question in
+  `$LODGE_TEST_LOG.asked`.
 - **A reader refuses a key it does not know** (`decodeStrict`), in
   `.lodge.toml` and in a catalog entry: writing the file back would drop
   the key.
