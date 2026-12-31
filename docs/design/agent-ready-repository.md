@@ -49,7 +49,8 @@ Agents succeed when the repository answers their questions before they ask:
 | `scripts/check-template.mjs` | Template verification entry point |
 | `scripts/check-corrections.mjs` | Pinned corrections gate: 1 file for each record |
 | `test/` | Node.js test fixtures and gate tests |
-| `addons/` | Optional extras that run only after install: [changelog fragments](../../addons/changelog/README.md) |
+| `addons/` | The source of optional extras: [changelog fragments](../../addons/changelog/README.md), installed here |
+| `changelog.d/`, `.github/changelog.json`, `changelog.mk`, `scripts/changelog.mjs` | The installed changelog add-on: fragments, the stream manifest, the Makefile hooks and the checker; rules in [changelog.d/README.md](../../changelog.d/README.md) |
 | `.memory/` | Corrections inbox: 1 file for each record in `.memory/corrections/` |
 | `.github/risk-paths.json` | High-risk repository paths, with a level for each |
 | `.github/dependabot.yml` | Dependency update configuration |

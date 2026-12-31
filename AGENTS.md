@@ -75,9 +75,14 @@ design doc as intent.
 - `mise.toml` and `mise.lock` pin every tool the gate runs except Go (ADR-0043
   in core); run `mise install` to get those versions. Change a pin only with
   `mise lock`, in a commit of its own.
-- Changelog fragments are an opt-in add-on: see
-  [addons/changelog/README.md](addons/changelog/README.md). Once installed,
-  `changelog.d/README.md` holds its rules.
+- **A change that users can notice needs a changelog fragment**: 1 file in
+  `changelog.d/`, named `<topic>-<8-hex>.md`, as
+  [changelog.d/README.md](changelog.d/README.md) defines it. The stream
+  `stable` in `.github/changelog.json` says which paths count. The check is
+  advisory: `make ci BASE=<ref>` and the `Changelog advisory` workflow report
+  a missing fragment and never fail on it, and only the owner applies the
+  `no-changelog` label. `make changelog-check BASE=<ref>` is the strict local
+  check. The add-on's source is [addons/changelog/](addons/changelog/README.md).
 
 **Test reliability.** No sleeps for timing (wait on a condition or inject a
 clock). No network and no wall clock in unit tests (inject them). A flaky test
