@@ -7,8 +7,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 9 commands work (`lodge setup`,
-`status`, `install`, `remove`, `add`, `save`, `undo`, `apply`, `sync`), for
+**State:** pre-release. The engine and 10 commands work (`lodge setup`,
+`status`, `install`, `remove`, `add`, `save`, `check`, `undo`, `apply`,
+`sync`), for
 the 7 tools of the catalog and for any other tool that Homebrew or mise has.
 Nothing is released. The design is intent until its roadmap phase lands.
 
@@ -149,10 +150,38 @@ design doc as intent.
   `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines;
   `TestEveryCatalogEntryIsValid` loads every entry. An entry with shell
   lines has an `order` that no other entry has: it decides who gets a key
-  that two tools bind. Before a new entry with shell lines merges, load it
-  with the others in a real interactive Bash and record what you saw in
-  the design's [table](docs/design/overview.md#what-the-prototypes-showed):
-  no test has the real tools.
+  that two tools bind. It states the keys that its lines bind in `keys`.
+- **The catalog's shell lines are checked with the real programs, and CI
+  has none of them**
+  ([ADR-0013](docs/adr/0013-compare-two-real-shells-to-find-clashes.md)).
+  `lodge/catalog_shell_test.go` loads each tool's lines in a real Bash,
+  compares the keys with `keys`, fails on a thing that two tools set
+  (`sharedKeys` lists the keys they may share, `ownUseKeys` the keys a tool
+  binds for its own lines), and requires the terminal's window title and
+  exit status on a pseudo-terminal. These 3 tests skip on a computer
+  without Starship, fzf, direnv, Atuin and zoxide, and so in GitHub's CI.
+  Before a change to a `.bash` file, `keys` or `order` merges, run them on a
+  computer that has the programs, and record the versions in the design's
+  [table](docs/design/overview.md#what-the-prototypes-showed):
+
+  ```sh
+  env -i HOME="$HOME" PATH=/home/linuxbrew/.linuxbrew/bin:/usr/bin:/bin \
+    LODGE_TEST_REAL_TOOLS=require \
+    go test -count=1 -run 'TestCatalogTools|TestTerminal' ./lodge/
+  ```
+
+  `require` makes a missing program a failure. Use Homebrew's `go`: mise's
+  shim for `go` puts mise's tool folders on the `PATH`.
+- **Only `Check` starts a shell, and only when asked** (ADR-0013). It runs
+  the person's startup files, so no other call may start one, and a dry run
+  starts none. A shell gets no terminal, a session of its own and
+  `Client.shellLimit`; `readShell` stops it with what it started. The lines
+  that print a shell's state (`dumpFunction`) call each builtin as
+  `\builtin` and start each line with a mark that is new for each run: a
+  startup file may have renamed anything. A clash is a report, never an
+  error: `lodge check` exits 0 with one. A test of `Check` sets the system
+  file and the limit with `SetShellForTest`, so it does not read
+  `/etc/bash.bashrc` of the computer it runs on.
 - **Lodge finds a program with `Client.find`, never `exec.LookPath`.** The
   programs Lodge runs get `Options.Env`; `exec.LookPath` reads this
   process's `PATH`, and in a test that is the developer's. The stand-ins for
