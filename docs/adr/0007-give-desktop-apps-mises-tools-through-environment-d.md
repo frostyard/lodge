@@ -21,6 +21,13 @@
   (`30-systemd-environment-d-generator`), run against a throwaway home with
   that line in a `.conf` file, printed `PATH` with the shims directory first.
   A file with only a comment added nothing.
+- systemd reads the files of all its `environment.d` directories in the
+  order of their names, and `/usr/lib/environment.d/99-environment.conf` is
+  a link to `/etc/environment` (`environment.d(5)`, read on 2026-12-31).
+  Observed on GitHub's Ubuntu runner on 2026-12-31 (run 53006354401 of the
+  `CI` workflow): the reader's result held the shims directory first and
+  then a `PATH` that the test had not passed, next to other variables of
+  that runner's `/etc/environment`.
 - Not known: on the owner's machine the session's `PATH` already held the
   shims directory on 2026-12-31. No file in `/etc/profile.d`,
   `/etc/environment.d`, `/usr/lib/environment.d`, `~/.profile` or
@@ -43,6 +50,10 @@ comment.
   system has.
 - Lodge owns one more file, in a directory it shares with the person
   (`~/.config/environment.d`). It does not change the directory.
+- The file's name has to sort after `99-environment.conf`. A name that
+  starts with a lower number is read before `/etc/environment`, and loses
+  its line where that file sets `PATH`.
+  `TestSystemdReadsTheSessionFile` checks the name.
 - Not checked: a real login, and a terminal that has both the shims
   directory on `PATH` and `mise activate`.
 

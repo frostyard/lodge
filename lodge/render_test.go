@@ -119,9 +119,16 @@ func TestGeneratedShellFilesAreValidShell(t *testing.T) {
 }
 
 // TestSystemdReadsTheSessionFile asks systemd's own reader what the session
-// file gives a login: mise's shims first on PATH. On a computer without
-// that reader, the test checks the line itself.
+// file gives a login: mise's shims first on PATH, before the PATH the
+// computer already sets. On a computer without that reader, the test checks
+// the line itself.
 func TestSystemdReadsTheSessionFile(t *testing.T) {
+	// systemd reads the files of all its directories in the order of their
+	// names, and 99-environment.conf is /etc/environment. Where that file
+	// sets PATH, as on Ubuntu, a file read before it would lose its line.
+	if name := filepath.Base(sessionFile); name <= "99-environment.conf" {
+		t.Fatalf("systemd would read %s before /etc/environment, which can set PATH and drop the shims", name)
+	}
 	files := render(Choices{Version: 1, Tools: []string{"node"}}, mustCatalog(t))
 	const line = "PATH=$HOME/.local/share/mise/shims:$PATH\n"
 	if !strings.HasSuffix(files[srcSessionFile], line) {
@@ -146,9 +153,14 @@ func TestSystemdReadsTheSessionFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%s: %v", reader, err)
 	}
-	want := "PATH=" + home + "/.local/share/mise/shims:/usr/bin:/bin"
-	if !slices.Contains(strings.Split(strings.TrimSpace(string(out)), "\n"), want) {
-		t.Fatalf("systemd reads %q from the session file, want the line %q", out, want)
+	// What follows the shims is the PATH that systemd had by then: the
+	// one of this command, or the one /etc/environment sets.
+	want := "PATH=" + home + "/.local/share/mise/shims:"
+	found := slices.ContainsFunc(strings.Split(string(out), "\n"), func(line string) bool {
+		return strings.HasPrefix(line, want) && len(line) > len(want)
+	})
+	if !found {
+		t.Fatalf("systemd reads %q from the session file, want a line that starts with %q", out, want)
 	}
 }
 

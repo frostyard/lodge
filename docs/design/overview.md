@@ -293,6 +293,10 @@ Each of these cost a failed prototype run:
   `mise which chezmoi` for the program, or take it from `LODGE_TEST_CHEZMOI`.
 - **A `README.md` in the root of a chezmoi repo becomes `~/README.md`.** A
   file whose name starts with a dot does not.
+- **systemd reads `environment.d` files in the order of their names, and
+  `/etc/environment` as `99-environment.conf`.** On GitHub's Ubuntu runner
+  that file sets `PATH`. `lodge.conf` is read after it, so the shims come
+  first; a name such as `60-lodge.conf` would lose its line (ADR-0007).
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
