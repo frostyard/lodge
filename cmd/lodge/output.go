@@ -48,8 +48,16 @@ func failure(err error, res *sdk.Result) error {
 // explain adds to err what the person can do next. Each piece of advice is
 // a line of its own.
 func explain(err error, res *sdk.Result) error {
-	saved := res != nil && res.Commit != "" && !res.DryRun
-	if saved {
+	var send *sdk.SendError
+	synced := res != nil && res.Sync != nil
+	// A sync that failed after it received changes failed in the apply,
+	// unless the sending failed.
+	received := synced && len(res.Sync.Received) > 0 && !res.DryRun && !errors.As(err, &send)
+	saved := res != nil && !synced && res.Commit != "" && !res.DryRun
+	switch {
+	case received:
+		err = fmt.Errorf("the changes from %s are in your setup repo, but this computer is not in line with them yet: %w", res.Sync.Remote, err)
+	case saved:
 		err = fmt.Errorf("the change is saved in your setup repo (%s), but this computer is not in line with it yet: %w", short(res.Commit), err)
 	}
 	var conflict *sdk.ConflictError
@@ -58,8 +66,22 @@ func explain(err error, res *sdk.Result) error {
 	var unknown *sdk.UnknownToolError
 	var missing *sdk.MissingProgramError
 	var notHere *sdk.NotInstalledError
+	var diverged *sdk.DivergedError
 	var advice string
 	switch {
+	case errors.As(err, &diverged) && len(diverged.Files) > 0:
+		advice = "Change those lines here so that both computers have the same, `lodge save`, and run this again"
+		if synced {
+			advice += fmt.Sprintf(". In your setup repo, `git diff HEAD origin/%s` shows both versions", res.Sync.Branch)
+		}
+	case errors.As(err, &diverged):
+		advice = "Make the same choice here that the other computer made, such as with `lodge install <tool> --version <version>`, and run this again"
+	case errors.As(err, &send):
+		advice = "Your changes are still in your setup repo: `lodge sync` tries again"
+	case errors.Is(err, sdk.ErrNoRemote):
+		advice = "`lodge sync --to <address>` keeps it in a Git repo that you made for it, such as a new private repo on GitHub"
+	case errors.Is(err, sdk.ErrUnsaved):
+		advice = "`lodge save` records them, then run this again"
 	case errors.As(err, &notHere) && notHere.With != "":
 		advice = fmt.Sprintf("`lodge add %s` keeps the copy that is here, and `lodge status` lists what is here", notHere.Tool)
 	case errors.As(err, &notHere):
@@ -82,6 +104,8 @@ func explain(err error, res *sdk.Result) error {
 		advice = "`lodge setup` starts one, and `lodge setup <repo>` brings yours to this computer"
 	case errors.Is(err, sdk.ErrHasSetup):
 		advice = "`lodge setup` alone applies it again, and `lodge install <tool>` adds a tool to it"
+	case received:
+		advice = "`lodge apply` tries again, and `lodge sync` then sends your changes"
 	case saved:
 		advice = "`lodge apply` tries again, and `lodge undo` takes the change back"
 	default:
@@ -265,6 +289,47 @@ func undoHeadline(res *sdk.Result) string {
 	return "Reversed the last change. A tool that is installed stays installed, and a file of yours stays as it is."
 }
 
+// syncHeadline says what a sync received and sent, with the subject of
+// each change.
+func syncHeadline(res *sdk.Result) string {
+	rep := res.Sync
+	var lines []string
+	list := func(title string, changes []sdk.Change) {
+		lines = append(lines, title)
+		for _, ch := range changes {
+			lines = append(lines, "  "+ch.Subject)
+		}
+	}
+	switch {
+	case res.DryRun && rep.First:
+		list(fmt.Sprintf("Would send your setup to %s, which holds none yet: %s.", rep.Remote, count(len(rep.Sent), "change")), nil)
+	case res.DryRun && rep.Behind:
+		lines = append(lines, fmt.Sprintf("%s holds changes that this computer does not have. A dry run does not fetch them, so it cannot say what they are.", rep.Remote))
+		if len(rep.Sent) > 0 {
+			list(fmt.Sprintf("Would then send %s of this computer:", count(len(rep.Sent), "change")), rep.Sent)
+		}
+	case res.DryRun && len(rep.Sent) > 0:
+		list(fmt.Sprintf("Would send %s to %s:", count(len(rep.Sent), "change"), rep.Remote), rep.Sent)
+	case rep.First:
+		lines = append(lines,
+			fmt.Sprintf("Your setup is now at %s, with %s.", rep.Remote, count(len(rep.Sent), "change")),
+			"Anyone who can read that Git repo can read the files in your setup.")
+	case len(rep.Received)+len(rep.Sent) == 0:
+		lines = append(lines, fmt.Sprintf("Nothing is new here or at %s.", rep.Remote))
+	default:
+		if len(rep.Received) > 0 {
+			list(fmt.Sprintf("Received %s from %s:", count(len(rep.Received), "change"), rep.Remote), rep.Received)
+		}
+		if rep.Combined {
+			lines = append(lines, "This computer had changes too, so Lodge put both together.")
+		}
+		if len(rep.Sent) > 0 {
+			list(fmt.Sprintf("Sent %s to %s:", count(len(rep.Sent), "change"), rep.Remote), rep.Sent)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // writeResult prints what a call did, or what a dry run found it would do.
 func writeResult(w io.Writer, home string, res *sdk.Result, headline string) error {
 	var b strings.Builder
@@ -437,6 +502,12 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 			keepable = append(keepable, wrapList(installerName(installer)+": ", names)...)
 		}
 	}
+	var unsent []string
+	for _, ch := range st.Unsent {
+		unsent = append(unsent, ch.Subject)
+	}
+	section(fmt.Sprintf("These changes are not at %s yet:", st.Remote), unsent,
+		"`lodge sync` sends them.")
 	section("On this computer and not in your setup:", keepable,
 		"`lodge add <tool>` keeps one in your setup.")
 	section("Lodge does not take these yet, so they stay outside your setup:", others,
@@ -542,6 +613,30 @@ type resultDocument struct {
 	Unsaved         []string         `json:"unsaved,omitzero"`
 	Missing         []string         `json:"missing,omitzero"`
 	ScriptOutput    string           `json:"script_output,omitzero"`
+	Sync            *syncDocument    `json:"sync,omitzero"`
+}
+
+type changeDocument struct {
+	Commit  string `json:"commit"`
+	Subject string `json:"subject"`
+}
+
+func changeDocuments(changes []sdk.Change) []changeDocument {
+	docs := []changeDocument{}
+	for _, ch := range changes {
+		docs = append(docs, changeDocument{Commit: ch.Commit, Subject: ch.Subject})
+	}
+	return docs
+}
+
+type syncDocument struct {
+	Remote   string           `json:"remote"`
+	Branch   string           `json:"branch"`
+	First    bool             `json:"first"`
+	Combined bool             `json:"combined"`
+	Behind   bool             `json:"behind"`
+	Received []changeDocument `json:"received"`
+	Sent     []changeDocument `json:"sent"`
 }
 
 func newResultDocument(res *sdk.Result) resultDocument {
@@ -573,6 +668,12 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	for _, b := range res.Backups {
 		doc.Backups = append(doc.Backups, backupDocument{Path: b.Path, Copy: b.Copy})
 	}
+	if rep := res.Sync; rep != nil {
+		doc.Sync = &syncDocument{
+			Remote: rep.Remote, Branch: rep.Branch, First: rep.First, Combined: rep.Combined, Behind: rep.Behind,
+			Received: changeDocuments(rep.Received), Sent: changeDocuments(rep.Sent),
+		}
+	}
 	return doc
 }
 
@@ -591,6 +692,9 @@ type statusDoc struct {
 	// The two lists below do not count for Clean.
 	NotInSetup []installedDocument `json:"not_in_setup"`
 	Copies     []copyDocument      `json:"copies"`
+	// Remote is empty for a setup that syncs with no Git repo.
+	Remote string           `json:"remote"`
+	Unsent []changeDocument `json:"unsent"`
 }
 
 // statusDocument returns st as the JSON document. Every list is present,
@@ -616,6 +720,8 @@ func statusDocument(st *sdk.Status, source string) statusDoc {
 		Uncommitted: list(st.Uncommitted),
 		NotInSetup:  []installedDocument{},
 		Copies:      copyDocuments(st.Copies),
+		Remote:      st.Remote,
+		Unsent:      changeDocuments(st.Unsent),
 	}
 	for _, t := range st.NotInSetup {
 		doc.NotInSetup = append(doc.NotInSetup, installedDocument{Name: t.Name, Installer: t.Installer, Version: t.Version, Keepable: t.Keepable})

@@ -10,8 +10,8 @@ the repo with plain chezmoi and Git.
 Phase 1 of the [roadmap](../plans/roadmap.md#phase-1--the-engine-medium)
 built it, with three catalog tools. Phase 2 added the choice of installer
 and version, the dry run, the check of chezmoi's configuration, tools
-outside the catalog, and the person's own files with the scan for secrets.
-The
+outside the catalog, the person's own files with the scan for secrets, the
+tools that are on a computer already, and the sync with a Git repo. The
 [design overview](../design/overview.md) describes the whole design: a key,
 file or command that only the design names is not part of this contract yet.
 
@@ -147,8 +147,8 @@ The two entries in the person's files are:
 
 Every call below except `HasSetup` and `Entry` reads chezmoi's configuration
 first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
-`RemoveFile`, `Save`, `Undo` and `Apply` then take the lock, unless the call
-is a dry run.
+`RemoveFile`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
+the call is a dry run.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
@@ -161,14 +161,15 @@ is a dry run.
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes the files and runs the install script | none |
-| `Status()` | Compares the home directory with the setup, and lists what the installers hold outside it (rule 34); changes nothing | none |
+| `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
+| `Status()` | Compares the home directory with the setup, and lists what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
-`install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `save` or
-`undo <short hash>`. A path is relative to the home directory. `AddTool`
-makes a commit of kind `install <tool>`.
+`install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `save`,
+`undo <short hash>` or `sync`. A path is relative to the home directory.
+`AddTool` makes a commit of kind `install <tool>`.
 
 | `Result` field | Holds |
 | --- | --- |
@@ -181,11 +182,15 @@ makes a commit of kind `install <tool>`.
 | `Backups` | The copy of each file that the call changed or replaced |
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
 | `ScriptOutput` | What the install script printed, on both streams |
+| `Sync` | What `Sync` did, or would do in a dry run: the `Remote` address and the `Branch`; `First`, when that repo held no setup yet; the commits `Received` and `Sent`, oldest first, each with its `Commit` and `Subject`; `Combined`, when `Sync` put the changes of both sides together; and `Behind`, in a dry run, when that repo holds changes that this computer does not have |
 | `DryRun` | `true` when the call only checked and reported |
 | `Would` | What a dry run found the call would write: paths relative to the home directory, in order, then `install script` when the script would run |
 
 A call that returns a `Result` with a `Commit` and an error saved the change
-in the repo, but did not bring this computer in line (rule 10).
+in the repo, but did not bring this computer in line (rule 10). A `Sync`
+that returns a `Result` with commits in `Sync.Received` and an error brought
+those commits into the repo. With a `*SendError` it also applied them; with
+any other error this computer is not in line with them yet (rule 42).
 
 | Error | Means |
 | --- | --- |
@@ -194,6 +199,10 @@ in the repo, but did not bring this computer in line (rule 10).
 | `ErrNoChange` | The setup already holds the tool that way, `AddTool` was asked for a tool of the setup, the tool is not in the setup, the file is already in the setup or is not in it, or no file has an edit to save |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
+| `ErrNoRemote` | `Sync` was called without `To` for a setup that syncs with no repo (rule 37) |
+| `ErrUnsaved` | `Sync` found a file of the person's with an edit that `Save` has not recorded; the error names each (rule 41) |
+| `*DivergedError` | This computer and the repo at `Remote` both changed the same thing in two ways: `Choices` names what, such as `the version of node`, or `Files` names the person's files, relative to the home directory (rule 40) |
+| `*SendError` | The repo at `Remote` did not take this computer's commits; `Err` holds Git's failure (rule 42) |
 | `*UnknownToolError` | The catalog has no tool of that name, and neither has an installer that Lodge could ask; `Asked` names the installers that have no such tool (rule 24) |
 | `*NotInstalledError` | `AddTool` found no installer that holds the tool on this computer, or `With` names one that does not; `Tool` and `With` name them (rule 36) |
 | `*MissingProgramError` | chezmoi or Git is not on the `PATH`; `Program` names it (rule 26) |
@@ -214,6 +223,8 @@ in the repo, but did not bring this computer in line (rule 10).
 | `NotLoaded` | The person's files that no longer hold Lodge's entry |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
 | `NotInSetup` | The tools that an installer holds on this computer and that the setup does not have, each with its `Name`, `Installer`, `Version` and `Keepable` (rule 34). They do not count for `Clean`. |
+| `Remote` | The address of the Git repo that the setup syncs with, or nothing |
+| `Unsent` | The commits here that the repo at `Remote` did not have when this computer last talked to it, oldest first, each with its `Commit` and `Subject` (rule 44) |
 | `Copies` | The copies of the setup's tools that the setup does not install, each with the `Tool`, the `Installer` that holds the copy, the `Name` that installer knows it by and the `Version` (rule 34). They do not count for `Clean`. |
 
 ## Rules
@@ -255,17 +266,20 @@ the pinned chezmoi against temporary home directories. The
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
-   `RemoveFile`, `Save` and `Undo` each make one commit. Each refuses to start when the repo has changes that are not
-   committed, and leaves them
-   (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
+   `RemoveFile`, `Save` and `Undo` each make one commit. `Sync` makes one
+   when it puts the changes of two computers together, and none otherwise.
+   Each refuses to start when the repo has changes that are not committed,
+   and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
 9. **Undo reverses a change to the tools or to the list of files.** It
    reverses a commit of kind `install`, `remove`, `add`, `forget` or `undo`.
    The reversal of an `add` or a `forget` leaves the file on this computer
    as it is. It returns `ErrCannotUndo` for the start of the setup,
    for a `save` (that would write over the person's file with older
-   content), and for a commit without the trailer
+   content), for a `sync` (the commit joins the changes of two computers),
+   and for a commit without the trailer
    (`TestUndoRefusesWhatItCannotReverse`, `TestUndoTwiceBringsTheToolBack`,
-   `TestUndoReversesAFileChange`).
+   `TestUndoReversesAFileChange`,
+   `TestSyncPutsTheChangesOfTwoComputersTogether`).
 10. **A failed install keeps the change.** Lodge applies files first, then
     the install script. When the script fails, the call returns its `Result`
     with the commit and a `*CommandError`; `Status` lists `install script`
@@ -501,6 +515,85 @@ the pinned chezmoi against temporary home directories. The
       (`TestAddToolRefusesWhatItCannotKeep`,
       `TestAddToolInstallsNothingNew`,
       `TestAddToolKeepsAToolWithTheInstallerThatHoldsIt`).
+37. **A setup syncs with one Git repo**
+    ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)): the
+    remote `origin` of the setup repo, on the branch that the repo is on.
+    `Setup` with `From` gives it. `Sync` with `To` gives it to a setup that
+    has none, and returns `ErrNoRemote` for such a setup without `To`.
+    - `Sync` refuses a `To` that is not the address the setup has. It
+      refuses one that starts with a dash, has a control character, has a
+      space at either end, or is a relative path.
+    - It refuses a repo that has branches and none with the name of the
+      setup's branch, and a repo whose branch shares no commit with the
+      setup.
+    - A `Sync` with `To` that is refused or fails leaves the setup repo
+      without a remote, and the other repo as it was
+      (`TestSyncSendsASetupToAnEmptyRepo`,
+      `TestSyncRefusesAnAddressItCannotUse`).
+38. **`Sync` receives, applies and sends** (ADR-0012). When only the other
+    repo has new commits, the setup repo moves forward to them. `Sync` then
+    applies as `Apply` does, and sends the commits of this computer with
+    `git push`, without `--force`. `Result.Sync` lists both. A `Sync` with
+    nothing new on either side changes nothing. After each computer has
+    synced, both have the same setup
+    (`TestSyncSendsASetupToAnEmptyRepo`,
+    `TestSyncBringsAChangeToTheOtherComputer`).
+39. **`Sync` puts the changes of two computers together** (ADR-0012). When
+    both sides have new commits, it makes one merge commit with the kind
+    `sync`.
+    - Git merges the person's own files.
+    - Lodge merges `.lodge.toml` from the last commit that both sides have:
+      `tools` by name, each key of `[installer]` and `[versions]`, and
+      `name` and `email` of `[git]`. A value that one side changed is that
+      side's; a value that both changed in the same way is that.
+    - Lodge's files are written again from the merged choices (rule 12).
+    - `Result.Commit` and `Result.Subject` are the merge commit's, and
+      `Sync.Combined` is `true`
+      (`TestSyncPutsTheChangesOfTwoComputersTogether`,
+      `TestMergeChoicesTakesEachSidesChange`).
+40. **A clash stops `Sync`** (ADR-0012). When both sides changed one value
+    of `.lodge.toml` in two ways, or Git cannot merge a file of the
+    person's, `Sync` returns a `*DivergedError`. It makes no commit, and the
+    working tree of the repo and the home directory are as they were. The
+    repo has the other side's commits under `refs/remotes/origin/`
+    (`TestSyncStopsWhenBothChangedTheSameThing`,
+    `TestMergeChoicesTakesEachSidesChange`).
+41. **`Sync` sends only what is saved and scanned** (ADR-0012,
+    [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)). It
+    returns `ErrUnsaved` while a file of the person's has an edit that
+    `Save` has not recorded. When this computer has commits to send, it
+    scans the person's files that are on this computer, as rule 29 does,
+    before it talks to the other repo; `SkipSecretScan` skips the scan. A
+    computer with nothing to send is not scanned
+    (`TestSyncStartsOnlyWhenEditsAreSaved`, `TestSyncScansWhatItSends`).
+42. **What `Sync` received stays when a later step fails** (ADR-0012).
+    - A `.lodge.toml` on the other side that this Lodge cannot read stops
+      `Sync` before the repo here moves
+      (`TestSyncRefusesASetupThatThisLodgeCannotRead`).
+    - When the apply stops, such as with a `*ConflictError`, `Sync` returns
+      its `Result` with `Sync.Received`. The repo has the commits, `Status`
+      lists what is pending, and `Apply` or `Setup` with `ReplaceExisting`
+      finishes (`TestSyncStopsAtAFileInTheWay`).
+    - When the other repo does not take the push, `Sync` returns a
+      `*SendError`. The commits stay in the repo here, `Status.Unsent`
+      lists them, and the next `Sync` sends them
+      (`TestSyncKeepsChangesThatTheRepoDoesNotTake`).
+43. **A dry run of `Sync` fetches nothing, and Git never asks** (ADR-0012).
+    A dry run makes the checks of rules 37 and 41, asks the other repo for
+    its branches with `git ls-remote`, and reports what it would send. When
+    the other repo's last commit is not in the history here, it sets
+    `Sync.Behind`. It adds no remote. Every Git call that talks to the other
+    repo runs with `GIT_TERMINAL_PROMPT=0`
+    (`TestADryRunOfASyncChangesNothing`, `TestSyncNeverLetsGitAsk`).
+44. **`Status` lists the commits that are not sent** (ADR-0012), from the
+    repo's own record of the last sync: every commit, for a setup with a
+    remote that it never talked to. It talks to no other repo. A setup
+    without a remote has no `Remote` and no `Unsent`. The list does not
+    count for `Clean`
+    (`TestSyncSendsASetupToAnEmptyRepo`,
+    `TestSyncBringsAChangeToTheOtherComputer`,
+    `TestSyncKeepsChangesThatTheRepoDoesNotTake`,
+    `TestStatusListsEveryChangeForARepoItNeverTalkedTo`).
 
 ## Not covered yet
 
@@ -526,8 +619,10 @@ the pinned chezmoi against temporary home directories. The
   and a link.
 - Nothing keeps a file that rule 29 refuses by name, and the setup holds no
   encrypted file.
-- Not scanned: what the repo holds already, and a repo that `Setup` brings
-  with `From`.
+- Not scanned: what the repo holds already, a repo that `Setup` brings
+  with `From`, and what `Sync` receives. `Sync` scans the files as they are
+  on this computer: not an earlier commit, and not a file of the person's
+  that is deleted here and still in the repo.
 - A dry run of `AddFile` does not say whether the file's permissions would
   change.
 - `RemoveFile` leaves a folder in the repo's working tree that has no file
@@ -536,7 +631,15 @@ the pinned chezmoi against temporary home directories. The
 - A dry run does not list the packages that the install script would
   install.
 - A deleted file of the person's cannot be saved as a deletion.
-- Nothing pushes or pulls the repo.
+- `Sync` works with one remote, `origin`, and one branch. It does not
+  create a repo at a Git host, and does not change the address.
+- A dry run of `Sync` does not see a clash, or a repo whose branch has
+  another history: both need the other repo's commits.
+- `Sync` does not run the install script when it received nothing; `Apply`
+  does.
+- `Undo` does not reverse a `sync` commit.
+- Not checked: `Sync` with a repo over SSH or HTTPS. The tests use repos in
+  a directory of the same computer.
 - Not checked: chezmoi settings other than the six of rule 19, such as
   hooks, `umask`, `scriptEnv`, `interpreters` and `encryption`; and a custom
   `XDG_CONFIG_HOME`.
@@ -555,7 +658,8 @@ the pinned chezmoi against temporary home directories. The
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
-  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
+  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
+  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

@@ -317,6 +317,8 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 		return nil, fmt.Errorf("%w: the setup has no change yet", ErrCannotUndo)
 	case changeSave:
 		return nil, fmt.Errorf("%w: the last change saved your own edits, and Lodge does not take those back", ErrCannotUndo)
+	case changeSync:
+		return nil, fmt.Errorf("%w: the last change put the changes of two computers together, and Lodge does not take that apart", ErrCannotUndo)
 	default:
 		return nil, fmt.Errorf("%w: Lodge did not make the last commit in your setup repo (%s %s)", ErrCannotUndo, short, last)
 	}
@@ -431,6 +433,13 @@ type Status struct {
 	// install: one that the other installer holds, and one that mise's own
 	// config asks for. They do not count for Clean.
 	Copies []SecondCopy
+	// Remote is the address of the Git repo that the setup syncs with, or
+	// empty when it is only on this computer.
+	Remote string
+	// Unsent are the changes here that Remote did not have when this
+	// computer last talked to it, oldest first. Status does not ask Remote.
+	// They do not count for Clean: Sync sends them.
+	Unsent []Change
 }
 
 // InstallScript is the entry in Status.Pending and Result.Would for the
@@ -496,6 +505,14 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 	}
 	if st.NotInSetup, st.Copies, err = c.inventory(ctx, choices, cat); err != nil {
 		return nil, err
+	}
+	if st.Remote = c.remoteAddress(ctx); st.Remote != "" {
+		// A repo that is not on a branch has nothing that Sync sends.
+		if branch, err := c.branch(ctx); err == nil {
+			if st.Unsent, err = c.unsent(ctx, "refs/remotes/"+remoteName+"/"+branch); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return st, nil
 }

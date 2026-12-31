@@ -31,6 +31,7 @@ what it would do without changing anything.`,
 		newSaveCmd(),
 		newUndoCmd(),
 		newApplyCmd(),
+		newSyncCmd(),
 	)
 	return root
 }
