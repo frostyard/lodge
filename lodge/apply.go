@@ -1,0 +1,353 @@
+package lodge
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+)
+
+// ConflictError lists files that stop a change. Nothing in the home
+// directory or the setup repo was changed when it is returned.
+type ConflictError struct {
+	// Existing are files that chezmoi never wrote and that the setup would
+	// replace or remove. Paths are relative to the home directory.
+	Existing []string
+	// Edited are Lodge's own files that someone changed by hand.
+	Edited []string
+}
+
+func (e *ConflictError) Error() string {
+	var parts []string
+	if len(e.Existing) > 0 {
+		parts = append(parts, "these files already exist and would be replaced: "+strings.Join(e.Existing, ", "))
+	}
+	if len(e.Edited) > 0 {
+		parts = append(parts, "these Lodge files were changed by hand: "+strings.Join(e.Edited, ", "))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// statusEntry is one line of `chezmoi status`.
+type statusEntry struct {
+	// last is how the file differs from what chezmoi last wrote: ' ' when
+	// it does not, or when chezmoi never wrote it.
+	last byte
+	// target is what an apply would do: 'A' add, 'M' modify, 'D' delete,
+	// 'R' run a script, ' ' nothing.
+	target byte
+	// path is relative to the home directory, with forward slashes.
+	path string
+}
+
+func parseStatus(out string) ([]statusEntry, error) {
+	var entries []statusEntry
+	for line := range strings.Lines(out) {
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
+			continue
+		}
+		if len(line) < 4 || line[2] != ' ' {
+			return nil, fmt.Errorf("unexpected line in chezmoi status: %q", line)
+		}
+		entries = append(entries, statusEntry{last: line[0], target: line[1], path: line[3:]})
+	}
+	return entries, nil
+}
+
+// managed lists the targets chezmoi manages, as absolute paths.
+func (c *Client) managed(ctx context.Context, include string) ([]string, error) {
+	out, err := c.cz(ctx, "managed", "--include="+include, "--path-style=absolute")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for line := range strings.Lines(out) {
+		if line = strings.TrimRight(line, "\r\n"); line != "" {
+			paths = append(paths, line)
+		}
+	}
+	return paths, nil
+}
+
+// targets returns what Lodge lets chezmoi apply: every managed file, Lodge's
+// own directory, and each managed directory that does not exist yet.
+//
+// A managed directory that already exists is left out, because chezmoi
+// would change its permissions to its own default: with a plain
+// `chezmoi apply`, a ~/.config of mode 0700 becomes 0775 under umask 0002.
+// Lodge never changes a directory it did not create.
+func (c *Client) targets(ctx context.Context) ([]string, error) {
+	dirs, err := c.managed(ctx, "dirs")
+	if err != nil {
+		return nil, err
+	}
+	files, err := c.managed(ctx, "files,symlinks")
+	if err != nil {
+		return nil, err
+	}
+	own := c.abs(lodgeDir)
+	var out []string
+	for _, dir := range dirs {
+		if dir == own {
+			out = append(out, dir)
+			continue
+		}
+		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+			out = append(out, dir)
+		}
+	}
+	return append(out, files...), nil
+}
+
+// abs returns the absolute path of rel, a path relative to the home
+// directory with forward slashes.
+func (c *Client) abs(rel string) string {
+	return filepath.Join(c.home, filepath.FromSlash(rel))
+}
+
+// written returns the targets that chezmoi's state says it wrote, as a set
+// of absolute paths.
+func (c *Client) written(ctx context.Context) (map[string]bool, error) {
+	out, err := c.cz(ctx, "state", "dump", "--format=json")
+	if err != nil {
+		return nil, err
+	}
+	var state struct {
+		EntryState map[string]json.RawMessage `json:"entryState"`
+	}
+	if err := json.Unmarshal([]byte(out), &state); err != nil {
+		return nil, fmt.Errorf("read chezmoi's state: %w", err)
+	}
+	set := make(map[string]bool, len(state.EntryState))
+	for path := range state.EntryState {
+		set[path] = true
+	}
+	return set, nil
+}
+
+// lodgeOwned reports whether the target path, relative to the home
+// directory, is one of the files that Lodge generates.
+func lodgeOwned(rel string) bool {
+	return rel == miseFile || rel == sessionFile || rel == lodgeDir || strings.HasPrefix(rel, lodgeDir+"/")
+}
+
+// findings is how the home directory differs from the setup. Its paths are
+// relative to the home directory unless it says otherwise.
+type findings struct {
+	// targets is what an apply may write, as absolute paths.
+	targets []string
+	// unsaved are the person's own files, edited since chezmoi wrote them.
+	unsaved []string
+	// missing are the person's own files, deleted since chezmoi wrote them.
+	missing []string
+	// edited are Lodge's files, changed by hand since chezmoi wrote them.
+	edited []string
+	// existing are files chezmoi never wrote that an apply would replace
+	// or remove.
+	existing []string
+	// restore are targets that an apply writes without asking: Lodge's
+	// files that were deleted, and Lodge's directory.
+	restore []string
+	// pending are changes that come from the setup repo, not from this
+	// computer.
+	pending []string
+}
+
+// inspect compares the home directory with the setup. It changes nothing.
+func (c *Client) inspect(ctx context.Context) (findings, error) {
+	var f findings
+	var err error
+	if f.targets, err = c.targets(ctx); err != nil {
+		return f, err
+	}
+	if len(f.targets) == 0 {
+		return f, nil
+	}
+	out, err := c.cz(ctx, append([]string{"status", "--exclude=scripts"}, f.targets...)...)
+	if err != nil {
+		return f, err
+	}
+	entries, err := parseStatus(out)
+	if err != nil {
+		return f, err
+	}
+	written, err := c.written(ctx)
+	if err != nil {
+		return f, err
+	}
+	for _, e := range entries {
+		info, statErr := os.Lstat(c.abs(e.path))
+		exists := statErr == nil
+		if statErr != nil && !errors.Is(statErr, fs.ErrNotExist) {
+			return f, statErr
+		}
+		own := lodgeOwned(e.path)
+		switch {
+		case exists && info.IsDir():
+			// Only Lodge's own directory can be here: targets leaves out
+			// every other directory that exists.
+			f.restore = append(f.restore, e.path)
+		case e.last == 'D' && own:
+			f.restore = append(f.restore, e.path)
+		case e.last == 'D':
+			f.missing = append(f.missing, e.path)
+		case e.last != ' ' && own:
+			f.edited = append(f.edited, e.path)
+		case e.last != ' ':
+			f.unsaved = append(f.unsaved, e.path)
+		case exists && e.target != 'A' && !written[c.abs(e.path)]:
+			f.existing = append(f.existing, e.path)
+		default:
+			f.pending = append(f.pending, e.path)
+		}
+	}
+	return f, nil
+}
+
+// conflict returns the *ConflictError for f, or nil when nothing is in the
+// way.
+func (f findings) conflict() error {
+	if len(f.existing) == 0 && len(f.edited) == 0 {
+		return nil
+	}
+	return &ConflictError{Existing: f.existing, Edited: f.edited}
+}
+
+// apply brings the home directory in line with the setup repo, in two
+// steps: files first, then the install script.
+//
+// The first step runs with --less-interactive and --error-on-conflict, so
+// chezmoi stops instead of replacing a file it did not write. With
+// --less-interactive, chezmoi also refuses to run a changed run_onchange
+// script, so the script runs in a second step without it.
+//
+// The person's own files with edits that are not saved stay as they are.
+// A file that is in the way stops the apply with a *ConflictError, unless
+// replace is set: then Lodge copies it to the backup directory and writes
+// over it.
+func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
+	f, err := c.inspect(ctx)
+	if err != nil {
+		return err
+	}
+	res.Unsaved, res.Missing = f.unsaved, f.missing
+
+	force := slices.Clone(f.restore)
+	keep := slices.Concat(f.unsaved, f.missing)
+	if conflict := f.conflict(); conflict != nil {
+		if !replace {
+			return conflict
+		}
+		for _, rel := range slices.Concat(f.existing, f.edited) {
+			b, err := c.backup(rel)
+			if err != nil {
+				return err
+			}
+			res.Backups = append(res.Backups, b)
+			force = append(force, rel)
+		}
+	}
+	if replace {
+		// The person asked for the setup's files: bring back the ones
+		// they deleted.
+		force = append(force, f.missing...)
+		res.Missing, keep = nil, f.unsaved
+	}
+	if len(force) > 0 {
+		args := []string{"apply", "--force", "--recursive=false", "--exclude=scripts"}
+		for _, rel := range force {
+			args = append(args, c.abs(rel))
+		}
+		if _, err := c.cz(ctx, args...); err != nil {
+			return fmt.Errorf("replace the files: %w", err)
+		}
+	}
+
+	targets := slices.DeleteFunc(slices.Clone(f.targets), func(t string) bool {
+		return slices.ContainsFunc(keep, func(rel string) bool { return c.abs(rel) == t })
+	})
+	if len(targets) > 0 {
+		args := append([]string{"apply", "--less-interactive", "--error-on-conflict", "--exclude=scripts"}, targets...)
+		if _, err := c.cz(ctx, args...); err != nil {
+			return fmt.Errorf("apply the files: %w", err)
+		}
+	}
+	out, err := c.cz(ctx, "apply", "--include=scripts", "--error-on-conflict")
+	res.ScriptOutput = out
+	if err != nil {
+		return fmt.Errorf("run the install script: %w", err)
+	}
+	return nil
+}
+
+// lock takes the setup's lock, so the command and the window cannot change
+// the repo at the same time. The kernel releases it when the process ends.
+func (c *Client) lock() (unlock func(), err error) {
+	path := c.abs(lockFile)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, ErrLocked
+		}
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return func() { _ = f.Close() }, nil
+}
+
+// Backup is a copy that Lodge made of a file before it changed the file.
+type Backup struct {
+	// Path is the file, relative to the home directory.
+	Path string
+	// Copy is the absolute path of the copy.
+	Copy string
+}
+
+// backup copies the file at rel (relative to the home directory) into the
+// backup directory of this moment.
+func (c *Client) backup(rel string) (Backup, error) {
+	src := c.abs(rel)
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return Backup{}, err
+	}
+	info, err := os.Stat(src)
+	if err != nil {
+		return Backup{}, err
+	}
+	stamp := c.now().UTC().Format("20060102T150405Z")
+	first := filepath.Join(c.abs(backupDir), stamp, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(first), 0o700); err != nil {
+		return Backup{}, err
+	}
+	// Two backups of one file in the same second get numbered names.
+	dst := first
+	for n := 1; ; n++ {
+		f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+		if errors.Is(err, fs.ErrExist) {
+			dst = fmt.Sprintf("%s.%d", first, n)
+			continue
+		}
+		if err != nil {
+			return Backup{}, err
+		}
+		_, werr := f.Write(data)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		return Backup{Path: rel, Copy: dst}, werr
+	}
+}

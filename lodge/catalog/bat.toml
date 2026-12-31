@@ -1,0 +1,4 @@
+name = "bat"
+about = "Show a file with colours and line numbers"
+package = "bat"
+installer = "brew"

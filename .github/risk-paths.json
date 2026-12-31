@@ -48,6 +48,11 @@
       "why": "governance: the vendored risk-path validator and matcher, and README checker"
     },
     {
+      "glob": "lodge/**",
+      "level": "L2",
+      "why": "destructive operations: the engine writes to the home directory and the setup repo through chezmoi and Git"
+    },
+    {
       "glob": "mise.toml",
       "level": "L1",
       "why": "supply chain: the tool pins that CI installs"

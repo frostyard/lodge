@@ -1,0 +1,6 @@
+name = "node"
+about = "The Node.js runtime"
+package = "node"
+installer = "mise"
+language = true
+version = "lts"

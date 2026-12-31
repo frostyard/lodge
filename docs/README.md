@@ -19,6 +19,7 @@ Docs are split by the question they answer:
 - [0004 — Keep the setup in one fixed chezmoi layout](adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md)
 - [0005 — Install everyday tools with Homebrew and languages with mise](adr/0005-install-with-homebrew-first-and-mise-for-languages.md)
 - [0006 — Write Lodge in Go, with one package behind the command and the window](adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
+- [0007 — Give desktop apps mise's tools through environment.d](adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)
 
 ### Org-wide decisions
 
@@ -39,7 +40,9 @@ Docs are split by the question they answer:
 
 ### Specs
 
-*(none yet)*
+- [The setup repo and the engine](specs/setup-repo.md) — `.lodge.toml`, the
+  repo layout, the generated files, what each call does, and the test for
+  each rule
 
 ### Plans
 
