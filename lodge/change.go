@@ -78,36 +78,42 @@ type InstallOptions struct {
 	Version string
 }
 
-// Install puts a catalog tool in the setup, commits the change and applies
-// it, which installs the tool.
+// Install puts a tool in the setup, commits the change and applies it,
+// which installs the tool. The tool is a catalog name, or a name that
+// Homebrew or mise on this computer has: Lodge then asks them, and picks
+// the installer in the order of ADR-0005. A Homebrew alias becomes the
+// formula's name, which Result.Tool reports.
 //
 // For a tool that is already in the setup, Install changes its installer
 // or its version, and returns ErrNoChange when opts asks for what the
 // setup has. It does not uninstall the copy that the other installer left.
 func (c *Client) Install(ctx context.Context, tool string, opts InstallOptions) (*Result, error) {
-	return c.changeTools(ctx, changeInstall, tool, func(choices *Choices, cat catalog) (string, SetupTool, error) {
-		t, ok := cat[tool]
-		if !ok {
-			return "", SetupTool{}, fmt.Errorf("%s is not in the catalog", tool)
-		}
+	return c.changeTools(ctx, changeInstall, func(choices *Choices, cat catalog) (string, SetupTool, error) {
 		if opts.With != "" && opts.With != Brew && opts.With != Mise {
 			return "", SetupTool{}, fmt.Errorf("%q is not an installer: use %q or %q", opts.With, Brew, Mise)
 		}
+		t, err := c.pick(ctx, choices, cat, tool, opts.With)
+		if err != nil {
+			return "", SetupTool{}, err
+		}
+		tool := t.Name
+		_, inCatalog := cat[tool]
 		had := slices.Contains(choices.Tools, tool)
-		before := choices.setupTool(t)
-		if !had {
+		var before SetupTool
+		if had {
+			before = choices.setupTool(choices.tool(cat, tool))
+		} else {
 			choices.Tools = append(choices.Tools, tool)
 		}
-		if opts.With != "" {
+		switch {
+		case !inCatalog:
+			// No catalog entry says who installs it, so the file does.
+			choices.setInstaller(tool, t.Installer)
+		case opts.With == t.Installer:
 			// The file holds only what differs from the catalog.
-			if opts.With == t.Installer {
-				delete(choices.Installer, tool)
-			} else {
-				if choices.Installer == nil {
-					choices.Installer = map[string]string{}
-				}
-				choices.Installer[tool] = opts.With
-			}
+			delete(choices.Installer, tool)
+		case opts.With != "":
+			choices.setInstaller(tool, opts.With)
 		}
 		switch {
 		case choices.installerFor(t) != Mise && opts.Version != "":
@@ -146,12 +152,12 @@ func installSubject(t SetupTool) string {
 // It does not uninstall the tool: Result.Tool says which installer holds
 // it.
 func (c *Client) Remove(ctx context.Context, tool string) (*Result, error) {
-	return c.changeTools(ctx, changeRemove, tool, func(choices *Choices, cat catalog) (string, SetupTool, error) {
+	return c.changeTools(ctx, changeRemove, func(choices *Choices, cat catalog) (string, SetupTool, error) {
 		i := slices.Index(choices.Tools, tool)
 		if i < 0 {
 			return "", SetupTool{}, fmt.Errorf("%w: %s is not in your setup", ErrNoChange, tool)
 		}
-		before := choices.setupTool(cat[tool])
+		before := choices.setupTool(choices.tool(cat, tool))
 		choices.Tools = slices.Delete(choices.Tools, i, i+1)
 		delete(choices.Installer, tool)
 		delete(choices.Versions, tool)
@@ -162,7 +168,7 @@ func (c *Client) Remove(ctx context.Context, tool string) (*Result, error) {
 // changeTools runs one change to the choices: edit, write Lodge's files,
 // commit, apply. edit returns the commit's subject and the tool as the
 // setup holds it: after an install, before a removal.
-func (c *Client) changeTools(ctx context.Context, kind, name string, edit func(*Choices, catalog) (string, SetupTool, error)) (*Result, error) {
+func (c *Client) changeTools(ctx context.Context, kind string, edit func(*Choices, catalog) (string, SetupTool, error)) (*Result, error) {
 	unlock, _, err := c.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -193,7 +199,7 @@ func (c *Client) changeTools(ctx context.Context, kind, name string, edit func(*
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return nil, err
 	}
-	if res.Commit, err = c.commit(ctx, subject, kind+" "+name); err != nil {
+	if res.Commit, err = c.commit(ctx, subject, kind+" "+tool.Name); err != nil {
 		return nil, err
 	}
 	return res, c.apply(ctx, false, res)
@@ -435,7 +441,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		Pending:  slices.Concat(f.pending, f.restore),
 	}
 	for _, name := range choices.Tools {
-		st.Tools = append(st.Tools, choices.setupTool(cat[name]))
+		st.Tools = append(st.Tools, choices.setupTool(choices.tool(cat, name)))
 	}
 	script, err := c.scriptPending(ctx)
 	if err != nil {

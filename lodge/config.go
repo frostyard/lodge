@@ -27,6 +27,9 @@ func (e *ConfigError) Error() string {
 // Lodge leaves every other setting alone, so the person's template data,
 // editor and diff tool keep working.
 func (c *Client) checkConfig(ctx context.Context) error {
+	if err := c.requirePrograms(); err != nil {
+		return err
+	}
 	// No --source and no --destination: this asks what chezmoi itself
 	// would use.
 	out, err := c.run(ctx, c.home, nil, c.chezmoi, "--no-tty", "--no-pager", "--color=false", "dump-config", "--format=json")

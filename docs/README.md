@@ -21,6 +21,7 @@ Docs are split by the question they answer:
 - [0006 — Write Lodge in Go, with one package behind the command and the window](adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
 - [0007 — Give desktop apps mise's tools through environment.d](adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)
 - [0008 — Refuse chezmoi settings that make chezmoi and Lodge disagree](adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
+- [0009 — Ask the installers about a tool outside the catalog, and keep the answer](adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
 
 ### Org-wide decisions
 

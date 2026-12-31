@@ -28,6 +28,9 @@ type Tool struct {
 	Language bool `toml:"language"`
 	// Version is the version mise installs unless the person sets one.
 	Version string `toml:"version"`
+	// Order places the tool's shell lines among the others': a lower
+	// number loads first. An entry has it exactly when it has shell lines.
+	Order int `toml:"order"`
 	// Shell is the content of catalog/<name>.bash, or empty.
 	Shell string `toml:"-"`
 }
@@ -87,6 +90,14 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 		}
 		t.Shell = shell
 		cat[name] = t
+	}
+	for _, name := range slices.Sorted(maps.Keys(cat)) {
+		switch t := cat[name]; {
+		case t.Shell == "" && t.Order != 0:
+			return nil, fmt.Errorf("catalog entry %s.toml has an order and no %s.bash", name, name)
+		case t.Shell != "" && (t.Order < 1 || t.Order > 99):
+			return nil, fmt.Errorf("catalog entry %s.toml: order is %d, want 1 to 99 for an entry with shell lines", name, t.Order)
+		}
 	}
 	return cat, nil
 }

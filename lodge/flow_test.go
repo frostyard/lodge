@@ -181,3 +181,27 @@ func TestSetupChangeSaveUndoAndSecondHome(t *testing.T) {
 		}
 	}
 }
+
+// TestSetupFromARepoOnAHomeWithoutAConfigFolder is the first login of a new
+// account: nothing has created ~/.config yet. chezmoi creates it for its
+// own record while it applies, so Lodge creates it first.
+func TestSetupFromARepoOnAHomeWithoutAConfigFolder(t *testing.T) {
+	ctx := t.Context()
+	a := setUp(t, "bat", "node")
+	b := newHome(t)
+	if b.exists(".config") {
+		t.Fatal("the new home has a ~/.config already, so this test checks nothing")
+	}
+	if _, err := b.Setup(ctx, lodge.SetupOptions{From: a.source}); err != nil {
+		t.Fatalf("Setup from a repo on a home without ~/.config: %v", err)
+	}
+	if mode := b.mode(".config"); mode != 0o700 {
+		t.Fatalf("~/.config has mode %04o, want 0700", mode)
+	}
+	for _, rel := range []string{".config/lodge/Brewfile", ".config/mise/conf.d/lodge.toml", ".config/lodge/shell.bash", ".bashrc", ".gitconfig"} {
+		if a.read(rel) != b.read(rel) {
+			t.Fatalf("%s differs on the second computer:\n%s\nwant\n%s", rel, b.read(rel), a.read(rel))
+		}
+	}
+	b.mustBeClean()
+}

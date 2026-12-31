@@ -2,3 +2,4 @@ name = "zoxide"
 about = "Jump to the folders you use most"
 package = "zoxide"
 installer = "brew"
+order = 90
