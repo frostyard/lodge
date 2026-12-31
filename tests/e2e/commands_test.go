@@ -385,3 +385,63 @@ func TestAChezmoiSettingThatDoesNotFitStopsEveryCommand(t *testing.T) {
 		t.Fatalf("a refused command changed something:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 }
+
+// TestAToolOutsideTheCatalog: Lodge asks Homebrew and mise for a name that
+// its catalog does not have, and says which name it kept.
+func TestAToolOutsideTheCatalog(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup", "--tools", "bat,go")
+	if st := p.status(); !st.Clean || !slices.Equal(st.tools(), []string{"bat brew", "go mise latest"}) {
+		t.Fatalf("status after setup = %+v, want bat from Homebrew and go from mise", st)
+	}
+
+	before := p.snapshot()
+	stdout, _ := p.ok("install", "rg", "--dry-run")
+	mustSay(t, "a dry run", stdout, "Would put ripgrep (Homebrew's name for rg) in your setup. Homebrew would install it.")
+	if after := p.snapshot(); after != before {
+		t.Fatalf("a dry run that asked Homebrew changed something:\n%s\nwant\n%s", after, before)
+	}
+
+	stdout, _ = p.ok("install", "rg")
+	mustSay(t, "install by an alias", stdout, "ripgrep (Homebrew's name for rg) is in your setup. Homebrew installs it.", "Install ripgrep")
+	stdout, _ = p.ok("install", "usage")
+	mustSay(t, "install of a tool that only mise has", stdout, "usage is in your setup. mise installs it, at version latest.")
+	stdout, _ = p.ok("status")
+	mustSay(t, "status", stdout, "It has 4 tools:", "  bat      Homebrew      Show a file", "  ripgrep  Homebrew\n", "  usage    mise, latest\n")
+	if st := p.status(); !st.Clean || !slices.Equal(st.tools(), []string{"bat brew", "go mise latest", "ripgrep brew", "usage mise latest"}) {
+		t.Fatalf("status = %+v, want the four tools", st)
+	}
+
+	_, stderr := p.fails("install", "no-such-tool")
+	mustSay(t, "a tool nobody has", stderr, "no-such-tool is not in the catalog, and neither Homebrew nor mise has a tool of that name",
+		"`brew search <word>` and `mise registry` show the names they know")
+	stdout, _ = p.fails("install", "jq", "--with", "mise", "--json")
+	var doc struct {
+		Error   bool   `json:"error"`
+		Message string `json:"message"`
+		Details string `json:"details"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || !strings.Contains(doc.Message+doc.Details, "mise has no tool named jq") {
+		t.Fatalf("install --json of a tool mise does not have printed %q (%v), want one error document", stdout, err)
+	}
+
+	stdout, _ = p.ok("remove", "ripgrep")
+	mustSay(t, "remove", stdout, "Removed ripgrep from your setup. It is still installed: `brew uninstall ripgrep` uninstalls it.")
+}
+
+// TestWithoutChezmoiLodgeSaysWhatToInstall: Lodge needs chezmoi, and says
+// so before it does anything.
+func TestWithoutChezmoiLodgeSaysWhatToInstall(t *testing.T) {
+	p := newPerson(t)
+	if err := os.Remove(filepath.Join(filepath.Dir(p.log), "bin", "chezmoi")); err != nil {
+		t.Fatal(err)
+	}
+	before := p.snapshot()
+	for _, args := range [][]string{{"status"}, {"setup"}, {"install", "bat"}} {
+		_, stderr := p.fails(args...)
+		mustSay(t, "lodge "+strings.Join(args, " "), stderr, "Lodge needs chezmoi, and it is not on your PATH", "`brew install chezmoi` installs it")
+	}
+	if after := p.snapshot(); after != before {
+		t.Fatalf("a command without chezmoi changed something:\n%s\nwant\n%s", after, before)
+	}
+}

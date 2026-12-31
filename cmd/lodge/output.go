@@ -53,8 +53,16 @@ func explain(err error, res *sdk.Result) error {
 	}
 	var conflict *sdk.ConflictError
 	var config *sdk.ConfigError
+	var unknown *sdk.UnknownToolError
+	var missing *sdk.MissingProgramError
 	var advice string
 	switch {
+	case errors.As(err, &missing) && missing.Program == "chezmoi":
+		advice = "`brew install chezmoi` installs it"
+	case errors.As(err, &missing):
+		advice = fmt.Sprintf("install %s, then run this again", missing.Program)
+	case errors.As(err, &unknown):
+		advice = "`brew search <word>` and `mise registry` show the names they know"
 	case errors.As(err, &conflict):
 		advice = "`lodge setup --replace` writes over them, after it kept a copy of each"
 	case errors.As(err, &config):
@@ -143,16 +151,22 @@ func applyHeadline(res *sdk.Result) string {
 	return "This computer is in line with your setup."
 }
 
-func installHeadline(res *sdk.Result) string {
+// installHeadline says what an install did. asked is the name the person
+// typed: Homebrew knows some tools by another name.
+func installHeadline(res *sdk.Result, asked string) string {
 	t := res.Tool
 	version := ""
 	if t.Version != "" {
 		version = ", at version " + t.Version
 	}
-	if res.DryRun {
-		return fmt.Sprintf("Would put %s in your setup. %s would install it%s.", t.Name, installerName(t.Installer), version)
+	name := t.Name
+	if asked != t.Name {
+		name = fmt.Sprintf("%s (Homebrew's name for %s)", t.Name, asked)
 	}
-	return fmt.Sprintf("%s is in your setup. %s installs it%s.", t.Name, installerName(t.Installer), version)
+	if res.DryRun {
+		return fmt.Sprintf("Would put %s in your setup. %s would install it%s.", name, installerName(t.Installer), version)
+	}
+	return fmt.Sprintf("%s is in your setup. %s installs it%s.", name, installerName(t.Installer), version)
 }
 
 func removeHeadline(res *sdk.Result) string {
@@ -233,7 +247,8 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		b.WriteString("It has no tools yet. `lodge install <tool>` adds one.\n")
 	} else {
 		fmt.Fprintf(&b, "It has %s:\n", count(len(st.Tools), "tool"))
-		tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+		var table strings.Builder
+		tw := tabwriter.NewWriter(&table, 0, 0, 2, ' ', 0)
 		for _, t := range st.Tools {
 			how := installerName(t.Installer)
 			if t.Version != "" {
@@ -243,6 +258,11 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		}
 		if err := tw.Flush(); err != nil {
 			return err
+		}
+		// A tool outside the catalog has no description: its line ends
+		// after the installer, with no spaces.
+		for line := range strings.Lines(table.String()) {
+			b.WriteString(strings.TrimRight(line, " \n") + "\n")
 		}
 	}
 	if st.Clean() {
@@ -315,7 +335,7 @@ func count(n int, noun string) string {
 
 type toolDocument struct {
 	Name      string `json:"name"`
-	About     string `json:"about"`
+	About     string `json:"about,omitzero"`
 	Package   string `json:"package"`
 	Installer string `json:"installer"`
 	Version   string `json:"version,omitzero"`

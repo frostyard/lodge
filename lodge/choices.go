@@ -29,9 +29,11 @@ const choicesVersion = 1
 // own files are generated from it and the catalog.
 type Choices struct {
 	Version int `toml:"version"`
-	// Tools are catalog names, sorted, each once.
+	// Tools are the tools' names, sorted, each once: a catalog name, or
+	// the name an installer knows a tool outside the catalog by.
 	Tools []string `toml:"tools"`
-	// Installer overrides the catalog's installer for a tool in Tools.
+	// Installer names the installer of a tool in Tools: for a catalog tool
+	// when it is not the catalog's, and for every other tool.
 	Installer map[string]string `toml:"installer"`
 	// Versions sets the version of a tool that mise installs.
 	Versions map[string]string `toml:"versions"`
@@ -44,7 +46,9 @@ type GitChoices struct {
 	Email string `toml:"email"`
 }
 
-var toolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]*$`)
+// toolName is what a tool's name looks like. It covers Homebrew's formula
+// names, such as "python@3.13", and the short names of mise's registry.
+var toolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+@-]*$`)
 
 // parseChoices reads a .lodge.toml. A key this Lodge does not know is an
 // error: writing the file back would drop it.
@@ -82,8 +86,8 @@ func (c *Choices) validate(cat catalog) error {
 		if i > 0 && c.Tools[i-1] == name {
 			return fmt.Errorf("%s lists %s twice", choicesFile, name)
 		}
-		if _, ok := cat[name]; !ok {
-			return fmt.Errorf("%s is not in the catalog", name)
+		if _, ok := cat[name]; !ok && c.Installer[name] == "" {
+			return fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)
 		}
 	}
 	for name, installer := range c.Installer {
@@ -98,7 +102,7 @@ func (c *Choices) validate(cat catalog) error {
 		if !slices.Contains(c.Tools, name) {
 			return fmt.Errorf("[versions] names %s, which is not in tools", name)
 		}
-		if c.installerFor(cat[name]) != Mise {
+		if c.installerFor(c.tool(cat, name)) != Mise {
 			return fmt.Errorf("[versions] names %s, which Homebrew installs: only mise takes a version", name)
 		}
 		if version == "" || hasControl(version) {
@@ -115,6 +119,24 @@ func hasControl(s string) bool {
 	return strings.ContainsFunc(s, unicode.IsControl)
 }
 
+// tool returns the tool called name: the catalog's entry, or a tool
+// outside the catalog, which has no description and no settings and comes
+// from the installer that [installer] names.
+func (c *Choices) tool(cat catalog, name string) Tool {
+	if t, ok := cat[name]; ok {
+		return t
+	}
+	return Tool{Name: name, Package: name, Installer: c.Installer[name]}
+}
+
+// setInstaller records who installs the tool called name.
+func (c *Choices) setInstaller(name, installer string) {
+	if c.Installer == nil {
+		c.Installer = map[string]string{}
+	}
+	c.Installer[name] = installer
+}
+
 // installerFor returns the installer of a tool in the setup: the person's
 // choice, then the catalog's (ADR-0005, steps 1 and 2).
 func (c *Choices) installerFor(t Tool) string {
@@ -126,9 +148,10 @@ func (c *Choices) installerFor(t Tool) string {
 
 // SetupTool is a tool as a setup holds it.
 type SetupTool struct {
-	// Name is the tool's name in the catalog.
+	// Name is the tool's name in the setup.
 	Name string
-	// About says in a few words what the tool does.
+	// About says in a few words what the tool does. It is empty for a
+	// tool outside the catalog.
 	About string
 	// Package is the name the installer knows the tool by.
 	Package string

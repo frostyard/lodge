@@ -18,7 +18,7 @@ documents are.
 | --- | --- | --- |
 | `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. On a computer that has a setup, applies it again. |
 | `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Changes nothing. |
-| `lodge install <tool>` | `Install` | Puts a catalog tool in the setup and installs it. For a tool in the setup, changes its installer or version. |
+| `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, or any tool that Homebrew or mise has. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool>` | `Remove` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge undo` | `Undo` | Reverses the last install, removal or undo. |
@@ -31,7 +31,7 @@ The [design](../design/overview.md#commands) also names `add`, `check` and
 
 | Flag | On | Meaning |
 | --- | --- | --- |
-| `--tools a,b` | `setup` | Catalog tools of a new setup |
+| `--tools a,b` | `setup` | The tools of a new setup: names as for `install` |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
 | `--with brew\|mise` | `install` | The installer; Lodge records it when it differs from the catalog's |
 | `--version <v>` | `install` | The version that mise installs |
@@ -66,7 +66,7 @@ with `--json`. A key with no value is left out, except `dry_run`.
 | `created` | boolean | `true` when `setup` started a new setup |
 | `commit` | string | The full hash of the commit in the setup repo |
 | `subject` | string | The commit's first line, or the one a dry run would make |
-| `tool` | object | The tool that `install` or `remove` changed: `name`, `about`, `package`, `installer`, and `version` for a tool from mise |
+| `tool` | object | The tool that `install` or `remove` changed: `name`, `package`, `installer`, `about` for a catalog tool, and `version` for a tool from mise. `name` is the name in the setup, which is not the name asked for when that was a Homebrew alias |
 | `saved` | array of strings | The files whose edits `save` recorded |
 | `would` | array of strings | What a dry run found the command would write: paths relative to the home directory, and `install script` |
 | `backups` | array of objects | Each copy that Lodge kept: `path` (relative to the home directory) and `copy` (absolute) |
@@ -136,17 +136,27 @@ chezmoi and with stand-ins for Homebrew and mise.
    (`TestAPersonSetsUpInstallsSavesAndUndoes`).
 6. **An error says the next step** where Lodge knows it: for no setup, for
    files in the way, for an install that failed after the change was saved,
-   and for a chezmoi setting that does not fit
+   for a chezmoi setting that does not fit, for a tool that nobody has, and
+   for a computer without chezmoi
    (`TestAPersonSetsUpInstallsSavesAndUndoes`,
    `TestAFileInTheWaySaysWhatToDo`, `TestAFailedInstallSaysHowToFinish`,
-   `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`).
+   `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`,
+   `TestAToolOutsideTheCatalog`,
+   `TestWithoutChezmoiLodgeSaysWhatToInstall`).
 7. **No test works on the real home directory.** Every run of the binary in
    `tests/e2e` sets `HOME` to a temporary directory.
+8. **`install` and `setup --tools` take any tool that Homebrew or mise
+   has.** The text says which name Lodge kept when Homebrew knows the tool
+   by another, and a dry run asks the installers and changes nothing
+   (`TestAToolOutsideTheCatalog`).
 
 ## Not covered yet
 
 - `lodge add`, `lodge check` and `lodge sync`.
-- `install` takes catalog tools only: `bat`, `node` and `zoxide`.
+- A tool outside the catalog comes without a description and without
+  settings. A formula of another tap, a cask and a mise tool named by its
+  backend are not taken.
+- `remove` takes the name in the setup, not a Homebrew alias of it.
 - A dry run of `setup <repo>` does not fetch the repo, so it lists no files.
 - `remove` does not offer to uninstall; it prints the command.
 - Shell completion and a manual page: the release tooling adds them.
@@ -155,7 +165,8 @@ chezmoi and with stand-ins for Homebrew and mise.
 
 - Rationale: [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
-  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
+  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
+  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

@@ -1,12 +1,14 @@
 package lodge
 
 import (
+	"cmp"
 	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -28,15 +30,23 @@ const (
 // render returns Lodge's files for choices, keyed by their path in the
 // source directory. The output depends only on choices and the catalog.
 func render(choices Choices, cat catalog) map[string]string {
-	var brews, mises []Tool
+	var brews, mises, shells []Tool
 	for _, name := range choices.Tools {
-		t := cat[name]
+		t := choices.tool(cat, name)
 		if choices.installerFor(t) == Mise {
 			mises = append(mises, t)
 		} else {
 			brews = append(brews, t)
 		}
+		if t.Shell != "" {
+			shells = append(shells, t)
+		}
 	}
+	// The order of the shell lines decides who gets a key that two tools
+	// bind, and whose prompt hook runs last. The catalog sets it.
+	slices.SortStableFunc(shells, func(a, b Tool) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Name, b.Name))
+	})
 
 	var shell strings.Builder
 	shell.WriteString("# Lodge wrote this file from .lodge.toml. Your own lines go in ~/.bashrc,\n")
@@ -45,10 +55,8 @@ func render(choices Choices, cat catalog) map[string]string {
 	if len(mises) > 0 {
 		shell.WriteString("\n# mise\nif command -v mise >/dev/null 2>&1; then\n  eval \"$(mise activate bash)\"\nfi\n")
 	}
-	for _, name := range choices.Tools {
-		if snippet := cat[name].Shell; snippet != "" {
-			fmt.Fprintf(&shell, "\n# %s\n%s", name, ensureNewline(snippet))
-		}
+	for _, t := range shells {
+		fmt.Fprintf(&shell, "\n# %s\n%s", t.Name, ensureNewline(t.Shell))
 	}
 
 	var git strings.Builder

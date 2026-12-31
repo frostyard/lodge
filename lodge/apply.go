@@ -106,6 +106,25 @@ func (c *Client) targets(ctx context.Context) ([]string, error) {
 	return append(out, files...), nil
 }
 
+// ownConfigDir creates ~/.config when the home directory has none, and
+// takes it out of what chezmoi applies.
+//
+// chezmoi keeps its record in ~/.config/chezmoi, and creates that
+// directory, with mode 0700, before it applies anything. A ~/.config that
+// did not exist when Lodge listed the targets then exists with another
+// mode than the one chezmoi would give it, and chezmoi stops on that
+// conflict without a message. A directory that exists is not chezmoi's to
+// change, so Lodge creates it first, with the mode the XDG base directory
+// specification names.
+func (c *Client) ownConfigDir(f *findings) error {
+	config := c.abs(".config")
+	if err := os.Mkdir(config, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	f.targets = slices.DeleteFunc(f.targets, func(t string) bool { return t == config })
+	return nil
+}
+
 // abs returns the absolute path of rel, a path relative to the home
 // directory with forward slashes.
 func (c *Client) abs(rel string) string {
@@ -259,6 +278,9 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 		// they deleted.
 		force = append(force, f.missing...)
 		res.Missing, keep = nil, f.unsaved
+	}
+	if err := c.ownConfigDir(&f); err != nil {
+		return err
 	}
 	if len(force) > 0 {
 		args := []string{"apply", "--force", "--recursive=false", "--exclude=scripts"}

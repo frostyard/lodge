@@ -1,0 +1,5 @@
+name = "fzf"
+about = "Find files and commands as you type"
+package = "fzf"
+installer = "brew"
+order = 30

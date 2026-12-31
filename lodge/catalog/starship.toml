@@ -1,0 +1,5 @@
+name = "starship"
+about = "A prompt that shows Git, languages and errors"
+package = "starship"
+installer = "brew"
+order = 10

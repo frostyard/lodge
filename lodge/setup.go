@@ -114,7 +114,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		}
 	default:
 		if c.dryRun {
-			return res, c.previewCreate(opts, cat, res)
+			return res, c.previewCreate(ctx, opts, cat, res)
 		}
 		if err := c.create(ctx, opts.Tools, cat, res); err != nil {
 			return res, err
@@ -145,13 +145,13 @@ func (c *Client) requireFreeSource() error {
 // previewCreate fills res with what starting a new setup would do, and
 // changes nothing. It returns the *ConflictError that the setup would
 // return.
-func (c *Client) previewCreate(opts SetupOptions, cat catalog, res *Result) error {
+func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
 	res.DryRun = true
 	if err := c.requireFreeSource(); err != nil {
 		return err
 	}
-	choices := Choices{Version: choicesVersion, Tools: slices.Clone(opts.Tools)}
-	if err := choices.validate(cat); err != nil {
+	choices, err := c.newChoices(ctx, opts.Tools, cat)
+	if err != nil {
 		return err
 	}
 	var would, existing []string
@@ -234,8 +234,8 @@ func (c *Client) create(ctx context.Context, tools []string, cat catalog, res *R
 	if err := c.requireFreeSource(); err != nil {
 		return err
 	}
-	choices := Choices{Version: choicesVersion, Tools: slices.Clone(tools)}
-	if err := choices.validate(cat); err != nil {
+	choices, err := c.newChoices(ctx, tools, cat)
+	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(c.source, 0o777); err != nil {

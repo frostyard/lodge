@@ -34,9 +34,22 @@ func TestEveryCatalogEntryIsValid(t *testing.T) {
 			mustParse(t, "bash", "catalog/"+tool.Name+".bash", tool.Shell)
 		}
 	}
-	// Phase 1 of the roadmap ships these three.
-	if want := []string{"bat", "node", "zoxide"}; !slices.Equal(names, want) {
+	// A new entry goes into this list, and into the design's table of what
+	// was observed in a real Bash.
+	if want := []string{"atuin", "bat", "direnv", "fzf", "node", "starship", "zoxide"}; !slices.Equal(names, want) {
 		t.Fatalf("the catalog holds %v, want %v", names, want)
+	}
+	// Two entries with one order would load in the order of their names,
+	// which is the accident the order exists to prevent.
+	orders := map[int]string{}
+	for _, tool := range tools {
+		if tool.Shell == "" {
+			continue
+		}
+		if other, taken := orders[tool.Order]; taken {
+			t.Fatalf("%s and %s both have the order %d", other, tool.Name, tool.Order)
+		}
+		orders[tool.Order] = tool.Name
 	}
 }
 
@@ -62,6 +75,10 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 			map[string]string{"bat.toml": good + "homepage = \"https://example.org\"\n"}, "homepage"},
 		"a shell file without an entry": {
 			map[string]string{"bat.toml": good, "fzf.bash": "true\n"}, "fzf.bash has no fzf.toml"},
+		"shell lines without an order": {
+			map[string]string{"bat.toml": good, "bat.bash": "true\n"}, "order is 0, want 1 to 99"},
+		"an order without shell lines": {
+			map[string]string{"bat.toml": good + "order = 5\n"}, "has an order and no bat.bash"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{}

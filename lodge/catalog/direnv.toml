@@ -1,0 +1,5 @@
+name = "direnv"
+about = "Load a folder's environment when you enter it"
+package = "direnv"
+installer = "brew"
+order = 40

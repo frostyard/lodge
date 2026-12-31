@@ -94,12 +94,16 @@ func newInstallCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install <tool>",
 		Short: "Put a tool in your setup and install it",
-		Long: `Put a tool from Lodge's catalog in your setup, and install it.
+		Long: `Put a tool in your setup, and install it.
 
-Homebrew installs everyday tools and mise installs languages. --with names
-the installer yourself, and Lodge remembers it. For a tool that is already
-in your setup, --with and --version change how it is installed.`,
-		Example: `  lodge install bat
+A tool from Lodge's catalog comes with its settings. Any other tool that
+Homebrew or mise has works too, without settings: Lodge asks them for the
+name. Homebrew installs everyday tools and mise installs languages.
+
+--with names the installer yourself, and Lodge remembers it. For a tool that
+is already in your setup, --with and --version change how it is installed.`,
+		Example: `  lodge install starship
+  lodge install ripgrep
   lodge install node --version 22
   lodge install bat --with mise`,
 		Args: cobra.ExactArgs(1),
@@ -108,8 +112,9 @@ in your setup, --with and --version change how it is installed.`,
 			if err != nil {
 				return failure(err, nil)
 			}
-			res, err := c.Install(cmd.Context(), args[0], opts)
-			return finish(cmd, c, res, err, installHeadline)
+			asked := args[0]
+			res, err := c.Install(cmd.Context(), asked, opts)
+			return finish(cmd, c, res, err, func(res *sdk.Result) string { return installHeadline(res, asked) })
 		},
 	}
 	cmd.Flags().StringVar(&opts.With, "with", "", fmt.Sprintf("the installer: %s or %s", sdk.Brew, sdk.Mise))

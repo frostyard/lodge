@@ -49,8 +49,8 @@ Lodge keeps three things outside the repo:
 | Key | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `version` | integer | yes | `1` |
-| `tools` | array of strings | yes | Catalog names, in order, each once |
-| `[installer]` | table of strings | no | Each key is in `tools`; each value is `"brew"` or `"mise"` |
+| `tools` | array of strings | yes | Tool names, in order, each once: a catalog name, or the name an installer knows a tool outside the catalog by. Lower-case letters, digits and `._+@-` |
+| `[installer]` | table of strings | no | Each key is in `tools`; each value is `"brew"` or `"mise"`. A catalog tool has a key only when its installer is not the catalog's. A tool outside the catalog always has one |
 | `[versions]` | table of strings | no | Each key is in `tools` and is installed by mise; each value is not empty |
 | `[git]` `name` | string | no | No control character |
 | `[git]` `email` | string | no | No control character |
@@ -59,7 +59,10 @@ Lodge keeps three things outside the repo:
 # Lodge wrote this file. It holds your choices; Lodge builds its other files
 # from it. Change it with Lodge, not by hand.
 version = 1
-tools = ["bat", "node", "zoxide"]
+tools = ["bat", "node", "ripgrep", "zoxide"]
+
+[installer]
+ripgrep = "brew"
 
 [versions]
 node = "22"
@@ -82,9 +85,15 @@ An entry is `lodge/catalog/<name>.toml`, built into the program. A file
 | `installer` | string | yes | `"brew"` or `"mise"` |
 | `language` | boolean | no | `true` only with `installer = "mise"` |
 | `version` | string | no | Only with `installer = "mise"`; the version unless `[versions]` sets one |
+| `order` | integer | with a `.bash` file | 1 to 99, and only with a `.bash` file: a lower number's shell lines load first. No two entries share one |
 
-The catalog holds `bat` (Homebrew), `zoxide` (Homebrew, with shell lines) and
-`node` (mise, a language, version `lts`).
+The catalog holds 7 tools. Homebrew installs 6 of them: `bat`, and with shell
+lines `starship` (order 10), `fzf` (30), `direnv` (40), `atuin` (80) and
+`zoxide` (90). mise installs `node`, a language, at version `lts`.
+
+A tool outside the catalog has no entry: it has no description and no shell
+lines, its package is its name, and `[installer]` in `.lodge.toml` says who
+installs it (rule 23).
 
 ### The generated files
 
@@ -94,7 +103,7 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of `tools`. |
+| `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | `mise/conf.d/lodge.toml` | `[tools]`, then `<package> = "<version>"` for each chosen tool that mise installs. The version is the one in `[versions]`, else the catalog's, else `latest`. |
@@ -104,6 +113,8 @@ Lodge wrote it.
 A tool's installer is the value in `[installer]`, else the catalog's
 (steps 1 and 2 of
 [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md)).
+For a tool outside the catalog, `Install` and `Setup` put the answer of
+steps 3 to 5 into `[installer]` (rule 23).
 
 The two entries in the person's files are:
 
@@ -135,8 +146,8 @@ then take the lock, unless the call is a dry run.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
-| `Setup(SetupOptions)` | With no setup: starts one with `Tools`, or clones the one at `From`. Then applies. With a setup: applies it (rule 21). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
-| `Install(tool, InstallOptions)` | Puts a catalog tool in `tools`, then applies. `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
+| `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. Then applies. With a setup: applies it (rule 21). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
+| `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, or a name that Homebrew or mise on this computer has (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
@@ -170,6 +181,8 @@ in the repo, but did not bring this computer in line (rule 10).
 | `ErrNoChange` | The setup already holds the tool that way, the tool is not in the setup, or no file has an edit to save |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
+| `*UnknownToolError` | The catalog has no tool of that name, and neither has an installer that Lodge could ask; `Asked` names the installers that have no such tool (rule 24) |
+| `*MissingProgramError` | chezmoi or Git is not on the `PATH`; `Program` names it (rule 26) |
 | `*ConflictError` | Files are in the way: `Existing` (chezmoi never wrote them) and `Edited` (Lodge's files, changed by hand) |
 | `*ConfigError` | chezmoi's configuration has a setting that Lodge does not work with; `Problems` names each (rule 19) |
 | `*CommandError` | chezmoi, Git or the install script failed; `Output` holds what it printed |
@@ -314,10 +327,54 @@ the pinned chezmoi against temporary home directories. The
 | The six generated files | `render` in `lodge/render.go`, from `.lodge.toml` and the catalog |
 | The `lodge/**` entry of `.github/risk-paths.json` | This package writes to a home directory |
 
+23. **Lodge asks the installers for a tool outside the catalog**, and keeps
+    the answer
+    ([ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)).
+    For a name that the catalog does not have, `Install` and `Setup` pick
+    the installer in the order of
+    [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md):
+    the installer the person chose with `With`; else mise, when
+    `mise registry <name>` lists a first backend that starts with `core:`
+    (a language); else Homebrew, when
+    `brew info --json=v2 --formula <name>` knows a formula; else mise, when
+    its registry has the name. Only the installer that `With` names is
+    asked, and Homebrew is not asked about a language. The tool's name in
+    the setup is the formula's own name, so an alias such as `rg` becomes
+    `ripgrep`. `[installer]` records the answer, so a second computer asks
+    nobody, and neither does a later change to a tool in the setup
+    (`TestInstallAsksTheInstallersForAToolOutsideTheCatalog`,
+    `TestOnlyMiseIsHere`, `TestAToolOutsideTheCatalogLivesInTheSetup`,
+    `TestSetupTakesToolsOutsideTheCatalog`).
+24. **A name that nobody knows changes nothing.** `Install` returns an
+    `*UnknownToolError` that says which installers were asked, and one that
+    says so when the chosen installer, or every installer, is not on this
+    computer. A name that is not a tool name reaches no installer
+    (`TestInstallRefusesAToolThatNoInstallerHas`).
+25. **The catalog orders the shell lines.** `shell.bash` loads mise first,
+    then each tool's lines by its entry's `order`. Atuin's lines come after
+    fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's, and zoxide's come last
+    (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
+    `TestReadCatalogRejectsABadEntry`).
+26. **Lodge says which program is missing.** A call on a computer without
+    chezmoi or Git returns a `*MissingProgramError` before it runs
+    anything. Lodge looks programs up on the `PATH` of `Options.Env`, not
+    on its own process's (`TestLodgeSaysWhichProgramIsMissing`).
+27. **A home without `~/.config` gets one from Lodge.** Before chezmoi
+    applies anything, Lodge creates `~/.config` with mode 0700 when the home
+    directory has none, and does not hand it to chezmoi. chezmoi otherwise
+    creates it for its own record and then stops on it
+    (`TestSetupFromARepoOnAHomeWithoutAConfigFolder`).
+
 ## Not covered yet
 
-- `Install` takes catalog tools only. Steps 3 to 5 of ADR-0005's installer
-  order need Homebrew's and mise's own lists.
+- A tool outside the catalog is a Homebrew formula of `homebrew/core`, or a
+  short name of mise's registry. Not covered: a formula of another tap, a
+  cask, and a mise tool named by its backend, such as `aqua:owner/repo`.
+- A tool outside the catalog has no description.
+- `Remove` takes the name in the setup. It does not look up an alias:
+  after `Install` of `rg`, the tool to remove is `ripgrep`.
+- A tool that both installers hold on one computer: Lodge does not report
+  the copy that its setup does not use.
 - No call sets `[git]` `name` and `email`.
 - A dry run does not list the packages that the install script would
   install.
@@ -338,7 +395,8 @@ the pinned chezmoi against temporary home directories. The
 - Rationale: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
   [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
-  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)
+  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
+  [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

@@ -42,12 +42,40 @@ var Chezmoi = sync.OnceValues(func() (string, error) {
 	return real, nil
 })
 
-// The stand-ins for Homebrew and mise record each call and the list they
-// were asked to install, in the file that LODGE_TEST_LOG names.
+// The stand-ins for Homebrew and mise record each install call and the list
+// they were asked to install, in the file that LODGE_TEST_LOG names.
 // LODGE_TEST_FAIL makes brew fail. brew prints one line on each of its
 // streams.
+//
+// They also answer the questions Lodge asks about a tool outside its
+// catalog, and record each question in "$LODGE_TEST_LOG.asked":
+//
+//   - "brew info --json=v2 --formula NAME" knows the formulae in
+//     LODGE_TEST_FORMULAE, a list of "name" and "alias=name".
+//   - "mise registry NAME" knows the tools in LODGE_TEST_REGISTRY, a list
+//     of "name=backend,backend".
+//
+// Formulae and Registry are the lists they know when a variable is unset.
 const (
+	Formulae = "ripgrep rg=ripgrep jq svu go python@3.13"
+	Registry = "node=core:node go=core:go svu=aqua:caarlos0/svu ripgrep=aqua:BurntSushi/ripgrep,cargo:ripgrep usage=aqua:jdx/usage"
+
 	brewStandIn = `#!/bin/sh
+if [ "$1" = info ]; then
+  for name in "$@"; do :; done
+  printf 'brew %s\n' "$*" >> "$LODGE_TEST_LOG.asked"
+  for formula in ${LODGE_TEST_FORMULAE-` + Formulae + `}; do
+    case $formula in
+      "$name") ;;
+      "$name"=*) formula=${formula#*=} ;;
+      *) continue ;;
+    esac
+    printf '{"formulae":[{"name":"%s","desc":"A stand-in"}],"casks":[]}\n' "$formula"
+    exit 0
+  done
+  echo "Error: No available formula with the name \"$name\"." >&2
+  exit 1
+fi
 {
   printf 'brew %s\n' "$*"
   for arg in "$@"; do
@@ -62,6 +90,16 @@ echo "brew stand-in: on standard output"
 echo "brew stand-in: on standard error" >&2
 `
 	miseStandIn = `#!/bin/sh
+if [ "$1" = registry ]; then
+  printf 'mise %s\n' "$*" >> "$LODGE_TEST_LOG.asked"
+  for tool in ${LODGE_TEST_REGISTRY-` + Registry + `}; do
+    case $tool in
+      "$2"=*) echo "${tool#*=}" | tr ',' ' '; exit 0 ;;
+    esac
+  done
+  echo "mise ERROR tool not found in registry: $2" >&2
+  exit 1
+fi
 {
   printf 'mise %s\n' "$*"
   sed 's/^/  /' "$HOME/.config/mise/conf.d/lodge.toml"
