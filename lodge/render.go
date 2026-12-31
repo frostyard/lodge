@@ -89,11 +89,29 @@ func render(choices Choices, cat catalog) map[string]string {
 		choicesFile:                 string(choices.encode()),
 		srcLodgeDir + "/shell.bash": shell.String(),
 		srcLodgeDir + "/gitconfig":  git.String(),
-		srcLodgeDir + "/Brewfile":   brewfile.String(),
+		srcBrewfile:                 brewfile.String(),
 		srcMiseFile:                 mise.String(),
 		srcSessionFile:              session.String(),
 		srcScript:                   installScript,
 	}
+}
+
+// srcBrewfile is the Brewfile's path in the source directory.
+const srcBrewfile = srcLodgeDir + "/Brewfile"
+
+// homePath returns where chezmoi writes the generated file at src, a path
+// in the source directory, as a path relative to the home directory. The
+// choices file and the install script have no place in the home directory.
+func homePath(src string) (string, bool) {
+	switch {
+	case src == srcMiseFile:
+		return miseFile, true
+	case src == srcSessionFile:
+		return sessionFile, true
+	case strings.HasPrefix(src, srcLodgeDir+"/"):
+		return lodgeDir + strings.TrimPrefix(src, srcLodgeDir), true
+	}
+	return "", false
 }
 
 func ensureNewline(s string) string {

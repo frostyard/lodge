@@ -68,4 +68,5 @@ Lodge supports Bash first.
   [setup repo spec](../specs/setup-repo.md)
 - Builds on: [ADR-0001](0001-record-architecture-decisions.md)
 - Related: [ADR-0005](0005-install-with-homebrew-first-and-mise-for-languages.md),
-  [ADR-0006](0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
+  [ADR-0006](0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
+  [ADR-0008](0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)

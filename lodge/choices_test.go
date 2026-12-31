@@ -97,9 +97,9 @@ func TestValidateSortsTheTools(t *testing.T) {
 
 func TestUndoSubjectNamesTheReversal(t *testing.T) {
 	for last, want := range map[string]string{
-		"Add bat":       "Undo: Add bat",
-		"Undo: Add bat": "Redo: Add bat",
-		"Redo: Add bat": "Undo: Add bat",
+		"Install bat":       "Undo: Install bat",
+		"Undo: Install bat": "Redo: Install bat",
+		"Redo: Install bat": "Undo: Install bat",
 	} {
 		if got := undoSubject(last); got != want {
 			t.Errorf("undoSubject(%q) = %q, want %q", last, got, want)

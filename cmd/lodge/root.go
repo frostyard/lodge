@@ -5,20 +5,31 @@ package lodge
 
 import "github.com/spf13/cobra"
 
-// NewRootCmd returns the root command. It has no subcommands yet: the
-// roadmap's Phase 2 adds them.
+// NewRootCmd returns the root command with its subcommands.
 func NewRootCmd() *cobra.Command {
-	return &cobra.Command{
+	root := &cobra.Command{
 		Use:   "lodge",
 		Short: "Set up your terminal, tools and Git, and keep them the same on every machine",
 		Long: `Lodge sets up your terminal, tools and Git, and keeps that setup the same
 on every machine. It stores your choices in an ordinary chezmoi repo and
 installs tools with Homebrew or mise.
 
-This build has no commands yet.`,
+Start with "lodge setup". Every change is one commit in your setup repo, and
+"lodge undo" takes the last one back. Add --dry-run to any command to see
+what it would do without changing anything.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
+	root.AddCommand(
+		newSetupCmd(),
+		newStatusCmd(),
+		newInstallCmd(),
+		newRemoveCmd(),
+		newSaveCmd(),
+		newUndoCmd(),
+		newApplyCmd(),
+	)
+	return root
 }

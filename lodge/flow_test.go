@@ -68,13 +68,13 @@ func TestSetupChangeSaveUndoAndSecondHome(t *testing.T) {
 	mustContain(t, "the session file", a.read(".config/environment.d/lodge.conf"), "/.local/share/mise/shims:")
 	a.mustBeClean()
 
-	// Add a tool.
-	res, err = a.Add(ctx, "bat")
+	// Install a tool.
+	res, err = a.Install(ctx, "bat", lodge.InstallOptions{})
 	if err != nil {
-		t.Fatalf("Add bat: %v", err)
+		t.Fatalf("Install bat: %v", err)
 	}
-	if res.Subject != "Add bat" || a.git("log", "-1", "--format=%s") != "Add bat" {
-		t.Fatalf("Add made the commit %q (repo: %q), want \"Add bat\"", res.Subject, a.git("log", "-1", "--format=%s"))
+	if res.Subject != "Install bat" || a.git("log", "-1", "--format=%s") != "Install bat" {
+		t.Fatalf("Install made the commit %q (repo: %q), want \"Install bat\"", res.Subject, a.git("log", "-1", "--format=%s"))
 	}
 	installs = a.installs()
 	mustContain(t, "the install record", installs, "brew bundle --no-upgrade --file="+a.path(".config/lodge/Brewfile")+"\n")
@@ -102,20 +102,20 @@ func TestSetupChangeSaveUndoAndSecondHome(t *testing.T) {
 	a.mustBeClean()
 
 	// Add a second tool, and undo it.
-	if _, err := a.Add(ctx, "zoxide"); err != nil {
-		t.Fatalf("Add zoxide: %v", err)
+	if _, err := a.Install(ctx, "zoxide", lodge.InstallOptions{}); err != nil {
+		t.Fatalf("Install zoxide: %v", err)
 	}
 	mustContain(t, "shell.bash", a.read(".config/lodge/shell.bash"), "zoxide init bash")
 	mustContain(t, "the install record", a.installs(), `brew "zoxide"`)
 	if !strings.HasSuffix(a.read(".bashrc"), handEdit) {
-		t.Fatalf("Add lost the hand edit to .bashrc:\n%s", a.read(".bashrc"))
+		t.Fatalf("Install lost the hand edit to .bashrc:\n%s", a.read(".bashrc"))
 	}
 
 	res, err = a.Undo(ctx)
 	if err != nil {
 		t.Fatalf("Undo: %v", err)
 	}
-	if res.Subject != "Undo: Add zoxide" {
+	if res.Subject != "Undo: Install zoxide" {
 		t.Fatalf("Undo made the commit %q", res.Subject)
 	}
 	mustNotContain(t, "shell.bash", a.read(".config/lodge/shell.bash"), "zoxide")

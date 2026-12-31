@@ -9,61 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
+	"github.com/frostyard/lodge/internal/testhome"
 	"github.com/frostyard/lodge/lodge"
-)
-
-// chezmoiPath finds the real chezmoi. The tests run it against temporary
-// home directories; none of them touches the developer's home.
-//
-// LODGE_TEST_CHEZMOI names another chezmoi to test against.
-var chezmoiPath = sync.OnceValues(func() (string, error) {
-	if path := os.Getenv("LODGE_TEST_CHEZMOI"); path != "" {
-		return exec.LookPath(path)
-	}
-	path, err := exec.LookPath("chezmoi")
-	if err != nil {
-		return "", errors.New("chezmoi is not on PATH: run `mise install` in the repository")
-	}
-	// A mise shim picks its tool from the working directory and the home
-	// directory, and the tests change both. Ask mise for the program.
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
-	}
-	if filepath.Base(real) == "mise" || filepath.Base(filepath.Dir(path)) == "shims" {
-		out, err := exec.Command("mise", "which", "chezmoi").CombinedOutput()
-		if err != nil {
-			return "", fmt.Errorf("mise which chezmoi: %w\n%s", err, out)
-		}
-		return strings.TrimSpace(string(out)), nil
-	}
-	return real, nil
-})
-
-// The stand-ins for Homebrew and mise record each call and the list they
-// were asked to install. LODGE_TEST_FAIL makes brew fail.
-const (
-	brewStandIn = `#!/bin/sh
-{
-  printf 'brew %s\n' "$*"
-  for arg in "$@"; do
-    case $arg in --file=*) sed 's/^/  /' "${arg#--file=}" ;; esac
-  done
-} >> "$LODGE_TEST_LOG"
-if [ -n "${LODGE_TEST_FAIL:-}" ]; then
-  echo "brew: stand-in failure" >&2
-  exit 1
-fi
-`
-	miseStandIn = `#!/bin/sh
-{
-  printf 'mise %s\n' "$*"
-  sed 's/^/  /' "$HOME/.config/mise/conf.d/lodge.toml"
-} >> "$LODGE_TEST_LOG"
-`
 )
 
 // home is one temporary home directory with a Client for it.
@@ -93,10 +42,8 @@ func newHome(t *testing.T) *home {
 			t.Fatal(err)
 		}
 	}
-	for name, script := range map[string]string{"brew": brewStandIn, "mise": miseStandIn} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if err := testhome.WriteStandIns(bin); err != nil {
+		t.Fatal(err)
 	}
 	h.env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LC_ALL=C", "LODGE_TEST_LOG=" + h.log}
 	h.Client = h.client()
@@ -106,15 +53,43 @@ func newHome(t *testing.T) *home {
 // client returns a Client for the home with extra environment variables.
 func (h *home) client(extraEnv ...string) *lodge.Client {
 	h.t.Helper()
-	chezmoi, err := chezmoiPath()
+	return h.clientWith(nil, extraEnv...)
+}
+
+// clientWith returns a Client for the home whose options edit changed.
+func (h *home) clientWith(edit func(*lodge.Options), extraEnv ...string) *lodge.Client {
+	h.t.Helper()
+	chezmoi, err := testhome.Chezmoi()
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	c, err := lodge.New(lodge.Options{Home: h.dir, Env: append(h.env[:len(h.env):len(h.env)], extraEnv...), Chezmoi: chezmoi})
+	opts := lodge.Options{Home: h.dir, Env: append(h.env[:len(h.env):len(h.env)], extraEnv...), Chezmoi: chezmoi}
+	if edit != nil {
+		edit(&opts)
+	}
+	c, err := lodge.New(opts)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	return c
+}
+
+// dry returns a Client for the home that only checks and reports.
+func (h *home) dry() *lodge.Client {
+	h.t.Helper()
+	return h.clientWith(func(o *lodge.Options) { o.DryRun = true })
+}
+
+// everything returns what a call that changes nothing must leave alone:
+// the home directory, the setup repo's last commit and the installers'
+// record.
+func (h *home) everything() string {
+	h.t.Helper()
+	snapshot, err := testhome.Snapshot(h.dir, h.log)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return snapshot
 }
 
 func (h *home) path(rel string) string { return filepath.Join(h.dir, filepath.FromSlash(rel)) }

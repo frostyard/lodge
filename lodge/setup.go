@@ -32,8 +32,21 @@ type Result struct {
 	// Missing are the person's own files that were deleted on this
 	// computer. The call did not bring them back.
 	Missing []string
-	// ScriptOutput is what the install script printed.
+	// ScriptOutput is what the install script printed, on both of its
+	// streams.
 	ScriptOutput string
+	// Tool is the tool that Install or Remove changed, as the setup holds
+	// it: after an install, before a removal.
+	Tool *SetupTool
+	// Saved are the person's own files whose edits Save recorded.
+	Saved []string
+	// DryRun is true when the call only checked and reported, because the
+	// client's options asked for a dry run. Commit is empty then.
+	DryRun bool
+	// Would lists what a dry run found the call would write on this
+	// computer: paths relative to the home directory, and InstallScript
+	// when the install script would run.
+	Would []string
 }
 
 // SetupOptions says how to set a computer up.
@@ -53,9 +66,17 @@ type SetupOptions struct {
 
 // Setup starts a new setup in the source directory, or brings an existing
 // one to this computer, and applies it. On a computer that has a setup it
-// applies the setup again.
+// applies the setup again. It returns ErrHasSetup when opts names tools,
+// or a repo other than the one the setup came from: Install adds a tool to
+// a setup.
+//
+// A dry run of a setup that comes from a repo cannot say what the repo
+// holds: it reports only that the source directory is free.
 func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) {
-	unlock, err := c.lock()
+	if err := c.checkConfig(ctx); err != nil {
+		return nil, err
+	}
+	unlock, err := c.lockForChange()
 	if err != nil {
 		return nil, err
 	}
@@ -71,12 +92,30 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		return nil, err
 	}
 	switch {
+	case opts.From != "" && len(opts.Tools) > 0:
+		return nil, errors.New("a setup that comes from a repo brings its own tools: name a repo or tools, not both")
+	case has && len(opts.Tools) > 0:
+		return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
+	case has && opts.From != "":
+		// The same repo again is a second try, such as one with
+		// ReplaceExisting after a conflict.
+		origin, _ := c.gitSource(ctx, nil, "remote", "get-url", "origin")
+		if strings.TrimSpace(origin) != opts.From {
+			return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
+		}
 	case has:
 	case opts.From != "":
+		if c.dryRun {
+			res.DryRun = true
+			return res, c.requireFreeSource()
+		}
 		if err := c.clone(ctx, opts.From); err != nil {
 			return nil, err
 		}
 	default:
+		if c.dryRun {
+			return res, c.previewCreate(opts, cat, res)
+		}
 		if err := c.create(ctx, opts.Tools, cat, res); err != nil {
 			return res, err
 		}
@@ -84,7 +123,69 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	if _, err := c.loadChoices(cat); err != nil {
 		return res, err
 	}
+	if c.dryRun {
+		return res, c.previewApply(ctx, opts.ReplaceExisting, res)
+	}
 	return res, c.apply(ctx, opts.ReplaceExisting, res)
+}
+
+// requireFreeSource fails when the source directory holds something: Lodge
+// does not take over a chezmoi repo it did not create (ADR-0004).
+func (c *Client) requireFreeSource() error {
+	empty, err := c.sourceIsEmpty()
+	if err != nil {
+		return err
+	}
+	if !empty {
+		return c.errForeignRepo()
+	}
+	return nil
+}
+
+// previewCreate fills res with what starting a new setup would do, and
+// changes nothing. It returns the *ConflictError that the setup would
+// return.
+func (c *Client) previewCreate(opts SetupOptions, cat catalog, res *Result) error {
+	res.DryRun = true
+	if err := c.requireFreeSource(); err != nil {
+		return err
+	}
+	choices := Choices{Version: choicesVersion, Tools: slices.Clone(opts.Tools)}
+	if err := choices.validate(cat); err != nil {
+		return err
+	}
+	var would, existing []string
+	for src := range render(choices, cat) {
+		rel, ok := homePath(src)
+		if !ok {
+			continue
+		}
+		would = append(would, rel)
+		if _, err := os.Lstat(c.abs(rel)); err == nil {
+			existing = append(existing, rel)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	for _, f := range entryFiles {
+		data, err := os.ReadFile(c.abs(f.rel))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err != nil || !strings.Contains(string(data), f.mark) {
+			would = append(would, f.rel)
+		}
+	}
+	slices.Sort(would)
+	slices.Sort(existing)
+	if len(existing) > 0 && !opts.ReplaceExisting {
+		return &ConflictError{Existing: existing}
+	}
+	if len(choices.Tools) > 0 {
+		would = append(would, InstallScript)
+	}
+	res.Created, res.Subject, res.Would = true, startSubject, would
+	return nil
 }
 
 // sourceIsEmpty reports whether the source directory is missing or empty.
@@ -103,12 +204,8 @@ func (c *Client) errForeignRepo() error {
 
 // clone brings the setup at from into the source directory.
 func (c *Client) clone(ctx context.Context, from string) error {
-	empty, err := c.sourceIsEmpty()
-	if err != nil {
+	if err := c.requireFreeSource(); err != nil {
 		return err
-	}
-	if !empty {
-		return c.errForeignRepo()
 	}
 	if err := os.MkdirAll(filepath.Dir(c.source), 0o777); err != nil {
 		return err
@@ -134,12 +231,8 @@ func (c *Client) clone(ctx context.Context, from string) error {
 // create starts a new setup: a Git repo in the source directory with the
 // person's own startup files, Lodge's generated files and a first commit.
 func (c *Client) create(ctx context.Context, tools []string, cat catalog, res *Result) error {
-	empty, err := c.sourceIsEmpty()
-	if err != nil {
+	if err := c.requireFreeSource(); err != nil {
 		return err
-	}
-	if !empty {
-		return c.errForeignRepo()
 	}
 	choices := Choices{Version: choicesVersion, Tools: slices.Clone(tools)}
 	if err := choices.validate(cat); err != nil {
@@ -172,13 +265,28 @@ func (c *Client) create(ctx context.Context, tools []string, cat catalog, res *R
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return err
 	}
-	const subject = "Start the setup"
-	commit, err := c.commit(ctx, subject, changeSetup)
+	commit, err := c.commit(ctx, startSubject, changeSetup)
 	if err != nil {
 		return err
 	}
-	res.Created, res.Commit, res.Subject = true, commit, subject
+	res.Created, res.Commit, res.Subject = true, commit, startSubject
 	return nil
+}
+
+// startSubject is the subject of a setup's first commit.
+const startSubject = "Start the setup"
+
+// Entry returns the lines that load Lodge's file from the person's own file
+// at rel, a path relative to the home directory such as ".bashrc". They
+// belong at the top of that file. It returns "" for a file that has no
+// entry.
+func Entry(rel string) string {
+	for _, f := range entryFiles {
+		if f.rel == rel {
+			return f.entry
+		}
+	}
+	return ""
 }
 
 // entryFiles are the person's own files that load Lodge's files.
