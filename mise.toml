@@ -1,10 +1,13 @@
 # Tool pins for this repository (frostyard core ADR-0043). Every tool the gates
 # invoke is listed; mise.lock carries the checksums. `mise install` provisions
-# the same versions locally and in CI.
+# the same versions locally and in CI. Go is not here: go.mod's `go` line is
+# the only Go pin.
 [settings]
 lockfile = true
 
 [tools]
+# The linter of make verify: the fleet release (core frostyard-go-repo skill).
+golangci-lint = "2.16.0"
 # The template gate (make verify) runs scripts/check-template.mjs and the Node
 # tests. Node 24 LTS.
 node = "24.22.2"
