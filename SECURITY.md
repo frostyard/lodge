@@ -2,15 +2,13 @@
 
 ## Supported versions
 
-This template has no releases. Only the `main` branch gets fixes.
-
-A repository made from this template must replace this section with its own
-release policy.
+Lodge has no release yet. Only the `main` branch gets fixes. Once releases
+exist, the latest release gets fixes.
 
 ## Reporting a vulnerability
 
 Use GitHub private vulnerability reporting:
-https://github.com/bketelsen/agentic-template/security
+https://github.com/frostyard/lodge/security
 
 Open the Security tab and click **Report a vulnerability**.
 

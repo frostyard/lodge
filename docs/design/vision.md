@@ -1,27 +1,70 @@
 # Product vision
 
-Status: Draft
-
-<!-- Replace the prompts with a short account in plain language. Ground the
-draft in user workflows, the repository's purpose, and accepted decisions.
-For a product in a suite, link the shared vision and explain this product's
-part. Ask the product owner about consequential gaps before marking it approved. -->
+Status: Draft. Brian Ketelsen, the owner, set the direction below in the
+design conversation of 2026-12-31. He has not yet approved this text.
 
 ## Who it serves
 
-Who uses this product, in what setting, and what are they trying to get done?
+In this order:
+
+1. Brian, on Snow Linux, who wants one tool to own his terminal setup instead
+   of a dotfiles repo he no longer looks at.
+2. Snow Linux users who have never kept dotfiles and want a good terminal
+   without learning chezmoi.
+3. Other people on Linux who use Homebrew.
+
+Each of them wants their terminal, command-line tools and Git set up the way
+they like, and the same on every machine they use.
 
 ## What they should be able to do
 
-Describe the experience in a few sentences. What should someone be able to
-rely on? If another product is a reference, say which qualities matter here.
+Lodge sets up your terminal, tools and Git, and keeps that setup the same on
+every machine. You use it as a window or as a command. It stores everything in
+an ordinary chezmoi repo and installs tools with Homebrew or mise.
+
+You should be able to rely on these:
+
+- Add a common tool, with sensible settings, in one click or one command.
+- Write your own additions in the usual files. Lodge never changes them
+  without asking.
+- See what is different on this computer, and decide what to keep.
+- Undo the last change.
+- Set up a new machine from your repo, even without Lodge.
+
+Lodge is opinionated. It requires chezmoi, it keeps one repo layout
+([ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md)), and
+it decides which installer a tool comes from
+([ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md)).
+The reference for the catalog idea is [install.doctor](https://install.doctor/):
+one entry for each tool. Lodge leaves out its system-changing scripts.
 
 ## Scope
 
-Which needs belong here? Which have we deliberately left to other products?
-Distinguish agreed boundaries from questions that still need an owner decision.
+**Belongs here:** shell tools and their settings, the shell startup file, Git
+settings and aliases, which installer owns each tool, checks for clashing keys
+and aliases, and moving the setup between machines.
+
+**Left to other products:**
+
+- System settings and system updates: Snow Manager
+  ([ChairLift](https://github.com/frostyard/chairlift)).
+- Desktop apps.
+- Secrets and encrypted files.
+- Windows and macOS. The repo Lodge writes still works there without Lodge.
+
+**Agreed with the owner on 2026-12-31:** Lodge is a separate app from Snow
+Manager; it owns the whole chezmoi setup; Homebrew is the default installer
+and mise installs languages; it ships as a command and a window
+([ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)).
+
+**Still open:** the questions in the
+[roadmap](../plans/roadmap.md#open-questions).
 
 ## References
 
-Link the evidence and decisions behind this vision. After approval, record
-the date and link the approval here. Keep the current vision in this file.
+- How it works: [design overview](overview.md)
+- Order of work: [roadmap](../plans/roadmap.md)
+- Decisions: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
+  [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
+- Approval: not yet recorded.

@@ -1,0 +1,302 @@
+# Lodge overview
+
+Living document. Rationale:
+[ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
+[ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
+[ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md).
+Contracts: none yet; Phase 1 of the [roadmap](../plans/roadmap.md) writes the
+spec for `.lodge.toml` and the repo layout. Product: [vision](vision.md).
+
+**State on 2026-12-31:** only the Go skeleton exists (see
+[Architecture](#architecture)). Everything under [Design](#design) is intent
+until its roadmap phase lands; update each section in place when it does.
+
+## Overview
+
+Lodge sets up a person's terminal, command-line tools and Git, and keeps that
+setup the same on every machine. It stores the person's choices in an ordinary
+chezmoi repo, generates its own files from those choices and a built-in
+catalog, and installs tools with Homebrew or mise. A command and a window
+drive the same Go package.
+
+```text
+lodge command ─┐                      ┌─► files in your home directory
+               ├─► lodge package ─► chezmoi apply
+lodge window ──┘        │             └─► install script ─► brew bundle, mise install
+                        └─► git: 1 commit in your chezmoi repo for each change
+```
+
+## Architecture
+
+| Path | State | What it is |
+| --- | --- | --- |
+| `lodge/` | empty package | The engine: all logic lives here (ADR-0006) |
+| `cmd/lodge/` | root command only | Cobra handlers: parse flags, call `lodge/`, format output |
+| `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
+| `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY` |
+| `tests/e2e/` | built | Builds the real binary and runs it with a temporary `HOME` |
+
+The window (Phase 3) adds a second entry point on
+[frostui](https://github.com/frostyard/frostui) that calls `lodge/`.
+
+## Design
+
+### The rules that keep it simple
+
+1. **One layout.** Lodge manages only repos it created (ADR-0004).
+2. **Your file loads ours.** `~/.bashrc` and `~/.gitconfig` are the person's.
+   One entry at the top loads Lodge's part. The person's lines come after it,
+   so they win.
+3. **Lodge's files are generated whole.** Nobody edits them by hand, and
+   Lodge can always write them again.
+4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
+   key and alias in the catalog has one tool.
+5. **The repo works without Lodge.** It holds plain files, plus one short
+   script that calls `brew` and `mise`.
+6. **Bash first.** Zsh and Fish come later, if someone needs them.
+
+### The repo
+
+```text
+~/.local/share/chezmoi/
+  .lodge.toml                         your choices         Lodge writes
+  dot_bashrc                          ~/.bashrc            yours
+  dot_gitconfig                       ~/.gitconfig         yours
+  dot_config/exact_lodge/             ~/.config/lodge/     Lodge writes
+    shell.bash
+    gitconfig
+    Brewfile
+    starship.toml                     only while it's on
+  dot_config/mise/conf.d/lodge.toml   languages            Lodge writes
+  .chezmoiscripts/
+    run_onchange_after_lodge-install.sh.tmpl               fixed text
+```
+
+`exact_` is chezmoi's marker for "remove anything here that the repo does not
+hold". It makes turning a tool off, and undo, clean up on every machine.
+
+The entry at the top of `~/.bashrc` sources `~/.config/lodge/shell.bash`. The
+entry at the top of `~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`.
+
+### Configuration
+
+`.lodge.toml` is the only input. Everything marked "Lodge writes" is built
+from it and the catalog:
+
+```toml
+version = 1
+tools = ["atuin", "bat", "fzf", "gh", "node", "starship", "zoxide"]
+
+[installer]          # only where you disagree with the catalog
+shellcheck = "mise"
+
+[versions]           # languages only
+node = "24"
+
+[git]
+name = "Your Name"
+email = "you@example.com"
+aliases = true
+```
+
+Lodge reads no environment variable of its own. The build sets
+`main.version`, `main.commit`, `main.date` and `main.builtBy` with `-ldflags`
+(see the `Makefile`).
+
+### Which installer
+
+Homebrew installs everyday tools. mise installs languages. Lodge picks in this
+order (ADR-0005):
+
+1. The person's own choice in `[installer]`.
+2. The catalog.
+3. mise, for a language.
+4. Homebrew, if it has the tool.
+5. mise, for anything else.
+
+The Brewfile step uses `--no-upgrade`, so adding one tool does not update the
+others. `mise use -g` writes a new tool to `~/.config/mise/config.toml`. Lodge
+leaves that file out of the repo and lists what it finds there as "not in your
+setup". For a language already in the setup, mise edits Lodge's own
+`conf.d/lodge.toml`, so Lodge offers to keep the new version.
+
+### The catalog
+
+The catalog ships inside Lodge. Each entry is a small file, plus a shell or
+settings snippet when the tool needs one:
+
+```toml
+name = "atuin"
+about = "Search all your shell history"
+package = "atuin"
+installer = "brew"
+keys = ["ctrl-r"]
+starter = true
+```
+
+| Group | On in the starter setup | Available |
+| --- | --- | --- |
+| Shell | starship, zoxide, fzf (Ctrl+T), atuin (Ctrl+R) | direnv, tmux |
+| Files and text | bat, eza, fd, ripgrep | jq, yq, tealdeer |
+| Git | delta, short aliases, sensible defaults, gh | glab, lazygit |
+| System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt |
+| Languages (mise) | none | node, python, go |
+
+Any other Homebrew or mise tool can still be installed. It comes without
+settings.
+
+### Clash checks
+
+- **Inside the catalog:** a test starts a real Bash with each entry loaded and
+  records the keys, aliases and functions it adds. Two tools that claim the
+  same one fail the build. So does an entry whose stated keys are wrong.
+- **With the terminal:** the same test runs with the terminal's own startup
+  script loaded (on Snow forky, `/etc/profile.d/vte-2.91.sh`) and requires
+  that the window title and the last command's exit status still reach the
+  terminal.
+- **With the person's files:** `lodge check` opens their real shell, with a
+  time limit, and compares. A clash is information, not an error, because the
+  person's line wins. Lodge says "Your `cat` is used instead of Lodge's" and
+  offers to turn its own off. It also reports a Lodge tool that the person's
+  lines switched off by accident, such as a line that replaces
+  `PROMPT_COMMAND`.
+
+`lodge check` runs the person's startup files, just as opening a terminal
+does. It runs only when asked.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `lodge setup [repo]` | Start a new setup, or bring yours to this machine |
+| `lodge status` | Show what is different on this computer |
+| `lodge install <tool>` | Choose the installer, save it, install it. `--with` overrides |
+| `lodge remove <tool>` | Take it out of the setup, and ask before uninstalling |
+| `lodge add <tool or file>` | Keep something that is already here |
+| `lodge save` | Save edits made to the person's own files |
+| `lodge check` | Look for clashes with the person's own files |
+| `lodge undo` | Reverse the last change |
+| `lodge sync` | Pull, apply and push |
+
+None of these exists yet. Each change is one local commit. Only `lodge sync`
+pushes, because the repo may be public. For the same reason, `lodge add`
+refuses files that usually hold secrets, such as SSH private keys and saved
+logins.
+
+### Pointing `brew` and `mise` the right way
+
+Lodge's `shell.bash` wraps `brew install` and `mise use -g` in small shell
+functions. For a tool Lodge knows, the wrong installer stops and prints the
+command to run, plus `command mise …` to go ahead anyway. Unknown tools,
+project installs, every other subcommand and all scripts go straight through.
+
+### Changing files safely
+
+1. **Look first.** Lodge reads `chezmoi status` before every change. chezmoi
+   can write some files and then stop at a conflict, so Lodge settles
+   conflicts before it starts.
+2. **Never overwrite silently.** On a first setup Lodge lists files that
+   already exist, backs them up to `~/.local/share/lodge/backups/`, and asks.
+   If a Lodge file was edited by hand, it offers to move the edit into the
+   person's own file.
+3. **Apply in two steps.** Files first, with `--less-interactive
+   --error-on-conflict --exclude=scripts`. Then the install script, with
+   `--include=scripts --error-on-conflict`. In one step, `--less-interactive`
+   refuses to re-run the script after the tool list changes.
+4. **Show installs before running them.** `chezmoi diff` prints the script,
+   and Lodge lists the packages.
+5. **One writer.** The command and the window share a lock.
+
+Undo reverses files and settings. It does not uninstall; it asks about that
+separately.
+
+### The window
+
+The window uses frostui, the same kit as Snow Manager. It calls the same Go
+package as the command, so it can do nothing the command cannot.
+
+| Page | What is there |
+| --- | --- |
+| Home | What is different on this computer, with a choice for each |
+| Tools | The catalog, with switches, and who installs each tool |
+| Shell and Git | Options, and a list of every key and alias with its owner |
+| Your files | Files the person owns, with edits waiting to be saved |
+| History | Each change, with undo for the latest |
+
+### Working with Snow Manager
+
+Snow Manager's "A nicer terminal" covers the same seven shell tools through
+Snow's own snippets (snosi ADR-0064). `lodge setup` removes Snow's line from
+`~/.bashrc`, so nothing loads twice. Later, Snow Manager should notice Lodge
+and link to it instead of showing its own switches.
+
+## Operational notes
+
+Each of these cost a failed prototype run:
+
+- **chezmoi overwrites a file it has never written.** `--error-on-conflict`
+  alone replaced an existing `starship.toml` on a first apply. With
+  `--less-interactive` the apply stopped and kept the file.
+- **chezmoi is not all-or-nothing.** An existing `~/.gitconfig` stopped a
+  first apply after `~/.bashrc` was already written.
+- **`--less-interactive` blocks a changed `run_onchange_` script.** Hence the
+  two-step apply.
+- **chezmoi can prompt.** Run it with `--no-tty` and standard input closed, or
+  a background run hangs on "has changed since chezmoi last wrote it".
+- **A line that replaces `PROMPT_COMMAND` drops every hook before it.** A
+  later `PROMPT_COMMAND='history -a'` removed the Starship, zoxide and direnv
+  hooks.
+- **Debian's `.bashrc` assigns `PS1`.** On Snow forky that already removes the
+  terminal's prompt marks (`OSC 133`) for a stock account, before Lodge does
+  anything.
+- **`mise install -g` is an error.** The global install command is
+  `mise use -g`.
+- **Go's module index remembers the archived Lodge** (ADR-0006): no version
+  below v0.8.0, no top-level `kit`.
+
+## What the prototypes showed
+
+All rows: observed on 2026-12-31, on Snow forky (build 20261231030938), in
+throwaway home directories, with chezmoi 2.75.1, mise 2026.12.22 and Homebrew
+7.0.25. The prototype scripts were not kept. Each row becomes a test in
+Phase 1 or 2.
+
+| Observed | Notes |
+| --- | --- |
+| The layout applies and leaves a clean `chezmoi status` | Needs a home whose `~/.config` exists |
+| A Git revert of "add starship" removes `starship.toml` | Because of `exact_` |
+| `chezmoi re-add` saves a hand edit of `~/.bashrc` to the repo | |
+| The person's Git alias and shell alias win over Lodge's | Lodge's other aliases stay available |
+| A hand edit of a Lodge file stops the apply and is kept | |
+| The two-step apply re-runs the install script after each tool change, and a second home ends up identical | `brew` and `mise` were stand-ins |
+| The `brew install` and `mise use -g` wrappers behave the same in Bash, Zsh and Fish | After `mise activate` |
+| Reading a real Bash's aliases, functions and key bindings takes 0.2 seconds on the owner's old dotfiles | Bash only |
+| With Lodge's line at the top of `~/.bashrc`: the prompt, Ctrl+R, Ctrl+T, `z` and direnv work | Snow's snippets stood in for `shell.bash` |
+| With the terminal's script loaded: the window title escape is sent at every prompt, and the terminal gets the right exit status (0, then 7) | Bash in a pseudo-terminal with `VTE_VERSION` set, login and non-login, Debian's `.bashrc` |
+| Prompt marks are absent in a stock account and with Lodge; a three-line hook after Starship restores them, with the right status | Same setup |
+
+**Reported, not observed:** the ChairLift session reported on 2026-12-31
+that its own terminal switches lost the window title and the exit status on
+forky when the terminal's script was also loaded (its ticket 1154). That
+attempt loaded its line at the end of the startup file.
+
+**Not checked:**
+
+- Real `brew bundle` and `mise install` runs from the install script.
+- Removing mise's copy of a tool that both installers hold, so that
+  Homebrew's runs.
+- A real terminal window: the title as displayed, and what the terminal does
+  with the exit status.
+- Apps started from the desktop, which load no shell file.
+- Zsh and Fish for the clash reader. Debian trixie.
+- Anything in a window.
+
+## References
+
+- Rationale: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
+  [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
+  [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
+- Contracts: none yet
+- Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4
+- Product: [vision](vision.md)
+- Repository structure: [agent-ready repository](agent-ready-repository.md)

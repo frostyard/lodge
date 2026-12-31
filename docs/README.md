@@ -16,6 +16,9 @@ Docs are split by the question they answer:
 - [0001 — Record architecture decisions](adr/0001-record-architecture-decisions.md)
 - [0002 — Agent-portable instruction surface](adr/0002-agent-portable-instruction-surface.md)
 - [0003 — Verify gate, risk paths and corrections](adr/0003-verify-gate-risk-paths-and-corrections.md)
+- [0004 — Keep the setup in one fixed chezmoi layout](adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md)
+- [0005 — Install everyday tools with Homebrew and languages with mise](adr/0005-install-with-homebrew-first-and-mise-for-languages.md)
+- [0006 — Write Lodge in Go, with one package behind the command and the window](adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)
 
 ### Org-wide decisions
 
@@ -23,12 +26,16 @@ Docs are split by the question they answer:
 
 ### Guides
 
-- [After you create a repository from this template](new-repository.md)
+- [After you create a repository from this template](new-repository.md) — the
+  admin steps; the [roadmap](plans/roadmap.md) records which are done here
 
 ### Design
 
 - [Product vision](design/vision.md) — intended users, experience and scope
-- [Agent-ready repository](design/agent-ready-repository.md)
+- [Lodge overview](design/overview.md) — the entry point: architecture, the
+  repo layout, installers, clash checks and what the prototypes showed
+- [Agent-ready repository](design/agent-ready-repository.md) — the structure
+  that comes from the template
 
 ### Specs
 
@@ -36,7 +43,7 @@ Docs are split by the question they answer:
 
 ### Plans
 
-*(none yet)*
+- [Roadmap](plans/roadmap.md) — Phases 0 to 4, each with a "Done when"
 
 ## Conventions
 
