@@ -74,8 +74,12 @@ that can be seen working. Sizes are relative.
   <file>` and `lodge remove <file>`, with the scan for secrets in `add`,
   `save` and a new `setup`
   ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md);
-  [spec](../specs/setup-repo.md#rules), rules 28 to 33). Open: `add` for a
-  tool that is installed already, `check` and `sync`.
+  [spec](../specs/setup-repo.md#rules), rules 28 to 33). Built: `lodge add
+  <tool>` for a tool that is installed already, and the lists of
+  `lodge status` that show what is here and not in the setup
+  ([ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md);
+  spec rules 34 to 36), checked with stand-ins for the installers on
+  2026-12-31, not with the real ones. Open: `check` and `sync`.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
@@ -97,6 +101,11 @@ that can be seen working. Sizes are relative.
 - [ ] Move the owner's machine over: a new dotfiles repo, the table below, one
   installer for each of the 10 tools that Homebrew and mise both hold, and a
   choice for each of the 25 Homebrew tools that the old repo does not list.
+  `lodge status` now lists both kinds, and `lodge add <tool>` keeps one. On
+  2026-12-31, against a setup of `bat`, `zoxide` and `node`, it listed 33
+  formulae and 8 mise tools, with 7 names in both lists, and 2 mise tools
+  that Lodge does not take yet
+  ([design](../design/overview.md#what-the-prototypes-showed)).
 - **Done when:** the owner's machine is moved over and `lodge status` comes
   back clean.
 
