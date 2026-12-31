@@ -2,6 +2,9 @@ package lodge
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/frostyard/clix"
 	"github.com/spf13/cobra"
@@ -17,7 +20,20 @@ func newClient(cmd *cobra.Command) (*sdk.Client, error) {
 	if !clix.Silent {
 		opts.Output = cmd.ErrOrStderr()
 	}
+	if f := cmd.Flags().Lookup(noScanFlag); f != nil {
+		opts.SkipSecretScan = f.Value.String() == "true"
+	}
 	return sdk.New(opts)
+}
+
+// noScanFlag is the flag of the commands that put a file of the person's
+// in the setup repo: add, save and setup.
+const noScanFlag = "no-scan"
+
+// withNoScan gives cmd the --no-scan flag.
+func withNoScan(cmd *cobra.Command) *cobra.Command {
+	cmd.Flags().Bool(noScanFlag, false, "do not scan your files for secrets; for a file in which the scan found something that is not one")
+	return cmd
 }
 
 func newSetupCmd() *cobra.Command {
@@ -61,7 +77,7 @@ kept a copy.`,
 	}
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools from Lodge's catalog for a new setup, such as bat,zoxide")
 	cmd.Flags().BoolVar(&replace, "replace", false, "write over files that are in the way; Lodge keeps a copy of each")
-	return cmd
+	return withNoScan(cmd)
 }
 
 func newStatusCmd() *cobra.Command {
@@ -124,15 +140,29 @@ is already in your setup, --with and --version change how it is installed.`,
 
 func newRemoveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "remove <tool>",
-		Short: "Take a tool out of your setup",
+		Use:   "remove <tool or file>",
+		Short: "Take a tool or a file of yours out of your setup",
 		Long: `Take a tool out of your setup, with its settings. Lodge does not uninstall
-the tool: it prints the command that does.`,
+the tool: it prints the command that does.
+
+A name with a "/", or one that starts with "." or "~", is a file of yours
+that "lodge add" put in your setup. Lodge takes it out of the setup, and the
+file stays on this computer as it is.`,
+		Example: `  lodge remove bat
+  lodge remove ~/.config/starship.toml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := newClient(cmd)
 			if err != nil {
 				return failure(err, nil)
+			}
+			if isFileArg(args[0]) {
+				file, err := filePath(c.Home(), args[0])
+				if err != nil {
+					return failure(err, nil)
+				}
+				res, err := c.RemoveFile(cmd.Context(), file)
+				return finish(cmd, c, res, err, removeFileHeadline)
 			}
 			res, err := c.Remove(cmd.Context(), args[0])
 			return finish(cmd, c, res, err, removeHeadline)
@@ -140,12 +170,67 @@ the tool: it prints the command that does.`,
 	}
 }
 
+func newAddCmd() *cobra.Command {
+	return withNoScan(&cobra.Command{
+		Use:   "add <file>",
+		Short: "Keep a file of yours in your setup",
+		Long: `Keep a settings file of yours in your setup, such as
+~/.config/starship.toml, so the next computer gets it. Afterwards
+"lodge save" records the edits you make to it.
+
+Lodge does not keep a file that usually holds a secret, such as an SSH
+private key or a saved login, or one in which it finds a secret: a setup
+repo can be public.
+
+For a tool, use "lodge install".`,
+		Example: `  lodge add ~/.config/starship.toml
+  lodge add .config/git/ignore`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := newClient(cmd)
+			if err != nil {
+				return failure(err, nil)
+			}
+			file, err := filePath(c.Home(), args[0])
+			if err != nil {
+				return failure(err, nil)
+			}
+			if _, statErr := os.Lstat(file); statErr != nil && !isFileArg(args[0]) {
+				return failure(fmt.Errorf("%s is not a file here\n`lodge add` keeps a file of yours, and `lodge install %s` puts a tool in your setup", args[0], args[0]), nil)
+			}
+			res, err := c.AddFile(cmd.Context(), file)
+			return finish(cmd, c, res, err, addHeadline)
+		},
+	})
+}
+
+// isFileArg reports whether a person means a file by arg, not a tool: it
+// has a "/", or it starts with "." or "~". No tool name has a "/" or
+// starts with ".": a name that mise knows by its backend, such as
+// aqua:owner/repo, is not taken yet, and needs a rule here when it is.
+func isFileArg(arg string) bool {
+	return strings.ContainsRune(arg, '/') || strings.HasPrefix(arg, ".") || strings.HasPrefix(arg, "~")
+}
+
+// filePath returns the absolute path a person means by arg: "~" is the
+// home directory, and any other relative path starts at the working
+// directory.
+func filePath(home, arg string) (string, error) {
+	if arg == "~" || strings.HasPrefix(arg, "~/") {
+		return filepath.Join(home, strings.TrimPrefix(arg, "~")), nil
+	}
+	return filepath.Abs(arg)
+}
+
 func newSaveCmd() *cobra.Command {
-	return &cobra.Command{
+	return withNoScan(&cobra.Command{
 		Use:   "save",
 		Short: "Save the edits you made to your own files",
 		Long: `Record the edits you made to your own files, such as ~/.bashrc, in your
-setup repo, so the next computer gets them.`,
+setup repo, so the next computer gets them.
+
+Lodge does not save a file in which it finds a secret, such as an access
+token: a setup repo can be public.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
@@ -155,7 +240,7 @@ setup repo, so the next computer gets them.`,
 			res, err := c.Save(cmd.Context())
 			return finish(cmd, c, res, err, saveHeadline)
 		},
-	}
+	})
 }
 
 func newUndoCmd() *cobra.Command {

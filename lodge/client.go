@@ -68,18 +68,24 @@ type Options struct {
 	// instead. A dry run writes no file, makes no commit, runs no
 	// installer and takes no lock.
 	DryRun bool
+	// SkipSecretScan lets AddFile, Save and Setup put a file in the setup
+	// repo without chezmoi's scan for secrets. It is for a file in which
+	// the scan found something that is not a secret. AddFile still refuses
+	// a file whose name says that it holds one.
+	SkipSecretScan bool
 }
 
 // Client changes one setup: one home directory and its chezmoi source
 // directory. It keeps no state between calls.
 type Client struct {
-	home    string
-	source  string
-	env     []string
-	chezmoi string
-	git     string
-	output  io.Writer
-	dryRun  bool
+	home     string
+	source   string
+	env      []string
+	chezmoi  string
+	git      string
+	output   io.Writer
+	dryRun   bool
+	skipScan bool
 	// sourceGiven is true when the caller named the source directory.
 	sourceGiven bool
 	now         func() time.Time
@@ -120,13 +126,14 @@ func New(opts Options) (*Client, error) {
 		env = os.Environ()
 	}
 	c := &Client{
-		home:    filepath.Clean(home),
-		source:  filepath.Clean(source),
-		env:     append(slices.Clone(env), "HOME="+filepath.Clean(home)),
-		chezmoi: opts.Chezmoi,
-		git:     opts.Git,
-		output:  opts.Output,
-		dryRun:  opts.DryRun,
+		home:     filepath.Clean(home),
+		source:   filepath.Clean(source),
+		env:      append(slices.Clone(env), "HOME="+filepath.Clean(home)),
+		chezmoi:  opts.Chezmoi,
+		git:      opts.Git,
+		output:   opts.Output,
+		dryRun:   opts.DryRun,
+		skipScan: opts.SkipSecretScan,
 
 		sourceGiven: opts.Source != "",
 		now:         time.Now,
@@ -276,7 +283,10 @@ func (c *Client) requireCleanSource(ctx context.Context) error {
 // uncommitted lists the paths in the source directory that differ from the
 // last commit.
 func (c *Client) uncommitted(ctx context.Context) ([]string, error) {
-	out, err := c.gitSource(ctx, nil, "status", "--porcelain")
+	// Without --no-optional-locks, git status takes the index lock to
+	// refresh the index, which writes into .git: Status must write
+	// nothing, and must not stop another Git process.
+	out, err := c.gitSource(ctx, nil, "--no-optional-locks", "status", "--porcelain")
 	if err != nil {
 		return nil, err
 	}

@@ -52,6 +52,7 @@ func explain(err error, res *sdk.Result) error {
 		err = fmt.Errorf("the change is saved in your setup repo (%s), but this computer is not in line with it yet: %w", short(res.Commit), err)
 	}
 	var conflict *sdk.ConflictError
+	var secret *sdk.SecretFileError
 	var config *sdk.ConfigError
 	var unknown *sdk.UnknownToolError
 	var missing *sdk.MissingProgramError
@@ -63,6 +64,10 @@ func explain(err error, res *sdk.Result) error {
 		advice = fmt.Sprintf("install %s, then run this again", missing.Program)
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know"
+	case errors.As(err, &secret) && secret.Found != "":
+		advice = "A setup repo can be public. Take the secret out of the file, or run the command again with --no-scan when that is not a secret"
+	case errors.As(err, &secret):
+		advice = "A setup repo can be public: keep a secret in a password manager"
 	case errors.As(err, &conflict):
 		advice = "`lodge setup --replace` writes over them, after it kept a copy of each"
 	case errors.As(err, &config):
@@ -177,6 +182,25 @@ func removeHeadline(res *sdk.Result) string {
 	return fmt.Sprintf("Removed %s from your setup. It is still installed: `%s` uninstalls it.", t.Name, uninstallCommand(t))
 }
 
+func addHeadline(res *sdk.Result) string {
+	f := res.File
+	if res.DryRun {
+		return fmt.Sprintf("Would keep %s in your setup.", inHome(f.Path))
+	}
+	s := fmt.Sprintf("%s is in your setup. `lodge save` records the edits you make to it.", inHome(f.Path))
+	if f.After != f.Before {
+		s += fmt.Sprintf("\nIts permissions changed from %04o to %04o: chezmoi sets them from your umask.", f.Before, f.After)
+	}
+	return s
+}
+
+func removeFileHeadline(res *sdk.Result) string {
+	if res.DryRun {
+		return fmt.Sprintf("Would take %s out of your setup. The file would stay on this computer.", inHome(res.File.Path))
+	}
+	return fmt.Sprintf("Took %s out of your setup. The file stays on this computer.", inHome(res.File.Path))
+}
+
 func saveHeadline(res *sdk.Result) string {
 	if res.DryRun {
 		return fmt.Sprintf("Would save your edits to %s.", inHomeList(res.Saved))
@@ -188,7 +212,7 @@ func undoHeadline(res *sdk.Result) string {
 	if res.DryRun {
 		return "Would reverse the last change."
 	}
-	return "Reversed the last change. A tool that is installed stays installed."
+	return "Reversed the last change. A tool that is installed stays installed, and a file of yours stays as it is."
 }
 
 // writeResult prints what a call did, or what a dry run found it would do.
@@ -231,7 +255,7 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 	if len(res.Missing) > 0 {
 		fmt.Fprintf(&b, "Not brought back, because it is gone from this computer: %s. `lodge setup --replace` brings it back.\n", inHomeList(res.Missing))
 	}
-	if res.Commit != "" && res.Tool != nil {
+	if res.Commit != "" && (res.Tool != nil || res.File != nil) {
 		b.WriteString("`lodge undo` takes this back.\n")
 	}
 	_, err := io.WriteString(w, b.String())
@@ -263,6 +287,12 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		// after the installer, with no spaces.
 		for line := range strings.Lines(table.String()) {
 			b.WriteString(strings.TrimRight(line, " \n") + "\n")
+		}
+	}
+	if len(st.Files) > 0 {
+		fmt.Fprintf(&b, "It keeps %s of yours:\n", count(len(st.Files), "file"))
+		for _, rel := range st.Files {
+			fmt.Fprintf(&b, "  %s\n", inHome(rel))
 		}
 	}
 	if st.Clean() {
@@ -345,6 +375,13 @@ func newToolDocument(t sdk.SetupTool) toolDocument {
 	return toolDocument{Name: t.Name, About: t.About, Package: t.Package, Installer: t.Installer, Version: t.Version}
 }
 
+type fileDocument struct {
+	Path string `json:"path"`
+	// The permissions are octal, as chmod takes them: "0644".
+	PermissionsBefore string `json:"permissions_before,omitzero"`
+	PermissionsAfter  string `json:"permissions_after,omitzero"`
+}
+
 type backupDocument struct {
 	Path string `json:"path"`
 	Copy string `json:"copy"`
@@ -357,6 +394,7 @@ type resultDocument struct {
 	Commit          string           `json:"commit,omitzero"`
 	Subject         string           `json:"subject,omitzero"`
 	Tool            *toolDocument    `json:"tool,omitzero"`
+	File            *fileDocument    `json:"file,omitzero"`
 	Saved           []string         `json:"saved,omitzero"`
 	Would           []string         `json:"would,omitzero"`
 	Backups         []backupDocument `json:"backups,omitzero"`
@@ -381,6 +419,13 @@ func newResultDocument(res *sdk.Result) resultDocument {
 		t := newToolDocument(*res.Tool)
 		doc.Tool = &t
 	}
+	if f := res.File; f != nil {
+		doc.File = &fileDocument{Path: f.Path}
+		if f.Before != 0 || f.After != 0 {
+			doc.File.PermissionsBefore = fmt.Sprintf("%04o", f.Before)
+			doc.File.PermissionsAfter = fmt.Sprintf("%04o", f.After)
+		}
+	}
 	for _, b := range res.Backups {
 		doc.Backups = append(doc.Backups, backupDocument{Path: b.Path, Copy: b.Copy})
 	}
@@ -391,6 +436,7 @@ type statusDoc struct {
 	Clean       bool           `json:"clean"`
 	Source      string         `json:"source"`
 	Tools       []toolDocument `json:"tools"`
+	Files       []string       `json:"files"`
 	Unsaved     []string       `json:"unsaved"`
 	Missing     []string       `json:"missing"`
 	Edited      []string       `json:"edited"`
@@ -413,6 +459,7 @@ func statusDocument(st *sdk.Status, source string) statusDoc {
 		Clean:       st.Clean(),
 		Source:      source,
 		Tools:       []toolDocument{},
+		Files:       list(st.Files),
 		Unsaved:     list(st.Unsaved),
 		Missing:     list(st.Missing),
 		Edited:      list(st.Edited),

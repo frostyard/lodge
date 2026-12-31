@@ -40,6 +40,9 @@ type Result struct {
 	Tool *SetupTool
 	// Saved are the person's own files whose edits Save recorded.
 	Saved []string
+	// File is the file of the person's that AddFile or RemoveFile changed
+	// in the setup.
+	File *FileChange
 	// DryRun is true when the call only checked and reported, because the
 	// client's options asked for a dry run. Commit is empty then.
 	DryRun bool
@@ -154,6 +157,9 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 	if err != nil {
 		return err
 	}
+	if err := c.scanEntryFiles(ctx); err != nil {
+		return err
+	}
 	var would, existing []string
 	for src := range render(choices, cat) {
 		rel, ok := homePath(src)
@@ -238,6 +244,9 @@ func (c *Client) create(ctx context.Context, tools []string, cat catalog, res *R
 	if err != nil {
 		return err
 	}
+	if err := c.scanEntryFiles(ctx); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(c.source, 0o777); err != nil {
 		return err
 	}
@@ -271,6 +280,19 @@ func (c *Client) create(ctx context.Context, tools []string, cat catalog, res *R
 	}
 	res.Created, res.Commit, res.Subject = true, commit, startSubject
 	return nil
+}
+
+// scanEntryFiles returns a *SecretFileError when a file that a new setup
+// takes into the repo, ~/.bashrc or ~/.gitconfig, holds a secret. It runs
+// before the setup changes anything.
+func (c *Client) scanEntryFiles(ctx context.Context) error {
+	var have []string
+	for _, f := range entryFiles {
+		if info, err := os.Lstat(c.abs(f.rel)); err == nil && info.Mode().IsRegular() {
+			have = append(have, f.rel)
+		}
+	}
+	return c.scan(ctx, have...)
 }
 
 // startSubject is the subject of a setup's first commit.
