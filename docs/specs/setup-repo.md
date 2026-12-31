@@ -11,7 +11,8 @@ Phase 1 of the [roadmap](../plans/roadmap.md#phase-1--the-engine-medium)
 built it, with three catalog tools. Phase 2 added the choice of installer
 and version, the dry run, the check of chezmoi's configuration, tools
 outside the catalog, the person's own files with the scan for secrets, the
-tools that are on a computer already, and the sync with a Git repo. The
+tools that are on a computer already, the sync with a Git repo, and the
+comparison of the person's shell with the tools' lines. The
 [design overview](../design/overview.md) describes the whole design: a key,
 file or command that only the design names is not part of this contract yet.
 
@@ -90,10 +91,12 @@ An entry is `lodge/catalog/<name>.toml`, built into the program. A file
 | `language` | boolean | no | `true` only with `installer = "mise"` |
 | `version` | string | no | Only with `installer = "mise"`; the version unless `[versions]` sets one |
 | `order` | integer | with a `.bash` file | 1 to 99, and only with a `.bash` file: a lower number's shell lines load first. No two entries share one |
+| `keys` | array of strings | no | Only with a `.bash` file: the keys that the lines bind in Bash's default keymap, each written `Ctrl+R`, `Alt+C`, `Alt+Shift+C` or `Ctrl+Alt+E`, and each once (rule 49) |
 
 The catalog holds 7 tools. Homebrew installs 6 of them: `bat`, and with shell
 lines `starship` (order 10), `fzf` (30), `direnv` (40), `atuin` (80) and
-`zoxide` (90). mise installs `node`, a language, at version `lts`.
+`zoxide` (90). mise installs `node`, a language, at version `lts`. `fzf`
+states the keys Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R.
 
 A tool outside the catalog has no entry: it has no description and no shell
 lines, its package is its name, and `[installer]` in `.lodge.toml` says who
@@ -145,8 +148,8 @@ The two entries in the person's files are:
 | `DryRun` | `false` | Makes every call check and report instead of change (rule 18) |
 | `SkipSecretScan` | `false` | Lets `AddFile`, `Save` and `Setup` put a file in the repo without the scan for secrets (rule 29) |
 
-Every call below except `HasSetup` and `Entry` reads chezmoi's configuration
-first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
+Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
+configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
 `RemoveFile`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
 the call is a dry run.
 
@@ -163,8 +166,10 @@ the call is a dry run.
 | `Apply()` | Writes the files and runs the install script | none |
 | `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
 | `Status()` | Compares the home directory with the setup, and lists what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
+| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
+| `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for several keys, and for a key without Ctrl or Alt | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 `install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `save`,
@@ -205,7 +210,9 @@ any other error this computer is not in line with them yet (rule 42).
 | `*SendError` | The repo at `Remote` did not take this computer's commits; `Err` holds Git's failure (rule 42) |
 | `*UnknownToolError` | The catalog has no tool of that name, and neither has an installer that Lodge could ask; `Asked` names the installers that have no such tool (rule 24) |
 | `*NotInstalledError` | `AddTool` found no installer that holds the tool on this computer, or `With` names one that does not; `Tool` and `With` name them (rule 36) |
-| `*MissingProgramError` | chezmoi or Git is not on the `PATH`; `Program` names it (rule 26) |
+| `*MissingProgramError` | chezmoi or Git is not on the `PATH`, or Bash for `Check`; `Program` names it (rule 26) |
+| `ErrNotApplied` | `Check` found that `~/.config/lodge/shell.bash` on this computer is not the file that the setup writes (rule 47) |
+| `*ShellError` | A Bash that `Check` started did not get to the end of its startup files: `Yours` says whether it read the person's files, `TimedOut` and `Limit` whether Lodge stopped it, `Output` holds the end of what it wrote to standard error, and `Err` how it ended (rule 48) |
 | `*SecretFileError` | Lodge did not put a file in the repo: `Kind` says what a file of that name usually holds, or `Found` says what chezmoi's scan reported, with the line (rule 29) |
 | `*ConflictError` | Files are in the way: `Existing` (chezmoi never wrote them) and `Edited` (Lodge's files, changed by hand) |
 | `*ConfigError` | chezmoi's configuration has a setting that Lodge does not work with; `Problems` names each (rule 19) |
@@ -227,10 +234,27 @@ any other error this computer is not in line with them yet (rule 42).
 | `Unsent` | The commits here that the repo at `Remote` did not have when this computer last talked to it, oldest first, each with its `Commit` and `Subject` (rule 44) |
 | `Copies` | The copies of the setup's tools that the setup does not install, each with the `Tool`, the `Installer` that holds the copy, the `Name` that installer knows it by and the `Version` (rule 34). They do not count for `Clean`. |
 
+| `ShellReport` field | Holds |
+| --- | --- |
+| `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines |
+| `Keys` | The keys that the catalog states for those tools, in that order: each with its `Key`, the `Tool` that has it, and the tools that `Also` bind it (rule 49) |
+| `Compared` | `true` when `Check` started the two shells and compared them |
+| `NotLoaded` | `true` when `~/.bashrc` does not hold Lodge's entry; `Check` then starts no shell (rule 47) |
+| `Inactive` | The entries of `Tools` whose lines add nothing to a shell (rule 46) |
+| `Dropped` | The entries of `Tools` of which the person's shell has nothing (rule 46) |
+| `Clashes` | Each thing that a tool sets up and that the person's shell has another way: the `Tool`; the `Kind`, which is `alias`, `function` or `key`; the `Name`, which for a key is the sequence as Bash prints it; for a key, the `Key` as `KeyName` gives it and the `Keymap` (`emacs`, `vi-insert` or `vi-command`); `Lodge`, what the tool set; and `YoursKind` and `Yours`, what the person's shell has, both empty when it has nothing. A key's value is `readline <function>`, `macro "<keys>"` or `command "<shell command>"` (rule 45) |
+| `LostHooks` | Each command that a tool runs at every prompt and that the person's shell does not have: the `Tool`, the `Variable` (`PROMPT_COMMAND`, `precmd_functions` or `preexec_functions`) and the `Command` (rule 45) |
+| `DryRun` | `true` when the call was a dry run |
+
+`ShellReport.Clean` is `true` when `NotLoaded` is `false` and `Inactive`,
+`Dropped`, `Clashes` and `LostHooks` are empty.
+
 ## Rules
 
 Each rule names the test that checks it. The tests are in `lodge/`, and run
-the pinned chezmoi against temporary home directories. The
+the pinned chezmoi against temporary home directories. The tests of rules 49
+and 50 that start the catalog's real programs run only on a computer that
+has them (rule 50). The
 [command spec](lodge-command.md) has the rules of the `lodge` command.
 
 1. **One layout.** `Setup` refuses a source directory that holds files but no
@@ -595,8 +619,120 @@ the pinned chezmoi against temporary home directories. The
     `TestSyncKeepsChangesThatTheRepoDoesNotTake`,
     `TestStatusListsEveryChangeForARepoItNeverTalkedTo`).
 
+45. **`Check` compares two real shells**
+    ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)).
+    It starts Bash twice, interactive, without a terminal, and with
+    `--noprofile --norc`. The first reads `/etc/bash.bashrc` and then the
+    shell lines of each entry of `Tools`. The second reads
+    `/etc/bash.bashrc` and `~/.bashrc`. A thing is a tool's when its value
+    after Lodge's lines is not the one the first shell had before them; it
+    belongs to the tool whose lines gave it that value.
+    - `Clashes` lists each alias, function and key of a tool that the
+      person's shell has with another value, as another kind, or not at
+      all. An alias of the person's with the name of a tool's function is
+      a clash, because Bash looks for an alias first.
+    - `LostHooks` lists each prompt command of a tool that the person's
+      shell does not have. A line of the person's that adds to
+      `PROMPT_COMMAND` loses none.
+    - What the person set up themselves, and what `/etc/bash.bashrc` set up
+      and no tool changed, is not in the report.
+    - The lists are in the order the tools load
+
+    (`TestCheckFindsNothingInAShellThatOnlyLoadsLodge`,
+    `TestCheckReportsWhatYourLinesReplace`,
+    `TestCheckReportsAPromptCommandThatYourLinesDrop`,
+    `TestCheckLeavesOutWhatWasThereBeforeLodge`,
+    `TestSnapshotReadsWhatBashHas`,
+    `TestParseBindingReadsEachFormBashPrints`).
+46. **`Check` names a tool that is off once** (ADR-0013). A tool whose
+    lines add nothing to the first shell is in `Inactive`: Bash does not
+    find its program, or something before Lodge's lines set it up. A tool
+    of which the person's shell has nothing is in `Dropped`, and none of its
+    things is in `Clashes` or `LostHooks`. A `~/.bashrc` whose line for
+    Lodge is a comment puts every tool in `Dropped`
+    (`TestCheckReportsAToolWhoseLinesAddNothing`,
+    `TestCheckReportsAToolThatYourShellDoesNotHave`).
+47. **`Check` starts a shell only when it has two things to compare**
+    (ADR-0013). It returns `ErrNotApplied` when `~/.config/lodge/shell.bash`
+    is missing or is not the file that the setup writes. It sets
+    `NotLoaded`, and starts no shell, when `~/.bashrc` does not hold
+    Lodge's entry. It starts none for a setup without shell lines, and none
+    in a dry run, which makes the same checks and reports `Tools` and
+    `Keys`
+    (`TestCheckRefusesWhenLodgesLinesAreNotTheSetups`,
+    `TestCheckStartsNoShellWithoutLodgesLine`,
+    `TestCheckDryRunStartsNoShell`).
+48. **A startup file cannot hold `Check` up or change what it reads**
+    (ADR-0013).
+    - A shell that is not through its startup files after 10 seconds is
+      stopped, with the programs it started, and `Check` returns a
+      `*ShellError` with `TimedOut`.
+    - A shell that ends before the last line of Lodge's script, as after
+      `exit` or `exec`, gives a `*ShellError` with what it wrote to standard
+      error, without the two lines that every Bash without a terminal
+      writes. That holds for the first shell too, when a tool's own lines
+      end it after an earlier tool's: `Yours` is then `false`.
+    - Lodge's own lines name each builtin as a builtin, set the options
+      they need for themselves only, and start each line of their output
+      with a word that is new for each run. A startup file that gives a
+      builtin's name to an alias or a function, changes `IFS`, or sets
+      `-u` or `-f`, does not change the report. Neither does a function
+      whose name is a pattern that matches a file, and the lines leave no
+      option of their own set in the shell.
+    - `Check` takes no lock, makes no commit and runs no installer
+
+    (`TestCheckStopsAShellThatDoesNotFinish`,
+    `TestCheckReportsAShellThatStopsEarly`,
+    `TestCheckReadsAShellWhoseStartupFileRenamesBuiltins`,
+    `TestSnapshotReadsWhatBashHas`, `TestEachRunHasItsOwnMark`,
+    `TestParseShellNeedsTheEndOfEachSnapshot`,
+    `TestCheckFindsNothingInAShellThatOnlyLoadsLodge`,
+    `TestCheckReportsAToolWhoseLinesAddNothing`).
+49. **The catalog states the keys that a tool binds** (ADR-0013). `keys` of
+    an entry lists them as a person reads them, and an entry without shell
+    lines has none. `ShellReport.Keys` lists the keys of the setup's tools
+    from the catalog. A key that several of them state belongs to the one
+    that loads last, and `Also` names the others. With the real programs,
+    the keys that each tool's lines change in the `emacs` keymap of a Bash
+    are the ones its entry states, apart from the keys that the tool binds
+    for its own lines to press, and no tool changes an arrow key
+    (`TestReadCatalogRejectsABadEntry`, `TestKeyNamesGoBothWays`,
+    `TestCheckFindsNothingInAShellThatOnlyLoadsLodge`,
+    `TestCatalogToolsBindTheKeysTheyState`).
+50. **The catalog's tools work together, and with the terminal**
+    (ADR-0013). With the real programs of every catalog entry that has
+    shell lines:
+    - In a Bash that loads all of them in catalog order, no alias, function
+      or prompt command is set by two tools, and the keys that two tools
+      set are Ctrl+R in the `emacs` and `vi-insert` keymaps, by fzf and
+      then Atuin (`TestCatalogToolsTakeNothingFromEachOther`).
+    - A Bash on a pseudo-terminal that loads the terminal's own script
+      (`/etc/profile.d/vte*.sh`) and then Lodge's lines sends the terminal
+      as many window titles, and the same exit statuses, as it does
+      without Lodge's lines (`TestTerminalStillGetsItsTitleAndTheExitStatus`).
+
+    These tests and `TestCatalogToolsBindTheKeysTheyState` skip on a
+    computer where a program, the terminal's script or util-linux's
+    `script` is missing. With `LODGE_TEST_REAL_TOOLS=require` they fail
+    there instead. GitHub's CI has none of the programs, so it does not run
+    them.
+
 ## Not covered yet
 
+- `Check` reads the files of a terminal window's Bash: `/etc/bash.bashrc`
+  and `~/.bashrc`. It does not read what a login shell reads, it finds
+  `bash` on the `PATH`, and it knows no other shell.
+- `Check` does not compare the prompt, variables, shell options or
+  completions. It does not say which line of the person's made a
+  difference, and it turns nothing of a tool's off.
+- `keys` states the `emacs` keymap only. No call tells a person before an
+  install that a tool takes a key from another.
+- Lodge does not put the terminal's prompt marks (`OSC 133` A and B) back
+  after Starship. Rule 50 does not require them.
+- Not checked: rules 49 and 50 with other releases of the five programs
+  than the ones in [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
+  with a Bash older than 5.3, and with another terminal script than the one
+  of `libvte-2.91-common` 0.84.3.
 - A tool outside the catalog is a Homebrew formula of `homebrew/core`, or a
   short name of mise's registry. Not covered: a formula of another tap, a
   cask, and a mise tool named by its backend, such as `aqua:owner/repo`.
@@ -659,7 +795,8 @@ the pinned chezmoi against temporary home directories. The
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
-  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)
+  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
+  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

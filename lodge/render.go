@@ -30,7 +30,7 @@ const (
 // render returns Lodge's files for choices, keyed by their path in the
 // source directory. The output depends only on choices and the catalog.
 func render(choices Choices, cat catalog) map[string]string {
-	var brews, mises, shells []Tool
+	var brews, mises []Tool
 	for _, name := range choices.Tools {
 		t := choices.tool(cat, name)
 		if choices.installerFor(t) == Mise {
@@ -38,25 +38,14 @@ func render(choices Choices, cat catalog) map[string]string {
 		} else {
 			brews = append(brews, t)
 		}
-		if t.Shell != "" {
-			shells = append(shells, t)
-		}
 	}
-	// The order of the shell lines decides who gets a key that two tools
-	// bind, and whose prompt hook runs last. The catalog sets it.
-	slices.SortStableFunc(shells, func(a, b Tool) int {
-		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Name, b.Name))
-	})
 
 	var shell strings.Builder
 	shell.WriteString("# Lodge wrote this file from .lodge.toml. Your own lines go in ~/.bashrc,\n")
 	shell.WriteString("# after the line that loads this file, so they win.\n")
 	shell.WriteString("case $- in *i*) ;; *) return ;; esac\n")
-	if len(mises) > 0 {
-		shell.WriteString("\n# mise\nif command -v mise >/dev/null 2>&1; then\n  eval \"$(mise activate bash)\"\nfi\n")
-	}
-	for _, t := range shells {
-		fmt.Fprintf(&shell, "\n# %s\n%s", t.Name, ensureNewline(t.Shell))
+	for _, step := range shellSteps(choices, cat) {
+		fmt.Fprintf(&shell, "\n# %s\n%s", step.name, step.lines)
 	}
 
 	var git strings.Builder
@@ -102,6 +91,46 @@ func render(choices Choices, cat catalog) map[string]string {
 		srcSessionFile:              session.String(),
 		srcScript:                   installScript,
 	}
+}
+
+// shellStep is one part of shell.bash: the lines that set up one tool.
+type shellStep struct {
+	// name is the tool's name, or "mise" for the lines that activate mise.
+	name  string
+	lines string
+	// keys are the keys that the catalog says the lines bind.
+	keys []string
+}
+
+// miseStep is the name of the step that activates mise.
+const miseStep = "mise"
+
+// shellSteps returns the parts of shell.bash for choices, in the order
+// they load: mise first, when it installs a chosen tool, then each chosen
+// tool that has shell lines.
+func shellSteps(choices Choices, cat catalog) []shellStep {
+	var steps []shellStep
+	var shells []Tool
+	mise := false
+	for _, name := range choices.Tools {
+		t := choices.tool(cat, name)
+		mise = mise || choices.installerFor(t) == Mise
+		if t.Shell != "" {
+			shells = append(shells, t)
+		}
+	}
+	if mise {
+		steps = append(steps, shellStep{name: miseStep, lines: "if command -v mise >/dev/null 2>&1; then\n  eval \"$(mise activate bash)\"\nfi\n"})
+	}
+	// The order of the shell lines decides who gets a key that two tools
+	// bind, and whose prompt hook runs last. The catalog sets it.
+	slices.SortStableFunc(shells, func(a, b Tool) int {
+		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Name, b.Name))
+	})
+	for _, t := range shells {
+		steps = append(steps, shellStep{name: t.Name, lines: ensureNewline(t.Shell), keys: t.Keys})
+	}
+	return steps
 }
 
 // srcBrewfile is the Brewfile's path in the source directory.

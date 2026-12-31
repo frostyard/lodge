@@ -32,6 +32,7 @@ what it would do without changing anything.`,
 		newUndoCmd(),
 		newApplyCmd(),
 		newSyncCmd(),
+		newCheckCmd(),
 	)
 	return root
 }

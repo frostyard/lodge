@@ -67,8 +67,15 @@ func explain(err error, res *sdk.Result) error {
 	var missing *sdk.MissingProgramError
 	var notHere *sdk.NotInstalledError
 	var diverged *sdk.DivergedError
+	var shell *sdk.ShellError
 	var advice string
 	switch {
+	case errors.As(err, &shell) && shell.Yours && shell.TimedOut:
+		advice = "A line of your startup files waits for something. Open a new terminal: it takes as long to show its prompt"
+	case errors.As(err, &shell) && shell.Yours:
+		advice = "A line of your startup files ends the shell, or hands it to another program, before the files are through. Lodge reads a shell that gets to their end"
+	case errors.Is(err, sdk.ErrNotApplied):
+		advice = "`lodge status` shows what differs, and `lodge apply` brings this computer in line"
 	case errors.As(err, &diverged) && len(diverged.Files) > 0:
 		advice = "Change those lines here so that both computers have the same, `lodge save`, and run this again"
 		if synced {

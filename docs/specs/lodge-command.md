@@ -25,9 +25,7 @@ documents are.
 | `lodge undo` | `Undo` | Reverses the last install, removal or undo. |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
-
-The [design](../design/overview.md#commands) also names `check`. It is not
-built.
+| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
 
 ### Flags
 
@@ -56,7 +54,8 @@ command.
 
 The exit status is 0 for success, and for a command that had nothing to
 change. It is 1 for a failure. `lodge status` exits 0 whether or not this
-computer matches the setup; `clean` in its document says which.
+computer matches the setup; `clean` in its document says which. `lodge
+check` exits 0 whether or not it found a difference.
 
 ### The result document
 
@@ -112,6 +111,24 @@ print this document with `--json`. A key with no value is left out, except `dry_
 | `remote` | string | The address of the Git repo that the setup syncs with; `""` when it syncs with none |
 | `unsent` | array of objects | Each change here that the repo at `remote` did not have at the last sync, oldest first: `commit` and `subject` |
 
+### The check document
+
+`lodge check --json` prints this document. Every list is present, and is
+`[]` when it has no entry.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `dry_run` | boolean | `true` when the run was a dry run |
+| `compared` | boolean | `true` when Lodge started the two shells and compared them: not in a dry run, not for a setup without shell lines, and not with `not_loaded` |
+| `clean` | boolean | `true` when `not_loaded` is `false` and `inactive`, `dropped`, `clashes` and `lost_hooks` are empty. Read it with `compared` |
+| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines |
+| `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools of the setup that bind it |
+| `not_loaded` | boolean | `true` when `~/.bashrc` does not hold Lodge's line |
+| `inactive` | array of strings | The tools whose lines add nothing to a new shell |
+| `dropped` | array of strings | The tools of which the person's shell has nothing |
+| `clashes` | array of objects | Each thing that the person's shell has another way: `tool`, `kind` (`alias`, `function` or `key`), `name`, `key` and `keymap` (both `""` unless the kind is `key`), `lodge`, `yours_kind` and `yours` (both `""` when the shell has nothing), as in `ShellReport.Clashes` of the [setup repo spec](setup-repo.md#the-calls) |
+| `lost_hooks` | array of objects | Each prompt command of a tool that the person's shell does not run: `tool`, `variable` and `command` |
+
 ### The error document
 
 A command that fails with `--json` prints this document on standard output,
@@ -126,7 +143,9 @@ and the same message on standard error.
 
 Each rule names the test that checks it. The tests in `tests/e2e` build the
 real binary and run it in a temporary home directory, with the pinned
-chezmoi and with stand-ins for Homebrew and mise.
+chezmoi and with stand-ins for Homebrew and mise. Rule 15 also names two
+tests in `cmd/lodge`, which write the text and the advice from a report
+that no single shell gives.
 
 1. **The commands work in the order a person uses them.** Setup, install,
    save, remove, undo and apply each print what they did, and `status` ends
@@ -217,10 +236,34 @@ chezmoi and with stand-ins for Homebrew and mise.
 14. **`status` lists the changes that are not sent**, with the address of
     the repo, and no longer lists them after a sync. They do not change
     `clean` or the exit status (`TestAPersonSyncsTwoComputers`).
+15. **`check` shows where the person's shell differs from the tools' lines**
+    ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)).
+    - The text names each thing with what the person's shell has in its
+      place, each prompt command that does not run, each tool of which the
+      shell has nothing, and each tool whose lines add nothing. A key has
+      the name a person reads, with its keymap unless that is Bash's
+      default.
+    - The text lists the keys that the setup's tools bind, says which tool
+      has a key that two of them bind, and marks a key that the person's
+      shell has another way.
+    - A difference is not a failure: the exit status is 0.
+    - `--dry-run` starts no shell, and says so.
+    - For a `~/.bashrc` without Lodge's line, the text shows the line to
+      put back.
+    - Each of these errors says the next step: no setup, a shell that ends
+      before its startup files are through, a shell that takes longer than
+      the limit, and shell lines on this computer that are not the setup's
+
+    (`TestAPersonChecksTheirShell`, `TestCheckTextNamesEachKindOfFinding`,
+    `TestCheckErrorsSayWhatToDo`).
 
 ## Not covered yet
 
-- `lodge check`.
+- `check` reads Bash only, and the files of a terminal window's Bash: not
+  what a login shell reads. It does not say which line of the person's made
+  a difference, and does not turn a tool's alias, function or key off.
+- `install` does not say when a tool takes a key that another tool of the
+  setup binds. `check` lists it afterwards.
 - `sync` works with one repo and one branch. It does not create a repo at a
   Git host, does not change the address, and does not show a clash in a dry
   run.
@@ -247,7 +290,8 @@ chezmoi and with stand-ins for Homebrew and mise.
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
-  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)
+  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
+  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)
