@@ -1,0 +1,334 @@
+package lodge
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The tests in this file start a real Bash with the real programs of the
+// catalog's tools: Starship, fzf, direnv, Atuin and zoxide. They hold what
+// a stand-in cannot: which keys a tool binds, that no tool takes another's
+// alias, function or key by accident, and that the terminal still gets its
+// window title and the last exit status.
+//
+// They run on a computer that has the programs on its PATH, as one with a
+// Lodge setup has. On any other they skip. With LODGE_TEST_REAL_TOOLS set
+// to "require" they fail instead, so that a run that is meant to cover
+// them cannot pass without them:
+//
+//	LODGE_TEST_REAL_TOOLS=require go test -run 'TestCatalogTools|TestTerminal' ./lodge/
+const realToolsEnv = "LODGE_TEST_REAL_TOOLS"
+
+// cannotRun skips the test, or fails it when the run requires the real
+// tools.
+func cannotRun(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv(realToolsEnv) == "require" {
+		t.Fatalf("%s, and %s is \"require\"", why, realToolsEnv)
+	}
+	t.Skipf("%s: this test did not run", why)
+}
+
+// ownUseKeys are keys that a tool binds for its own lines to press: no
+// person presses them, so the catalog does not state them.
+var ownUseKeys = map[string][]string{
+	// fzf's Alt+C types Ctrl+Z to change the editing mode and back, and
+	// its lines redraw the prompt with Alt+(.
+	"fzf": {"Ctrl+Z", "Alt+("},
+}
+
+// sharedKeys are the keys that two tools bind on purpose, by keymap, with
+// the tools in the order they load: the last one has the key. A new one
+// goes here, and into the design's section on clash checks.
+var sharedKeys = map[string][]string{
+	// Atuin's search takes the place of fzf's.
+	`emacs \C-r`:     {"fzf", "atuin"},
+	`vi-insert \C-r`: {"fzf", "atuin"},
+}
+
+// realTools returns a client with an empty home directory and this
+// process's PATH, the catalog, and the catalog's shell lines in the order
+// they load. It skips the test when a tool's program is missing.
+func realTools(t *testing.T) (*Client, catalog, []shellStep) {
+	t.Helper()
+	cat, err := loadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var choices Choices
+	var missing []string
+	for _, name := range slices.Sorted(maps.Keys(cat)) {
+		if cat[name].Shell == "" {
+			continue
+		}
+		choices.Tools = append(choices.Tools, name)
+		if _, err := exec.LookPath(name); err != nil {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		cannotRun(t, "not on PATH: "+strings.Join(missing, ", "))
+	}
+	for _, name := range choices.Tools {
+		path, _ := exec.LookPath(name)
+		t.Logf("%s is %s", name, path)
+	}
+	home := t.TempDir()
+	c := &Client{
+		home:       home,
+		env:        []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C.UTF-8", "USER=lodge", "HOME=" + home},
+		shellLimit: time.Minute,
+	}
+	return c, cat, shellSteps(choices, cat)
+}
+
+// snapshots runs the steps in one Bash and returns its state before the
+// first and after each.
+func snapshots(t *testing.T, c *Client, steps []shellStep) []*shellState {
+	t.Helper()
+	bash, ok := c.find("bash")
+	if !ok {
+		t.Fatal("bash is not on PATH")
+	}
+	const mark = "lodge-catalog-test"
+	var script strings.Builder
+	script.WriteString(dumpFunction(mark) + dumpCall(snapshotBase))
+	names := []string{snapshotBase}
+	for _, step := range steps {
+		script.WriteString(step.lines + dumpCall(step.name))
+		names = append(names, step.name)
+	}
+	read, err := c.readShell(t.Context(), bash, script.String(), mark, false, names)
+	if err != nil {
+		t.Fatalf("a Bash with the lines of %d tools: %v", len(steps), err)
+	}
+	states := make([]*shellState, len(names))
+	for i, name := range names {
+		states[i] = read[name]
+	}
+	return states
+}
+
+// changed returns the things whose value in after is not the one in
+// before: "alias NAME", "function NAME", "key KEYMAP SEQUENCE" and
+// "hook VARIABLE COMMAND".
+func changed(before, after *shellState) []string {
+	var things []string
+	for name, value := range after.aliases {
+		if had, ok := before.aliases[name]; !ok || had != value {
+			things = append(things, "alias "+name)
+		}
+	}
+	for name, value := range after.functions {
+		if had, ok := before.functions[name]; !ok || had != value {
+			things = append(things, "function "+name)
+		}
+	}
+	for key, value := range after.keys {
+		if had, ok := before.keys[key]; !ok || had != value {
+			things = append(things, "key "+key)
+		}
+	}
+	for variable, commands := range after.hooks {
+		for _, command := range commands {
+			if !slices.Contains(before.hooks[variable], command) {
+				things = append(things, "hook "+variable+" "+command)
+			}
+		}
+	}
+	slices.Sort(things)
+	return things
+}
+
+// TestCatalogToolsBindTheKeysTheyState loads each tool's lines alone and
+// compares the keys they bind in Bash's default keymap with the entry's
+// `keys`.
+// arrowKeys are the sequences that a terminal sends for Up, Down, Right and
+// Left, in its two modes. No catalog tool takes one: Atuin loads with
+// --disable-up-arrow.
+var arrowKeys = []string{`\e[A`, `\eOA`, `\e[B`, `\eOB`, `\e[C`, `\eOC`, `\e[D`, `\eOD`}
+
+func TestCatalogToolsBindTheKeysTheyState(t *testing.T) {
+	c, _, steps := realTools(t)
+	for _, step := range steps {
+		t.Run(step.name, func(t *testing.T) {
+			states := snapshots(t, c, []shellStep{step})
+			things := changed(states[0], states[1])
+			if len(things) == 0 {
+				t.Fatalf("the lines of %s set nothing up in a Bash:\n%s", step.name, step.lines)
+			}
+			var bound []string
+			for _, thing := range things {
+				seq, ok := strings.CutPrefix(thing, "key emacs ")
+				if !ok {
+					continue
+				}
+				// The catalog says that these stay Bash's.
+				if slices.Contains(arrowKeys, seq) {
+					t.Errorf("the lines of %s change the arrow key %s", step.name, seq)
+				}
+				// Any other sequence of several keys is the tool's own
+				// business.
+				if name := KeyName(seq); name != seq && !slices.Contains(ownUseKeys[step.name], name) {
+					bound = append(bound, name)
+				}
+			}
+			slices.Sort(bound)
+			want := slices.Sorted(slices.Values(step.keys))
+			if !slices.Equal(bound, want) {
+				t.Errorf("the lines of %s bind %v, and catalog/%s.toml states %v", step.name, bound, step.name, want)
+			}
+		})
+	}
+}
+
+// TestCatalogToolsTakeNothingFromEachOther loads every tool's lines in the
+// order of the catalog. A thing that two tools set is a clash, unless it is
+// a key in sharedKeys.
+func TestCatalogToolsTakeNothingFromEachOther(t *testing.T) {
+	c, _, steps := realTools(t)
+	states := snapshots(t, c, steps)
+	setBy := map[string][]string{}
+	for i, step := range steps {
+		things := changed(states[i], states[i+1])
+		if len(things) == 0 {
+			t.Errorf("the lines of %s set nothing up after the tools before it", step.name)
+		}
+		for _, thing := range things {
+			setBy[thing] = append(setBy[thing], step.name)
+		}
+	}
+	shared := map[string][]string{}
+	for thing, tools := range setBy {
+		if len(tools) < 2 {
+			continue
+		}
+		key, isKey := strings.CutPrefix(thing, "key ")
+		if !isKey {
+			t.Errorf("%s set the %s, each in turn: the last one wins, and the others lose it", strings.Join(tools, " and "), thing)
+			continue
+		}
+		shared[key] = tools
+	}
+	if !maps.EqualFunc(shared, sharedKeys, slices.Equal[[]string]) {
+		t.Errorf("the tools share the keys %v, want %v", shared, sharedKeys)
+	}
+	// What Check tells a person about a shared key is what Bash does.
+	for _, key := range boundKeys(steps) {
+		seq, _ := keySequence(key.Key)
+		want := sharedKeys["emacs "+seq]
+		if got := append(slices.Clone(key.Also), key.Tool); len(want) > 0 && !slices.Equal(got, want) || len(want) == 0 && len(key.Also) > 0 {
+			t.Errorf("the catalog gives %s to %v in turn, and Bash to %v", key.Key, got, want)
+		}
+		if final := states[len(states)-1].keys["emacs "+seq]; final == states[0].keys["emacs "+seq] {
+			t.Errorf("%s is %q with every tool loaded, as without any", key.Key, final)
+		}
+	}
+}
+
+var (
+	oscTitle    = regexp.MustCompile(`\x1b\]0;[^\x07\x1b]*(\x07|\x1b\\)`)
+	oscPostexec = regexp.MustCompile(`\x1b\]666;vte\.shell\.postexec=(\d+)`)
+	oscPrompt   = regexp.MustCompile(`\x1b\]133;[AB]`)
+)
+
+// terminalRun starts an interactive Bash on a pseudo-terminal, as a
+// terminal window does, with the startup file rc. It types three commands
+// and returns what the terminal got.
+func terminalRun(t *testing.T, c *Client, script, rc string) []byte {
+	t.Helper()
+	bash, _ := c.find("bash")
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	// util-linux's script gives the shell a terminal, and passes it what
+	// this test writes.
+	cmd := exec.CommandContext(ctx, script, "-qec", shellQuote(bash)+" --noprofile --rcfile "+shellQuote(rc)+" -i", "/dev/null")
+	cmd.Dir = c.home
+	// A terminal that loads its script names itself this way.
+	cmd.Env = append(slices.Clone(c.env), "TERM=xterm-256color", "VTE_VERSION=8200")
+	cmd.Stdin = strings.NewReader("(exit 7)\ntrue\nexit\n")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("a Bash on a pseudo-terminal with %s: %v\n%q", rc, err, out.String())
+	}
+	return out.Bytes()
+}
+
+// TestTerminalStillGetsItsTitleAndTheExitStatus loads the terminal's own
+// startup script, as every Bash in a terminal does on Debian forky, and
+// then Lodge's lines for every tool of the catalog. The terminal must get
+// the window title at each prompt and the exit status of each command, as
+// it does without Lodge.
+func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
+	c, cat, steps := realTools(t)
+	// The script that /etc/bash.bashrc loads for a terminal.
+	scripts, _ := filepath.Glob("/etc/profile.d/vte*.sh")
+	if len(scripts) == 0 {
+		cannotRun(t, "this computer has no terminal script (/etc/profile.d/vte*.sh)")
+	}
+	terminalScript := scripts[len(scripts)-1]
+	script, err := exec.LookPath("script")
+	if err != nil {
+		cannotRun(t, "script, of util-linux, is not on PATH")
+	}
+
+	var choices Choices
+	for _, step := range steps {
+		choices.Tools = append(choices.Tools, step.name)
+	}
+	files := map[string]string{
+		lodgeDir + "/shell.bash": render(choices, cat)[srcLodgeDir+"/shell.bash"],
+		".bashrc":                bashEntry,
+		// What Bash reads for a terminal window, in its order.
+		"rc-without-lodge": ". " + shellQuote(terminalScript) + "\n",
+		"rc-with-lodge":    ". " + shellQuote(terminalScript) + "\n. ~/.bashrc\n",
+	}
+	for rel, content := range files {
+		if err := os.MkdirAll(filepath.Dir(c.abs(rel)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(c.abs(rel), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	read := func(out []byte) (titles int, statuses []string) {
+		for _, m := range oscPostexec.FindAllSubmatch(out, -1) {
+			statuses = append(statuses, string(m[1]))
+		}
+		return len(oscTitle.FindAll(out, -1)), statuses
+	}
+	without := terminalRun(t, c, script, c.abs("rc-without-lodge"))
+	wantTitles, wantStatuses := read(without)
+	// One prompt before each of the three commands.
+	if wantTitles < 3 || !slices.Equal(wantStatuses, []string{"0", "7", "0"}) {
+		cannotRun(t, fmt.Sprintf("%s sends %d window titles and the exit statuses %v without Lodge, not 3 titles and 0, 7, 0",
+			terminalScript, wantTitles, wantStatuses))
+	}
+
+	with := terminalRun(t, c, script, c.abs("rc-with-lodge"))
+	titles, statuses := read(with)
+	if titles != wantTitles {
+		t.Errorf("with Lodge's lines the terminal got %d window titles, want %d as without", titles, wantTitles)
+	}
+	if !slices.Equal(statuses, wantStatuses) {
+		t.Errorf("with Lodge's lines the terminal got the exit statuses %v, want %v as without", statuses, wantStatuses)
+	}
+	// Lodge's lines did load: Starship's prompt came in place of Bash's.
+	if !bytes.Contains(with, []byte("❯")) {
+		t.Errorf("the terminal did not get Starship's prompt, so Lodge's lines did not load:\n%q", with)
+	}
+	// Not a rule, and worth a look when it changes: the prompt marks.
+	t.Logf("prompt marks (OSC 133 A and B): %d without Lodge, %d with", len(oscPrompt.FindAll(without, -1)), len(oscPrompt.FindAll(with, -1)))
+}

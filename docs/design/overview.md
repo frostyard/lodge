@@ -180,7 +180,7 @@ name = "atuin"
 about = "Search all your shell history"
 package = "atuin"
 installer = "brew"
-keys = ["ctrl-r"]
+keys = ["Ctrl+R"]
 starter = true
 ```
 
@@ -196,7 +196,9 @@ Any other Homebrew or mise tool can still be installed. It comes without
 settings.
 
 Built so far: `starship`, `fzf`, `direnv`, `atuin`, `zoxide`, `bat` and
-`node`. `keys` and `starter` are not built. An entry with shell lines has an
+`node`. `starter` is not built. `keys` states the keys that a tool's lines
+bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
+for Atuin. An entry with shell lines has an
 `order`, and `shell.bash` loads the lines lowest first: mise, then Starship
 (10), fzf (30), direnv (40), Atuin (80) and zoxide (90). The order is what
 gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
@@ -206,21 +208,28 @@ stays Bash's. Starship gets no settings file yet.
 ### Clash checks
 
 - **Inside the catalog:** a test starts a real Bash with each entry loaded and
-  records the keys, aliases and functions it adds. Two tools that claim the
-  same one fail the build. So does an entry whose stated keys are wrong.
-- **With the terminal:** the same test runs with the terminal's own startup
-  script loaded (on Snow forky, `/etc/profile.d/vte-2.91.sh`) and requires
-  that the window title and the last command's exit status still reach the
-  terminal.
-- **With the person's files:** `lodge check` opens their real shell, with a
-  time limit, and compares. A clash is information, not an error, because the
-  person's line wins. Lodge says "Your `cat` is used instead of Lodge's" and
-  offers to turn its own off. It also reports a Lodge tool that the person's
-  lines switched off by accident, such as a line that replaces
-  `PROMPT_COMMAND`.
+  records the keys, aliases, functions and prompt commands it adds. Two tools
+  that set the same one fail the test, except Ctrl+R, which fzf and Atuin
+  both bind and Atuin gets. So does an entry whose stated keys are wrong.
+- **With the terminal:** a test runs a Bash on a pseudo-terminal with the
+  terminal's own startup script loaded (on Snow forky,
+  `/etc/profile.d/vte-2.91.sh`) and requires that the window title and the
+  last command's exit status reach the terminal as they do without Lodge.
+- **With the person's files:** `lodge check` starts Bash twice, with a time
+  limit: once with only the tools' lines, and once with the person's startup
+  files. It compares aliases, functions, keys and prompt commands. A clash
+  is information, not an error, because the person's line wins. It also
+  reports a tool that the person's lines switched off by accident, such as
+  a line that replaces `PROMPT_COMMAND`, and a tool whose lines do nothing.
+
+All three are built
+([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)). The
+first two need the real programs, so they run on a computer that has them
+and skip elsewhere: GitHub's CI does not run them. Not built: the offer to
+turn a tool's alias, function or key off.
 
 `lodge check` runs the person's startup files, just as opening a terminal
-does. It runs only when asked.
+does. It runs only when asked, and a dry run starts no shell.
 
 ### Commands
 
@@ -232,15 +241,14 @@ does. It runs only when asked.
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
 | `lodge add <tool or file>` | Keep something that is already here |
 | `lodge save` | Save edits made to the person's own files |
-| `lodge check` | Look for clashes with the person's own files |
+| `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
 | `lodge undo` | Reverse the last change |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-`setup`, `status`, `install`, `remove`, `add`, `save`, `undo`, `apply` and
-`sync` are built; the [command spec](../specs/lodge-command.md) is their
-contract. `check` is not. Every command takes `--dry-run`, which checks and
-reports without changing anything, and `--json`.
+All ten are built; the [command spec](../specs/lodge-command.md) is their
+contract. Every command takes `--dry-run`, which checks and reports without
+changing anything, and `--json`.
 
 `add` and `remove` take a tool or a file. A name with a `/`, or one that
 starts with `.` or `~`, is a file; a bare name is a tool, so a file in the
@@ -447,6 +455,26 @@ Each of these cost a failed prototype run:
 - **Git asks on the terminal when it has no password.** `sync` runs Git
   with `GIT_TERMINAL_PROMPT=0`, so a missing password is an error (spec
   rule 43).
+- **Bash keeps its prompt commands in three places.** `PROMPT_COMMAND` is a
+  string or an array, and bash-preexec, which Atuin brings, keeps
+  `precmd_functions` and `preexec_functions`. `lodge check` reads all three.
+  A line `PROMPT_COMMAND='echo hi'` on an array replaces its first element
+  only: Starship's and direnv's commands were gone, and zoxide's and Atuin's
+  stayed.
+- **Bash 5.3 prints `bind -X` without a colon**, and a newline in a macro
+  as `\C-j`. A key that was bound again or removed is no longer in that
+  list.
+- **An interactive Bash without a terminal writes two lines to standard
+  error** (`cannot set terminal process group`, `no job control in this
+  shell`), and still runs `bind`. `lodge check` takes them out of an
+  error's text.
+- **A startup file can rename what a script calls.** An alias `printf`, a
+  function `bind`, `IFS=:` and `set -u` each changed or stopped a plain
+  script that printed the shell's state. Lodge's lines call each builtin as
+  `\builtin`, and set their options for themselves only (spec rule 48).
+- **mise's shim for `go` puts mise's tool folders on the `PATH` of the
+  tests.** A run that must find only Homebrew's programs uses Homebrew's
+  `go` and its own `PATH` (see `AGENTS.md`).
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
@@ -556,10 +584,29 @@ Git 2.53.0 and chezmoi 2.75.1, on the branch `phase-2-sync` from commit
 | `lodge sync` without a repo, with an edit that is not saved, and with a path that holds no repo, each stopped with a message and exit status 1. `lodge undo` after the merge commit was refused | Same |
 | Each of 66 rules, broken on purpose in a copy of the code, made a test fail: 47 for the engine (the address, a repo with other branches or another history, the scan, the dry run, the merge of the choices, the merge commit, a clash, what stays after a failed apply or push, `Status`) and 19 for the command (`--to`, `--no-scan`, the text, the JSON keys, the advice for each error) | 64 in one run of all, and 2 with the tests that were added after it |
 
+The sixth slice added `lodge check`, the catalog's `keys` and the clash
+tests. Observed on 2026-12-31, same machine, on the branch `phase-2-check`
+from commit `5010973`, in throwaway homes, with Bash 5.3.15, util-linux
+2.42.4, the terminal script of `libvte-2.91-common` 0.84.3-2, and from
+Homebrew: Starship 1.28.1, fzf 0.77.0, direnv 2.38.2, Atuin 18.30.1 and
+zoxide 0.11.0:
+
+| Observed | How |
+| --- | --- |
+| Alone, fzf's lines changed Ctrl+R, Ctrl+T and Alt+C in the `emacs` keymap, and Ctrl+Z and Alt+( for its own lines to press; Atuin's changed Ctrl+R and three sequences that start with `\C-x\C-_`; Starship's, direnv's and zoxide's changed no key | `TestCatalogToolsBindTheKeysTheyState`, with `LODGE_TEST_REAL_TOOLS=require` and only Homebrew's programs on the `PATH` |
+| With all five in catalog order, no alias, function or prompt command was set by two tools; the keys that two set were Ctrl+R in `emacs` and `vi-insert`, by fzf and then Atuin | `TestCatalogToolsTakeNothingFromEachOther`, same run |
+| A Bash on a pseudo-terminal that loaded the terminal's script and then Lodge's lines sent 3 window titles and the exit statuses 0, 7, 0 for `(exit 7)`, `true` and `exit`, as without Lodge's lines. The prompt marks (`OSC 133` A and B) came 6 times without Lodge's lines and 0 times with them | `TestTerminalStillGetsItsTitleAndTheExitStatus`, same run; and 15 runs of 15 by hand in fresh homes |
+| In a home with the 5 tools and `bat`, and a `~/.bashrc` that only loads Lodge's lines, `lodge check` found nothing. With `alias z`, a `bind` of Ctrl+R and `PROMPT_COMMAND='echo hi'` added, it listed the clash for `z` (zoxide) and for Ctrl+R (Atuin), and the prompt commands of Starship and direnv; the exit status was 0 | The built binary, 1 run each, with `--json` and `--dry-run` as well |
+| Two Bash starts with the 5 tools, and the comparison, took 0.12 seconds | The engine in that home, 1 run |
+| Without the programs on the `PATH`, the 3 tests above skipped with a line that names what is missing; with `LODGE_TEST_REAL_TOOLS=require` they failed | `go test` with `PATH=/usr/bin:/bin`, 1 run each |
+| Each of 109 rules, broken on purpose in a copy of the code, made a test fail: 71 for the engine (when a shell starts, what each shell reads, the time limit and what a stopped shell leaves, a shell that ends early, the lines that print a shell's state, the reader of that output, whose thing a thing is, each kind of clash, a tool that is off, the keys, the catalog's `keys`), 8 for the catalog with the real programs (a tool's `keys`, the order, the Up key, a function or the prompt commands that a second tool takes, the title and the exit status), and 30 for the command (the text for each finding, the advice for each error, the exit status, the JSON keys) | One run of all, on the final code. A first run of 107 caught 83; 19 led to new tests, and to one fix: a tool whose own lines ended the shell was reported as the person's startup files. 2 changes had no effect on Bash 5.3 and are not counted: `set +u` in the lines that print the state, and the order of the three lists of `bind` |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
-attempt loaded its line at the end of the startup file.
+attempt loaded its line at the end of the startup file. With Lodge's line
+at the top of `~/.bashrc`, both reached the terminal (the sixth slice,
+above).
 
 **Not checked:**
 
@@ -571,8 +618,12 @@ attempt loaded its line at the end of the startup file.
   sync` on the owner's real home, whose setup has no remote yet.
 - A sync of three or more computers, and a merge of commits that are
   themselves merges.
-- Prompt marks (`OSC 133;A` and `B`) with the six shell tools: not looked
-  at in this run.
+- The 3 tests with the real programs in GitHub's CI: the runner has none
+  of the 5 programs, so they skip there. `lodge check` on the owner's real
+  home. A login shell's files, a Bash older than 5.3, and other releases of
+  the 5 programs and of the terminal's script.
+- Whether a three-line hook after Starship still restores the prompt marks
+  (`OSC 133;A` and `B`), which the prototype showed: not run again.
 - Removing mise's copy of a tool that both installers hold, so that
   Homebrew's runs: neither `brew uninstall` nor deleting a line in mise's
   config was run. Whether `mise unuse` removes an installed version that

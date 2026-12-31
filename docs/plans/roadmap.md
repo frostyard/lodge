@@ -69,7 +69,7 @@ that can be seen working. Sizes are relative.
   [command spec](../specs/lodge-command.md). Checked with the real binary in
   temporary homes on 2026-12-31 (`go test ./tests/e2e/`), not in a real
   terminal and not on a real home.
-- [ ] Add `lodge add`, `lodge check` and `lodge sync`
+- [x] Add `lodge add`, `lodge check` and `lodge sync`
   ([design: commands](../design/overview.md#commands)). Built: `lodge add
   <file>` and `lodge remove <file>`, with the scan for secrets in `add`,
   `save` and a new `setup`
@@ -83,19 +83,28 @@ that can be seen working. Sizes are relative.
   changes that are not sent in `lodge status`
   ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md); spec rules
   37 to 44), checked on 2026-12-31 with repos in a directory of the same
-  computer, not with a repo at a Git host. Open: `check`.
+  computer, not with a repo at a Git host. Built: `lodge check`
+  ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md); spec
+  rules 45 to 48), checked on 2026-12-31 in temporary homes with stand-ins
+  for the tools' lines, and once with the 5 real programs in a throwaway
+  home; not on the owner's real home.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
 - [ ] Add the [catalog](../design/overview.md#the-catalog). Built: 7 of the
   tools in the design's table (`starship`, `fzf`, `direnv`, `atuin`,
   `zoxide`, `bat`, `node`), checked together in a real Bash on 2026-12-31
-  ([design](../design/overview.md#what-the-prototypes-showed)). Open: the
-  other tools, `keys` and `starter`, Git settings and tool settings files.
+  ([design](../design/overview.md#what-the-prototypes-showed)). Built:
+  `keys` (spec rule 49). Open: the other tools, `starter`, Git settings and
+  tool settings files.
 - [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
   it loads the terminal's own script and requires the window title and the
-  exit status. Decide whether `shell.bash` restores the terminal's prompt
-  marks after Starship.
+  exit status. Built (spec rule 50): it passed on the owner's machine on
+  2026-12-31 with the 5 programs from Homebrew. Open: GitHub's CI has none
+  of the programs and skips it, so decide how CI gets them (a Homebrew step
+  in the workflow, or pins in `mise.toml`); and decide whether `shell.bash`
+  restores the terminal's prompt marks after Starship, which sent 6 marks
+  without Lodge's lines and 0 with them.
 - [ ] Add the
   [`brew` and `mise` wrappers](../design/overview.md#pointing-brew-and-mise-the-right-way).
 - [ ] Add the release tooling: `.svu.yml`, a `bump` target that refuses a version

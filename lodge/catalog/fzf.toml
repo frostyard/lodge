@@ -3,3 +3,4 @@ about = "Find files and commands as you type"
 package = "fzf"
 installer = "brew"
 order = 30
+keys = ["Ctrl+R", "Ctrl+T", "Alt+C"]

@@ -3,3 +3,4 @@ about = "Search all your shell history with Ctrl+R"
 package = "atuin"
 installer = "brew"
 order = 80
+keys = ["Ctrl+R"]

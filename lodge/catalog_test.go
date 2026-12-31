@@ -79,6 +79,16 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 			map[string]string{"bat.toml": good, "bat.bash": "true\n"}, "order is 0, want 1 to 99"},
 		"an order without shell lines": {
 			map[string]string{"bat.toml": good + "order = 5\n"}, "has an order and no bat.bash"},
+		"keys without shell lines": {
+			map[string]string{"bat.toml": good + "keys = [\"Ctrl+R\"]\n"}, "has keys and no bat.bash"},
+		"a key that is not written as a person reads it": {
+			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"\\\\C-r\"]\n", "bat.bash": "true\n"}, "is not a key"},
+		"a key in lower case": {
+			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"ctrl+r\"]\n", "bat.bash": "true\n"}, "is not a key"},
+		"a key without Ctrl or Alt": {
+			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"R\"]\n", "bat.bash": "true\n"}, "is not a key"},
+		"a key that is there twice": {
+			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"Ctrl+R\", \"Alt+C\", \"Ctrl+R\"]\n", "bat.bash": "true\n"}, "the key Ctrl+R is there twice"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{}

@@ -31,6 +31,10 @@ type Tool struct {
 	// Order places the tool's shell lines among the others': a lower
 	// number loads first. An entry has it exactly when it has shell lines.
 	Order int `toml:"order"`
+	// Keys are the keys that the tool's shell lines bind in Bash's default
+	// keymap, as a person reads them: "Ctrl+R", "Alt+C". Only an entry
+	// with shell lines has them.
+	Keys []string `toml:"keys"`
 	// Shell is the content of catalog/<name>.bash, or empty.
 	Shell string `toml:"-"`
 }
@@ -97,6 +101,8 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 			return nil, fmt.Errorf("catalog entry %s.toml has an order and no %s.bash", name, name)
 		case t.Shell != "" && (t.Order < 1 || t.Order > 99):
 			return nil, fmt.Errorf("catalog entry %s.toml: order is %d, want 1 to 99 for an entry with shell lines", name, t.Order)
+		case t.Shell == "" && len(t.Keys) > 0:
+			return nil, fmt.Errorf("catalog entry %s.toml has keys and no %s.bash", name, name)
 		}
 	}
 	return cat, nil
@@ -119,6 +125,14 @@ func (t Tool) check(file string) error {
 		return errors.New("a language is installed by mise")
 	case t.Version != "" && t.Installer != Mise:
 		return errors.New("only a tool that mise installs has a version")
+	}
+	for i, key := range t.Keys {
+		if _, ok := keySequence(key); !ok {
+			return fmt.Errorf("%q is not a key: want the form Ctrl+R, Alt+C or Ctrl+Alt+E", key)
+		}
+		if slices.Contains(t.Keys[:i], key) {
+			return fmt.Errorf("the key %s is there twice", key)
+		}
 	}
 	return nil
 }

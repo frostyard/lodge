@@ -25,6 +25,7 @@ Docs are split by the question they answer:
 - [0010 — Keep secrets out of the setup repo: refuse by name, scan the content, let the person skip the scan](adr/0010-keep-secrets-out-of-the-setup-repo.md)
 - [0011 — Keep an installed tool with the installer that holds it, and only report the rest](adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
 - [0012 — Sync through the setup's Git repo, and put two computers' changes together from the choices](adr/0012-sync-through-the-setups-git-repo.md)
+- [0013 — Compare two real shells to find clashes, and state each tool's keys in the catalog](adr/0013-compare-two-real-shells-to-find-clashes.md)
 
 ### Org-wide decisions
 

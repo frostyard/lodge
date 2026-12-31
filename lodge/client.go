@@ -89,6 +89,10 @@ type Client struct {
 	// sourceGiven is true when the caller named the source directory.
 	sourceGiven bool
 	now         func() time.Time
+	// systemBashrc is the file that Bash reads before ~/.bashrc, and
+	// shellLimit is how long Check gives a shell to start.
+	systemBashrc string
+	shellLimit   time.Duration
 }
 
 // Home returns the home directory this client works on.
@@ -137,6 +141,9 @@ func New(opts Options) (*Client, error) {
 
 		sourceGiven: opts.Source != "",
 		now:         time.Now,
+
+		systemBashrc: "/etc/bash.bashrc",
+		shellLimit:   10 * time.Second,
 	}
 	if c.chezmoi == "" {
 		c.chezmoi = "chezmoi"

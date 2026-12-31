@@ -61,6 +61,9 @@ var Chezmoi = sync.OnceValues(func() (string, error) {
 // formula is installed when the variable is unset. LODGE_TEST_LIST_FAIL
 // makes "brew list" fail.
 //
+// "mise activate bash" prints a prompt hook for Bash, as the real one does,
+// and records nothing.
+//
 // Formulae and Registry are the lists they know when a variable is unset.
 const (
 	Formulae = "ripgrep rg=ripgrep jq svu go python@3.13"
@@ -109,6 +112,11 @@ echo "brew stand-in: on standard output"
 echo "brew stand-in: on standard error" >&2
 `
 	miseStandIn = `#!/bin/sh
+if [ "$1" = activate ]; then
+  echo '_mise_hook() { :; }'
+  echo 'PROMPT_COMMAND="_mise_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}"'
+  exit 0
+fi
 if [ "$1" = registry ]; then
   printf 'mise %s\n' "$*" >> "$LODGE_TEST_LOG.asked"
   for tool in ${LODGE_TEST_REGISTRY-` + Registry + `}; do
