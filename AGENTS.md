@@ -7,9 +7,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The code is a skeleton: `lodge --help` and
-`lodge --version` work, and nothing else. The design is intent until its
-roadmap phase lands.
+**State:** pre-release. The engine and 7 commands work for 3 catalog tools
+(`lodge setup`, `status`, `install`, `remove`, `save`, `undo`, `apply`).
+Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
 `GEMINI.md`, `.cursorrules`, and `.github/copilot-instructions.md` are symlinks
@@ -53,7 +53,20 @@ design doc as intent.
   flags, call `lodge/` and format the result; `cmd/lodge-cli/main.go` only
   runs the root command through `clix.App`
   ([ADR-0006](docs/adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)).
-  `lodge/` never imports a `cmd/` package. Example: `cmd/lodge/root.go`.
+  `lodge/` never imports a `cmd/` package. Example: `cmd/lodge/commands.go`.
+- **Every command honours `--dry-run`, `--json` and `--silent`**, which clix
+  puts on all of them. A handler gets its client from `newClient`, which
+  passes `--dry-run` to the engine, and ends in `finish` or `failure`, which
+  print text or one JSON document. A command that changes something goes
+  into `TestDryRunFlagChangesNothing` (`tests/e2e`) and
+  `TestCommandsAreTheOnesTheTestsKnow` (`cmd/lodge`). The JSON keys are a
+  contract: add a key, never rename or remove one. The contract is
+  [docs/specs/lodge-command.md](docs/specs/lodge-command.md).
+- **A call that changes something has a dry run.** `Options.DryRun` makes it
+  check and report; it writes nothing and takes no lock
+  (`Client.lockForChange`, `TestADryRunChangesNothing`). A new call returns
+  before its first write when `c.dryRun` is set, and gets a case in that
+  test.
 - **The module path is `github.com/frostyard/lodge`, and no top-level package
   is named `kit`.** Go's module index holds versions of the archived Lodge
   under both paths. `internal/repocheck/module_test.go` checks both.
@@ -61,18 +74,25 @@ design doc as intent.
   directory, so a `test` target outside `.PHONY` runs nothing.
   `internal/repocheck/makefile_test.go` checks it.
 - **No test touches the developer's home or installs anything.** A test that
-  runs the binary gives it a temporary `HOME` (`tests/e2e/cli_test.go`). A
-  test never runs the real `brew`, `mise` or `chezmoi` against the real home.
+  runs the binary gives it a temporary `HOME`: `newPerson` in
+  `tests/e2e/commands_test.go`, or `run` in `tests/e2e/cli_test.go`. A test
+  never runs the real `brew`, `mise` or `chezmoi` against the real home.
   A test of `lodge/` gets its home from `newHome` in `lodge/home_test.go`:
   a temporary directory, an environment with nothing of the developer's, and
-  stand-ins for `brew` and `mise` that record their calls. A `lodge.Options`
-  without `Home` means the real home, so
-  `internal/repocheck/homes_test.go` fails on one in a test file.
+  stand-ins for `brew` and `mise` that record their calls
+  (`internal/testhome`). A `lodge.Options` without `Home` means the real
+  home, so `internal/repocheck/homes_test.go` fails on one in a test file,
+  and on a test in `tests/e2e` that runs the binary without setting its
+  environment. A test in `cmd/lodge` runs no subcommand in the test process:
+  the handlers work on the real home.
 - **The engine runs chezmoi and Git, and nothing else writes to a home.**
   `Client.cz` gives chezmoi the source, the destination, `--no-tty` and an
   empty standard input, so a question is an error and not a hang. Every call
-  that changes a setup takes the lock first, then checks before it writes
-  (`Client.begin`). The contract, with the test for each rule, is
+  reads chezmoi's configuration first and stops on a setting that does not
+  fit (`Client.checkConfig`,
+  [ADR-0008](docs/adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
+  A call that changes a setup then takes the lock, and checks before it
+  writes (`Client.begin`). The contract, with the test for each rule, is
   [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
   the commit that changes the behaviour.
 - **Never hand chezmoi a directory that exists** (`Client.targets`). chezmoi
@@ -128,8 +148,8 @@ and the review; `promoted_to`: the test or the rule). See `.memory/README.md`.
 which means the high risk tier. Add a path when you add a file of that kind
 (signing, auth, publish, secrets, destructive operations, CI), with a `why`
 that names its category. Code that writes to a person's home directory is a
-destructive operation: `lodge/**` is L2 for that reason, and a new package
-that writes to a home goes on the list in the same PR. The gate requires
+destructive operation: `lodge/**` and `cmd/**` are L2 for that reason, and a
+new package that writes to a home goes on the list in the same PR. The gate requires
 schema version 2.
 
 **Vendored files.** `scripts/lib/risk-paths.mjs`,

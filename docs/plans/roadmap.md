@@ -50,28 +50,40 @@ that can be seen working. Sizes are relative.
 - **Done when:** one automated test creates a setup, adds a tool, saves a hand
   edit to `~/.bashrc`, undoes the tool and sets up a second home from the same
   repo, and both homes match with a clean status.
-- **Status:** the test is `TestSetupChangeSaveUndoAndSecondHome` in
-  `lodge/flow_test.go`. It passed on the owner's machine on 2026-12-31, under
-  umask 0002, 0022 and 0077. Open until the `verify` check of its pull
-  request runs it.
+- **Status: done on 2026-12-31.** The test is
+  `TestSetupChangeSaveUndoAndSecondHome` in `lodge/flow_test.go`. It passed
+  on the owner's machine on 2026-12-31, under umask 0002, 0022 and 0077, and
+  in the `verify` check of
+  [pull request 4](https://github.com/frostyard/lodge/pull/4) on GitHub's
+  runner at `86c5570` (read with `gh pr view 4` on 2026-12-31). The pull
+  request merged as `ee019ea` on 2026-12-31.
 
 ## Phase 2 — The command, on the owner's machine (medium)
 
-- Give `add` a way to choose the installer and the version, and decide what
-  the engine does with a chezmoi configuration file of the person's
-  ([spec: not covered yet](../specs/setup-repo.md#not-covered-yet)).
-- Add the rest of the [commands](../design/overview.md#commands), the
-  [catalog](../design/overview.md#the-catalog), the
-  [clash test](../design/overview.md#clash-checks) and the
+- [x] Give `install` a way to choose the installer and the version
+  ([spec](../specs/setup-repo.md#rules), rule 17), and decide what the engine
+  does with a chezmoi configuration file of the person's:
+  [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md).
+- [x] Add the commands `setup`, `status`, `install`, `remove`, `save`, `undo`
+  and `apply`, each with `--dry-run` and `--json`: the
+  [command spec](../specs/lodge-command.md). Checked with the real binary in
+  temporary homes on 2026-12-31 (`go test ./tests/e2e/`), not in a real
+  terminal and not on a real home.
+- [ ] Add `lodge add`, `lodge check` and `lodge sync`
+  ([design: commands](../design/overview.md#commands)).
+- [ ] Add the [catalog](../design/overview.md#the-catalog), and installs of
+  tools outside it (steps 3 to 5 of ADR-0005).
+- [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
+  it loads the terminal's own script and requires the window title and the
+  exit status. Decide whether `shell.bash` restores the terminal's prompt
+  marks after Starship.
+- [ ] Add the
   [`brew` and `mise` wrappers](../design/overview.md#pointing-brew-and-mise-the-right-way).
-- The clash test on Snow forky loads the terminal's own script and requires
-  the window title and the exit status. Decide whether `shell.bash` restores
-  the terminal's prompt marks after Starship.
-- Add the release tooling: `.svu.yml`, a `bump` target that refuses a version
+- [ ] Add the release tooling: `.svu.yml`, a `bump` target that refuses a version
   below v0.8.0, GoReleaser, and an entry in `frostyard/homebrew-tap` with
   chezmoi and mise as dependencies. Make the repository public and turn on
   private vulnerability reporting.
-- Move the owner's machine over: a new dotfiles repo, the table below, one
+- [ ] Move the owner's machine over: a new dotfiles repo, the table below, one
   installer for each of the 10 tools that Homebrew and mise both hold, and a
   choice for each of the 25 Homebrew tools that the old repo does not list.
 - **Done when:** the owner's machine is moved over and `lodge status` comes

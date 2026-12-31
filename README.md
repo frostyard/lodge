@@ -3,19 +3,24 @@
 
 Lodge is a command, and later a window, for people on Linux who want their terminal, command-line tools and Git set up the same way on every machine. It keeps your choices in an ordinary chezmoi repo and installs tools with Homebrew or mise, so the repo still sets up a machine that has no Lodge.
 
-**Status:** pre-release. Nothing is released; this repository holds the design, the plan, the engine for three tools, and a command that prints only its help and version.
+**Status:** pre-release. Nothing is released; the command works for three tools (`bat`, `zoxide` and `node`).
 
 **Documentation:** [docs/README.md](docs/README.md)
 
 ## What it does
 
-Nothing yet. The [roadmap](docs/plans/roadmap.md) builds these, in order:
+Built, for three tools:
 
-- **Add a tool in one step.** Pick a common tool and get it installed with sensible settings. [Design: the catalog](docs/design/overview.md#the-catalog)
-- **One installer for each tool.** Homebrew installs everyday tools and mise installs languages, so a tool is never installed twice. [Design: which installer](docs/design/overview.md#which-installer)
+- **Add a tool in one step.** `lodge install bat` puts the tool in your setup and installs it. [Spec: the command](docs/specs/lodge-command.md)
+- **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
+- **Undo, and a look before you change.** Each change is one commit in your chezmoi repo, `lodge undo` takes the last one back, and `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
+
+Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
+
+- **A catalog of common tools**, each with sensible settings. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Clash checks.** See which keys and aliases two tools, or a tool and your own files, both claim. [Design: clash checks](docs/design/overview.md#clash-checks)
-- **Undo, and the same setup everywhere.** Each change is one commit in your chezmoi repo. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
+- **A window**, for the same things without a terminal. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
 
@@ -25,15 +30,19 @@ There is no release yet. Build the command from source, with the Go release that
 make build
 ```
 
-The result is `build/lodge`.
+The result is `build/lodge`. It needs [chezmoi](https://www.chezmoi.io/) and Git on your `PATH`, and Homebrew or mise to install tools.
 
 ## Use
 
 ```sh
-build/lodge --help
+build/lodge setup --dry-run        # see what a new setup would write
+build/lodge setup --tools bat      # start a setup in ~/.local/share/chezmoi
+build/lodge install node --version 22
+build/lodge status                 # what is different on this computer
+build/lodge undo                   # take the last change back
 ```
 
-This build has no commands. The [design](docs/design/overview.md#commands) lists the ones to come.
+Lodge puts one line at the top of your `~/.bashrc` and `~/.gitconfig`, and keeps a copy of each file first. `build/lodge --help` lists every command; the [command spec](docs/specs/lodge-command.md) has the details.
 
 ## Develop
 
