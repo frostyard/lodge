@@ -35,9 +35,13 @@ type Result struct {
 	// ScriptOutput is what the install script printed, on both of its
 	// streams.
 	ScriptOutput string
-	// Tool is the tool that Install or Remove changed, as the setup holds
-	// it: after an install, before a removal.
+	// Tool is the tool that Install, AddTool or Remove changed, as the
+	// setup holds it: after an install, before a removal.
 	Tool *SetupTool
+	// Copies are the copies of Tool that the setup does not install, after
+	// AddTool: the one that the other installer holds, and mise's own
+	// config when it asks for the tool.
+	Copies []SecondCopy
 	// Saved are the person's own files whose edits Save recorded.
 	Saved []string
 	// File is the file of the person's that AddFile or RemoveFile changed

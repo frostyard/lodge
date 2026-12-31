@@ -113,35 +113,46 @@ const (
 	has
 )
 
+// brewQuestion is the environment of a question to Homebrew: a question
+// must not start an update of Homebrew itself.
+var brewQuestion = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ENV_HINTS=1"}
+
 // brewFormula asks Homebrew for the formula that name stands for. A
 // formula's alias gives the formula's own name: "rg" gives "ripgrep".
 func (c *Client) brewFormula(ctx context.Context, name string) (string, answer, error) {
+	formula, answer, _, err := c.brewHas(ctx, name)
+	return formula, answer, err
+}
+
+// brewHas asks Homebrew for the formula that name stands for, and whether
+// that formula is installed on this computer, on request or as a
+// dependency of another.
+func (c *Client) brewHas(ctx context.Context, name string) (formula string, answer answer, installed bool, err error) {
 	brew, ok := c.find(Brew)
 	if !ok {
-		return "", notHere, nil
+		return "", notHere, false, nil
 	}
-	// A question must not start an update of Homebrew itself.
-	env := []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ENV_HINTS=1"}
-	out, err := c.run(ctx, c.home, env, brew, "info", "--json=v2", "--formula", name)
+	out, err := c.run(ctx, c.home, brewQuestion, brew, "info", "--json=v2", "--formula", name)
 	if err != nil {
 		var failed *CommandError
 		if errors.As(err, &failed) && strings.Contains(failed.Output, "No available formula") {
-			return "", hasNot, nil
+			return "", hasNot, false, nil
 		}
-		return "", hasNot, fmt.Errorf("ask Homebrew for %s: %w", name, err)
+		return "", hasNot, false, fmt.Errorf("ask Homebrew for %s: %w", name, err)
 	}
 	var info struct {
 		Formulae []struct {
-			Name string `json:"name"`
+			Name      string            `json:"name"`
+			Installed []json.RawMessage `json:"installed"`
 		} `json:"formulae"`
 	}
 	if err := json.Unmarshal([]byte(out), &info); err != nil {
-		return "", hasNot, fmt.Errorf("read Homebrew's answer for %s: %w", name, err)
+		return "", hasNot, false, fmt.Errorf("read Homebrew's answer for %s: %w", name, err)
 	}
 	if len(info.Formulae) == 0 || !toolName.MatchString(info.Formulae[0].Name) {
-		return "", hasNot, nil
+		return "", hasNot, false, nil
 	}
-	return info.Formulae[0].Name, has, nil
+	return info.Formulae[0].Name, has, len(info.Formulae[0].Installed) > 0, nil
 }
 
 // miseBackends asks mise's registry for the backends of the tool called

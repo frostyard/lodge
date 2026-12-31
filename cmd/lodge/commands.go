@@ -1,6 +1,7 @@
 package lodge
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,7 +87,12 @@ func newStatusCmd() *cobra.Command {
 		Short: "Show what is different on this computer",
 		Long: `Show the tools in your setup, and how this computer differs from it: edits
 of yours that are not saved, files that are gone or in the way, and changes
-that this computer does not have yet. It changes nothing.`,
+that this computer does not have yet.
+
+It also lists the tools that Homebrew installed and that mise's own config
+asks for when your setup does not have them, and the second copies of your
+setup's tools. Those do not make the computer differ from your setup:
+"lodge add <tool>" keeps one. It changes nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
@@ -171,45 +177,82 @@ file stays on this computer as it is.`,
 }
 
 func newAddCmd() *cobra.Command {
-	return withNoScan(&cobra.Command{
-		Use:   "add <file>",
-		Short: "Keep a file of yours in your setup",
-		Long: `Keep a settings file of yours in your setup, such as
-~/.config/starship.toml, so the next computer gets it. Afterwards
-"lodge save" records the edits you make to it.
+	var opts sdk.AddOptions
+	cmd := &cobra.Command{
+		Use:   "add <tool or file>",
+		Short: "Keep a tool or a file that is already here in your setup",
+		Long: `Keep something that is on this computer already in your setup, so the next
+computer gets it.
 
-Lodge does not keep a file that usually holds a secret, such as an SSH
-private key or a saved login, or one in which it finds a secret: a setup
-repo can be public.
+A tool stays with the installer that holds it: Homebrew when it installed
+the tool, mise when ~/.config/mise/config.toml asks for it, at the version
+that file asks for. When both hold it, Homebrew keeps an everyday tool and
+mise a language; --with chooses. Lodge installs nothing new, and it leaves
+the other copy as it is. "lodge status" lists the tools that are on this
+computer and not in your setup.
 
-For a tool, use "lodge install".`,
-		Example: `  lodge add ~/.config/starship.toml
-  lodge add .config/git/ignore`,
+A name with a "/", or one that starts with "." or "~", is a settings file
+of yours, such as ~/.config/starship.toml. Afterwards "lodge save" records
+the edits you make to it. Lodge does not keep a file that usually holds a
+secret, such as an SSH private key or a saved login, or one in which it
+finds a secret: a setup repo can be public.
+
+For a tool that is not installed yet, use "lodge install".`,
+		Example: `  lodge add ripgrep
+  lodge add bat --with mise
+  lodge add ~/.config/starship.toml
+  lodge add ./notes.toml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := newClient(cmd)
 			if err != nil {
 				return failure(err, nil)
 			}
-			file, err := filePath(c.Home(), args[0])
+			asked := args[0]
+			if !isFileArg(asked) {
+				res, err := c.AddTool(cmd.Context(), asked, opts)
+				var notHere *sdk.NotInstalledError
+				if _, statErr := os.Lstat(asked); statErr == nil && errors.As(err, &notHere) {
+					err = fmt.Errorf("%w\nfor the file of that name here, run `lodge add ./%s`", err, asked)
+				}
+				return finish(cmd, c, res, err, func(res *sdk.Result) string { return keepHeadline(res, asked) })
+			}
+			if opts.With != "" {
+				return failure(fmt.Errorf("--with names the installer of a tool, and %s is a file", asked), nil)
+			}
+			file, err := filePath(c.Home(), asked)
 			if err != nil {
 				return failure(err, nil)
 			}
-			if _, statErr := os.Lstat(file); statErr != nil && !isFileArg(args[0]) {
-				return failure(fmt.Errorf("%s is not a file here\n`lodge add` keeps a file of yours, and `lodge install %s` puts a tool in your setup", args[0], args[0]), nil)
+			if _, statErr := os.Lstat(file); statErr != nil && isQualifiedTool(asked) {
+				return failure(fmt.Errorf("there is no file at %s, and Lodge does not take a formula from a tap or a mise tool that is named by its backend yet", asked), nil)
 			}
 			res, err := c.AddFile(cmd.Context(), file)
 			return finish(cmd, c, res, err, addHeadline)
 		},
-	})
+	}
+	cmd.Flags().StringVar(&opts.With, "with", "", fmt.Sprintf("the installer whose copy of a tool to keep: %s or %s", sdk.Brew, sdk.Mise))
+	return withNoScan(cmd)
 }
 
 // isFileArg reports whether a person means a file by arg, not a tool: it
 // has a "/", or it starts with "." or "~". No tool name has a "/" or
 // starts with ".": a name that mise knows by its backend, such as
-// aqua:owner/repo, is not taken yet, and needs a rule here when it is.
+// aqua:owner/repo, is not taken yet, and needs a rule here when it is. A
+// file in the working directory is "./name".
 func isFileArg(arg string) bool {
 	return strings.ContainsRune(arg, '/') || strings.HasPrefix(arg, ".") || strings.HasPrefix(arg, "~")
+}
+
+// isQualifiedTool reports whether arg looks like a tool's name that has a
+// "/": a formula from a tap, "owner/tap/name", or a mise tool that is
+// named by its backend, "aqua:owner/repo". isFileArg takes both for a
+// path.
+func isQualifiedTool(arg string) bool {
+	if strings.HasPrefix(arg, ".") || strings.HasPrefix(arg, "~") || strings.HasPrefix(arg, "/") {
+		return false
+	}
+	return strings.ContainsRune(arg, ':') || strings.Count(arg, "/") == 2
 }
 
 // filePath returns the absolute path a person means by arg: "~" is the

@@ -55,6 +55,12 @@ var Chezmoi = sync.OnceValues(func() (string, error) {
 //   - "mise registry NAME" knows the tools in LODGE_TEST_REGISTRY, a list
 //     of "name=backend,backend".
 //
+// brew also says what it installed: "brew list --formula
+// --installed-on-request" prints the formulae in LODGE_TEST_BREW_INSTALLED,
+// and "brew info" knows each of them and reports it as installed. No
+// formula is installed when the variable is unset. LODGE_TEST_LIST_FAIL
+// makes "brew list" fail.
+//
 // Formulae and Registry are the lists they know when a variable is unset.
 const (
 	Formulae = "ripgrep rg=ripgrep jq svu go python@3.13"
@@ -64,17 +70,30 @@ const (
 if [ "$1" = info ]; then
   for name in "$@"; do :; done
   printf 'brew %s\n' "$*" >> "$LODGE_TEST_LOG.asked"
-  for formula in ${LODGE_TEST_FORMULAE-` + Formulae + `}; do
+  for formula in ${LODGE_TEST_FORMULAE-` + Formulae + `} ${LODGE_TEST_BREW_INSTALLED-}; do
     case $formula in
       "$name") ;;
       "$name"=*) formula=${formula#*=} ;;
       *) continue ;;
     esac
-    printf '{"formulae":[{"name":"%s","desc":"A stand-in"}],"casks":[]}\n' "$formula"
+    installed=
+    for have in ${LODGE_TEST_BREW_INSTALLED-}; do
+      [ "$have" != "$formula" ] || installed='{"version":"1.0","installed_on_request":true}'
+    done
+    printf '{"formulae":[{"name":"%s","desc":"A stand-in","installed":[%s]}],"casks":[]}\n' "$formula" "$installed"
     exit 0
   done
   echo "Error: No available formula with the name \"$name\"." >&2
   exit 1
+fi
+if [ "$1" = list ]; then
+  printf 'brew %s\n' "$*" >> "$LODGE_TEST_LOG.asked"
+  if [ -n "${LODGE_TEST_LIST_FAIL:-}" ]; then
+    echo "Error: stand-in failure of brew list" >&2
+    exit 1
+  fi
+  for have in ${LODGE_TEST_BREW_INSTALLED-}; do printf '%s\n' "$have"; done
+  exit 0
 fi
 {
   printf 'brew %s\n' "$*"
