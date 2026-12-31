@@ -117,6 +117,33 @@ func (p *person) read(rel string) string {
 }
 
 // status is the document of `lodge status --json`.
+// gitIn runs git in dir and returns its output.
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + t.TempDir(), "LC_ALL=C"}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// git runs git in the person's setup repo.
+func (p *person) git(args ...string) string {
+	p.t.Helper()
+	return gitIn(p.t, filepath.Join(p.home, ".local", "share", "chezmoi"), args...)
+}
+
+// emptyRepo returns the path of an empty Git repo, as a person makes one
+// to keep a setup.
+func emptyRepo(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "dotfiles.git")
+	gitIn(t, t.TempDir(), "init", "--quiet", "--bare", "--initial-branch=main", dir)
+	return dir
+}
+
 type status struct {
 	Clean bool `json:"clean"`
 	Tools []struct {
@@ -245,6 +272,18 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 	p.write(".config/mise/config.toml", "[tools]\nsvu = \"3.4.4\"\n")
 	p.ok("add", ".config/kept.toml")
 	p.ok("install", "zoxide")
+
+	// A sync starts only when every edit is saved, so its dry run comes
+	// before the edit below.
+	repo := emptyRepo(t)
+	before = p.snapshot()
+	stdout, _ = p.ok("sync", "--to", repo, "--dry-run")
+	mustSay(t, "a dry run of sync", stdout, "Dry run: nothing was changed.",
+		"Would send your setup to "+repo+", which holds none yet: 3 changes.")
+	if after := p.snapshot(); after != before || p.git("remote") != "" || gitIn(t, repo, "for-each-ref") != "" {
+		t.Fatalf("a dry run of sync changed something:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+
 	p.write(".bashrc", p.read(".bashrc")+"alias gs='git status'\n")
 	if err := os.WriteFile(p.log, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -703,4 +742,212 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || doc.Commit == "" || doc.Tool.Name != "jq" || doc.Tool.Installer != "brew" || doc.Copies != nil {
 		t.Fatalf("add --json = %+v (%v), want jq from brew and no copies\n%s", doc, err, stdout)
 	}
+}
+
+func TestAPersonSyncsTwoComputers(t *testing.T) {
+	a := newPerson(t)
+	a.ok("setup", "--tools", "bat")
+	_, stderr := a.fails("sync")
+	mustSay(t, "sync without a repo", stderr, "your setup is only on this computer",
+		"`lodge sync --to <address>` keeps it in a Git repo that you made for it")
+
+	repo := emptyRepo(t)
+	stdout, _ := a.ok("sync", "--to", repo)
+	mustSay(t, "the first sync", stdout, "Your setup is now at "+repo+", with 1 change.\n",
+		"Anyone who can read that Git repo can read the files in your setup.\n")
+	mustNotSay(t, "the first sync", stdout, "Change ", "`lodge undo` takes this back")
+
+	b := newPerson(t)
+	b.ok("setup", repo)
+	a.ok("install", "zoxide")
+	stdout, _ = a.ok("status")
+	mustSay(t, "status with a change that is not sent", stdout, "This computer matches your setup.",
+		"These changes are not at "+repo+" yet:\n  Install zoxide\n`lodge sync` sends them.\n")
+	stdout, _ = a.ok("sync")
+	mustSay(t, "a sync that sends", stdout, "Sent 1 change to "+repo+":\n  Install zoxide\n")
+	stdout, _ = a.ok("status")
+	mustNotSay(t, "status after the sync", stdout, "These changes are not at")
+
+	// An edit that is not saved stops the sync on the other computer.
+	b.write(".bashrc", b.read(".bashrc")+"alias gs='git status'\n")
+	before := b.snapshot()
+	_, stderr = b.fails("sync")
+	mustSay(t, "sync with an edit that is not saved", stderr, "files of yours have edits that are not saved: .bashrc",
+		"`lodge save` records them, then run this again")
+	if b.snapshot() != before {
+		t.Fatal("a sync that was refused changed something")
+	}
+	b.ok("save")
+	b.ok("install", "fzf")
+
+	stdout, _ = b.ok("sync", "--silent")
+	mustSay(t, "a sync with changes on both sides", stdout,
+		"Received 1 change from "+repo+":\n  Install zoxide\n",
+		"This computer had changes too, so Lodge put both together.\n",
+		"Sent 3 changes to "+repo+":\n  Save your edits to .bashrc\n  Install fzf\n  Put the changes of two computers together\n",
+		"in your setup repo: Put the changes of two computers together\n")
+	mustNotSay(t, "a sync with changes on both sides", stdout, "`lodge undo` takes this back")
+	if got := b.status().tools(); !slices.Equal(got, []string{"bat brew", "fzf brew", "zoxide brew"}) {
+		t.Fatalf("the tools after the sync are %q", got)
+	}
+	_, stderr = b.fails("undo")
+	mustSay(t, "undo after a sync that put two together", stderr, "Lodge does not take that apart")
+
+	stdout, _ = a.ok("sync", "--json", "--silent")
+	var doc struct {
+		DryRun bool `json:"dry_run"`
+		Sync   struct {
+			Remote   string `json:"remote"`
+			Branch   string `json:"branch"`
+			First    bool   `json:"first"`
+			Combined bool   `json:"combined"`
+			Behind   bool   `json:"behind"`
+			Received []struct {
+				Commit  string `json:"commit"`
+				Subject string `json:"subject"`
+			} `json:"received"`
+			Sent []struct{} `json:"sent"`
+		} `json:"sync"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+		t.Fatalf("sync --json: %v\n%s", err, stdout)
+	}
+	if rep := doc.Sync; rep.Remote != repo || rep.Branch != "main" || rep.First || rep.Combined || rep.Behind ||
+		len(rep.Received) != 3 || rep.Received[2].Subject != "Put the changes of two computers together" ||
+		len(rep.Received[2].Commit) != 40 || len(rep.Sent) != 0 || !strings.Contains(stdout, `"sent": []`) {
+		t.Fatalf("sync --json = %+v\n%s", doc, stdout)
+	}
+	stdout, _ = a.ok("sync")
+	mustSay(t, "a sync with nothing to do", stdout, "Nothing is new here or at "+repo+".\n")
+	stdout, _ = a.ok("status", "--json")
+	var st struct {
+		Clean  bool       `json:"clean"`
+		Remote string     `json:"remote"`
+		Unsent []struct{} `json:"unsent"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &st); err != nil || !st.Clean || st.Remote != repo || !strings.Contains(stdout, `"unsent": []`) {
+		t.Fatalf("status --json = %+v (%v)\n%s", st, err, stdout)
+	}
+
+	// The same choice, made in two ways, stops the sync.
+	a.ok("install", "node", "--version", "22")
+	a.ok("sync")
+	b.ok("install", "node", "--version", "20")
+	stdout, _ = b.ok("sync", "--dry-run")
+	mustSay(t, "a dry run with changes on both sides", stdout, "Dry run: nothing was changed.",
+		repo+" holds changes that this computer does not have. A dry run does not fetch them",
+		"Would then send 1 change of this computer:\n  Install node 20 with mise\n")
+	before = b.snapshot()
+	_, stderr = b.fails("sync")
+	mustSay(t, "a sync after both set a version", stderr,
+		"this computer and "+repo+" both changed the version of node, in two ways",
+		"Make the same choice here that the other computer made")
+	stdout, _ = b.fails("sync", "--json")
+	var failed struct {
+		Error   bool   `json:"error"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &failed); err != nil || !failed.Error || !strings.Contains(failed.Message, "both changed the version of node") {
+		t.Fatalf("sync --json after both set a version = %+v (%v)\n%s", failed, err, stdout)
+	}
+	if b.snapshot() != before {
+		t.Fatal("a sync that stopped changed something")
+	}
+
+	// A file in the way stops the sync after the repo has the change.
+	a.write(".config/starship.toml", "# the first computer's prompt\n")
+	a.ok("add", ".config/starship.toml")
+	a.ok("sync")
+	b.ok("install", "node", "--version", "22")
+	b.write(".config/starship.toml", "# the second computer's prompt\n")
+	_, stderr = b.fails("sync", "--silent")
+	mustSay(t, "a sync with a file in the way", stderr,
+		"the changes from "+repo+" are in your setup repo, but this computer is not in line with them yet",
+		"these files already exist and would be replaced: .config/starship.toml",
+		"`lodge setup --replace` writes over them")
+	b.ok("setup", "--replace", "--silent")
+
+	// A repo that takes nothing: the changes stay here.
+	hook := filepath.Join(repo, "hooks", "pre-receive")
+	a.ok("install", "direnv")
+	a.ok("sync")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'this repo takes nothing' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The second computer receives a change, puts it together with its
+	// own, and cannot send: that is a failed send, not a failed apply.
+	_, stderr = b.fails("sync", "--silent")
+	mustSay(t, "a sync that the repo refuses", stderr, "send the changes to "+repo,
+		"Your changes are still in your setup repo: `lodge sync` tries again")
+	mustNotSay(t, "a sync that the repo refuses", stderr, "not in line with")
+	if got := b.status().tools(); !slices.Contains(got, "direnv brew") {
+		t.Fatalf("the second computer has the tools %q after a sync that could not send", got)
+	}
+	a.ok("install", "atuin")
+	_, stderr = a.fails("sync")
+	mustSay(t, "a sync that the repo refuses", stderr, "send the changes to "+repo, "this repo takes nothing",
+		"Your changes are still in your setup repo: `lodge sync` tries again")
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	b.ok("sync", "--silent")
+	a.ok("sync", "--silent")
+	b.ok("sync", "--silent")
+	if got, want := a.status().tools(), b.status().tools(); !slices.Equal(got, want) || len(got) != 6 {
+		t.Fatalf("the two computers have the tools %q and %q", got, want)
+	}
+
+	// A setup with a token is not sent, unless the person says that it is
+	// no secret.
+	d := newPerson(t)
+	sum := sha256.Sum256([]byte("a token that Lodge's tests made up"))
+	body := strings.NewReplacer("+", "a", "/", "b", "=", "c").Replace(base64.StdEncoding.EncodeToString(sum[:]))
+	d.write(".bashrc", "export GITHUB_TOKEN=ghp"+"_"+body[:36]+"\n")
+	d.ok("setup", "--no-scan")
+	closed := emptyRepo(t)
+	_, stderr = d.fails("sync", "--to", closed)
+	mustSay(t, "a sync of a setup with a token", stderr, "~/.bashrc", "A setup repo can be public")
+	mustNotSay(t, "a sync of a setup with a token", stderr, "ghp_")
+	if gitIn(t, closed, "for-each-ref") != "" || d.git("remote") != "" {
+		t.Fatal("a sync that found a secret sent something")
+	}
+	d.ok("sync", "--to", closed, "--no-scan")
+
+	// The same line of a file, changed in two ways, stops the sync too.
+	e := newPerson(t)
+	e.write(".bashrc", "# mine\nalias one=1\n")
+	e.ok("setup")
+	shared := emptyRepo(t)
+	e.ok("sync", "--to", shared)
+	f := newPerson(t)
+	f.ok("setup", shared)
+	e.write(".bashrc", strings.Replace(e.read(".bashrc"), "one=1", "one=eins", 1))
+	e.ok("save")
+	e.ok("sync")
+	f.write(".bashrc", strings.Replace(f.read(".bashrc"), "one=1", "one=un", 1))
+	f.ok("save")
+	_, stderr = f.fails("sync")
+	mustSay(t, "a sync after both changed a line", stderr,
+		"this computer and "+shared+" both changed the same lines of .bashrc, in two ways",
+		"`lodge save`, and run this again. In your setup repo, `git diff HEAD origin/main` shows both versions")
+	if f.git("status", "--porcelain") != "" || !strings.Contains(f.read(".bashrc"), "one=un") || strings.Contains(f.read(".bashrc"), "<<<<") {
+		t.Fatal("a sync that stopped at a file left something behind")
+	}
+	// The same line here as there, and the sync goes on.
+	f.write(".bashrc", strings.Replace(f.read(".bashrc"), "one=un", "one=eins", 1))
+	f.ok("save")
+	f.ok("sync")
+	e.ok("sync")
+	if e.read(".bashrc") != f.read(".bashrc") {
+		t.Fatal("the two computers have another .bashrc after the sync")
+	}
+
+	// A relative path names a repo from where the person is.
+	c := newPerson(t)
+	c.ok("setup")
+	gitIn(t, c.home, "init", "--quiet", "--bare", "--initial-branch=main", "kept.git")
+	stdout, _ = c.ok("sync", "--to", "kept.git")
+	mustSay(t, "a sync to a relative path", stdout, "Your setup is now at "+filepath.Join(c.home, "kept.git")+", with 1 change.")
+	_, stderr = c.fails("sync", "--to", "no-such-folder")
+	mustSay(t, "a sync to another address", stderr, "your setup already syncs with "+filepath.Join(c.home, "kept.git"))
 }

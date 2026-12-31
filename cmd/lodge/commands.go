@@ -325,3 +325,57 @@ yet, such as after an install that failed halfway.`,
 		},
 	}
 }
+
+func newSyncCmd() *cobra.Command {
+	var to string
+	cmd := withNoScan(&cobra.Command{
+		Use:   "sync",
+		Short: "Bring the changes of your other computers here, and send yours",
+		Long: `Bring the changes that your setup's Git repo holds to this computer, apply
+them, and send the changes that this computer made.
+
+The first time, --to names the Git repo that keeps your setup: an empty repo
+that you made for it. A setup that "lodge setup <repo>" brought has one
+already.
+
+When this computer and the repo both have changes, Lodge puts them
+together. It stops, and changes nothing, when both changed the same thing in
+two ways.
+
+Anyone who can read that Git repo can read the files in your setup. Lodge
+scans the files it sends for secrets first, and stops when it finds one.
+Save your edits before you sync: "lodge sync" does not start while a file
+of yours has edits that are not saved.`,
+		Example: `  lodge sync --to git@github.com:you/dotfiles.git
+  lodge sync
+  lodge sync --dry-run`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := newClient(cmd)
+			if err != nil {
+				return failure(err, nil)
+			}
+			res, err := c.Sync(cmd.Context(), sdk.SyncOptions{To: localRepo(to)})
+			return finish(cmd, c, res, err, syncHeadline)
+		},
+	})
+	cmd.Flags().StringVar(&to, "to", "", "the Git repo that keeps your setup, for a setup that has none yet")
+	return cmd
+}
+
+// localRepo returns the full path of to when it names a directory on this
+// computer by a relative path: Git would read that path from the setup
+// repo, not from where the person is.
+func localRepo(to string) string {
+	if to == "" || strings.Contains(to, ":") || filepath.IsAbs(to) {
+		return to
+	}
+	abs, err := filepath.Abs(to)
+	if err != nil {
+		return to
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		return to
+	}
+	return abs
+}

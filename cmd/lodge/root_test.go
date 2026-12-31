@@ -19,7 +19,7 @@ func TestCommandsAreTheOnesTheTestsKnow(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := []string{"add", "apply", "install", "remove", "save", "setup", "status", "undo"}
+	want := []string{"add", "apply", "install", "remove", "save", "setup", "status", "sync", "undo"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("commands = %q, want %q", got, want)
 	}

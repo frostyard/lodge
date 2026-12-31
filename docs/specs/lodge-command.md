@@ -17,16 +17,17 @@ documents are.
 | Command | Call | What it does |
 | --- | --- | --- |
 | `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. On a computer that has a setup, applies it again. |
-| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Also lists the tools that are here and not in the setup, and the second copies of the setup's tools (rule 12). Changes nothing. |
+| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
 | `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, or any tool that Homebrew or mise has. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
 | `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps something that is on this computer already. A tool stays with the installer that holds it, and nothing new is installed (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge undo` | `Undo` | Reverses the last install, removal or undo. |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. |
+| `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
 
-The [design](../design/overview.md#commands) also names `check` and `sync`.
-They are not built.
+The [design](../design/overview.md#commands) also names `check`. It is not
+built.
 
 ### Flags
 
@@ -36,7 +37,8 @@ They are not built.
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
-| `--no-scan` | `add`, `save`, `setup` | Do not scan the person's files for secrets (rule 10) |
+| `--to <address>` | `sync` | The Git repo that keeps the setup, for a setup that syncs with none yet: a URL, an address such as `git@example.org:you/dotfiles.git`, or the path of a repo on this computer. A relative path is read from the working directory |
+| `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan the person's files for secrets (rules 10 and 13) |
 | `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
 | `--json` | every command | Print one JSON document on standard output (rule 4) |
 | `--silent`, `-s` | every command | Keep the install script's output off standard error |
@@ -58,8 +60,8 @@ computer matches the setup; `clean` in its document says which.
 
 ### The result document
 
-`setup`, `install`, `remove`, `add`, `save`, `undo` and `apply` print this
-document with `--json`. A key with no value is left out, except `dry_run`.
+`setup`, `install`, `remove`, `add`, `save`, `undo`, `apply` and `sync`
+print this document with `--json`. A key with no value is left out, except `dry_run`.
 
 | Key | Type | Holds |
 | --- | --- | --- |
@@ -77,6 +79,7 @@ document with `--json`. A key with no value is left out, except `dry_run`.
 | `unsaved` | array of strings | The person's files that the command left alone because they have edits |
 | `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
 | `script_output` | string | What the install script printed, on both streams |
+| `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo held no setup yet; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
 
 ```json
 {
@@ -99,13 +102,15 @@ document with `--json`. A key with no value is left out, except `dry_run`.
 
 | Key | Type | Holds |
 | --- | --- | --- |
-| `clean` | boolean | `true` when every list below except `tools`, `files`, `not_in_setup` and `copies` is empty |
+| `clean` | boolean | `true` when every list below except `tools`, `files`, `not_in_setup`, `copies` and `unsent` is empty |
 | `source` | string | The setup repo's directory |
 | `tools` | array of objects | Each tool, as in `tool` above |
 | `files` | array of strings | The person's own files in the setup, relative to the home directory |
 | `unsaved`, `missing`, `edited`, `existing`, `pending`, `not_loaded`, `uncommitted` | arrays of strings | The `Status` fields of the same names in the [setup repo spec](setup-repo.md#the-calls) |
 | `not_in_setup` | array of objects | Each tool that an installer holds on this computer and that the setup does not have: `name`, `installer`, `version` when mise's own config asks for one version, and `keepable`, which is `false` for a name that `add` does not take |
 | `copies` | array of objects | Each copy of a tool of the setup that the setup does not install, as in `copies` above |
+| `remote` | string | The address of the Git repo that the setup syncs with; `""` when it syncs with none |
+| `unsent` | array of objects | Each change here that the repo at `remote` did not have at the last sync, oldest first: `commit` and `subject` |
 
 ### The error document
 
@@ -191,10 +196,36 @@ chezmoi and with stand-ins for Homebrew and mise.
     Lodge does not take yet, and the second copies of the setup's tools.
     None of them changes `clean` or the exit status
     (`TestAPersonKeepsAToolThatIsAlreadyHere`).
+13. **`sync` brings and sends the changes of the setup's Git repo**
+    ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)).
+    - The text lists the changes that came and the changes that went, says
+      when Lodge put the changes of both sides together, and says after the
+      first sync that anyone who can read the repo can read the files.
+    - `--to` with a relative path names a repo from the working directory.
+      A second address is refused.
+    - A dry run fetches nothing, adds no remote, and says when the repo
+      holds changes that this computer does not have.
+    - `undo` refuses the change that put two computers together.
+    - Each of these errors says the next step: a setup that syncs with no
+      repo, an edit that is not saved, a choice that both computers made in
+      two ways, the same lines of a file that both changed, a secret in a
+      file, a file in the way after the changes came, and a repo that does
+      not take the changes. A sync that stopped at a clash or at an edit
+      leaves the home directory and the files of the setup repo as they
+      were
+      (`TestAPersonSyncsTwoComputers`, `TestDryRunFlagChangesNothing`).
+14. **`status` lists the changes that are not sent**, with the address of
+    the repo, and no longer lists them after a sync. They do not change
+    `clean` or the exit status (`TestAPersonSyncsTwoComputers`).
 
 ## Not covered yet
 
-- `lodge check` and `lodge sync`.
+- `lodge check`.
+- `sync` works with one repo and one branch. It does not create a repo at a
+  Git host, does not change the address, and does not show a clash in a dry
+  run.
+- Not checked: `sync` with a repo over SSH or HTTPS, and what Git prints
+  when it needs a password that nothing supplies.
 - `add` takes one tool or one file for each run: not a folder, and not a
   link.
 - `install` does not say when the other installer holds the tool already.
@@ -215,7 +246,8 @@ chezmoi and with stand-ins for Homebrew and mise.
   [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
-  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)
+  [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
+  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)
