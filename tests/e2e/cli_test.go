@@ -1,0 +1,100 @@
+// Package e2e holds black-box tests: they build the real lodge binary and
+// run it as a subprocess, the way a person would. They change nothing
+// outside their temporary directories.
+package e2e
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+const testVersion = "0.0.0-e2e"
+
+var (
+	buildOnce sync.Once
+	binPath   string
+	buildErr  error
+)
+
+// lodgeBinary builds cmd/lodge-cli once for the package, with the version
+// injected the way the Makefile injects it.
+func lodgeBinary(t *testing.T) string {
+	t.Helper()
+	buildOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "lodge-e2e-bin")
+		if err != nil {
+			buildErr = err
+			return
+		}
+		binPath = filepath.Join(dir, "lodge")
+		cmd := exec.Command("go", "build",
+			"-ldflags", "-X main.version="+testVersion,
+			"-o", binPath, "../../cmd/lodge-cli")
+		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			buildErr = &buildError{err: err, output: string(out)}
+		}
+	})
+	if buildErr != nil {
+		t.Fatalf("build lodge: %v", buildErr)
+	}
+	return binPath
+}
+
+type buildError struct {
+	err    error
+	output string
+}
+
+func (e *buildError) Error() string { return e.err.Error() + "\n" + e.output }
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if binPath != "" {
+		_ = os.RemoveAll(filepath.Dir(binPath))
+	}
+	os.Exit(code)
+}
+
+func run(t *testing.T, args ...string) (stdout, stderr string, err error) {
+	t.Helper()
+	cmd := exec.Command(lodgeBinary(t), args...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	// A home of its own: the test must not read or write the developer's.
+	cmd.Env = []string{"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH")}
+	err = cmd.Run()
+	return out.String(), errOut.String(), err
+}
+
+func TestHelpSaysWhatLodgeIs(t *testing.T) {
+	stdout, stderr, err := run(t, "--help")
+	if err != nil {
+		t.Fatalf("lodge --help: %v\nstderr:\n%s", err, stderr)
+	}
+	if !strings.Contains(stdout+stderr, "terminal, tools and Git") {
+		t.Fatalf("help does not say what Lodge is:\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+}
+
+func TestVersionFlagPrintsTheBuildVersion(t *testing.T) {
+	stdout, stderr, err := run(t, "--version")
+	if err != nil {
+		t.Fatalf("lodge --version: %v\nstderr:\n%s", err, stderr)
+	}
+	if !strings.Contains(stdout+stderr, testVersion) {
+		t.Fatalf("version output does not hold %q:\nstdout:\n%s\nstderr:\n%s", testVersion, stdout, stderr)
+	}
+}
+
+func TestUnknownCommandFails(t *testing.T) {
+	stdout, stderr, err := run(t, "no-such-command")
+	if err == nil {
+		t.Fatalf("lodge no-such-command: want a failure, got none\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+}

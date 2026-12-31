@@ -6,3 +6,9 @@
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Build output and test artifacts
+build/
+dist/
+*.test
+*.out
