@@ -616,8 +616,9 @@ No release exists. The tooling for one does
   `frostyard/homebrew-tap` as a pull request. It depends on the formulae
   `chezmoi` and `mise`.
 
-Not there yet: the svu pin in `mise.toml` (so `make bump` refuses), the two
-secrets that the workflow reads, a public repository, the rolling `dev`
+Not there yet: the secret `HOMEBREW_TAP_TOKEN`, which is not known to be
+in the repository; a public repository; a first run of `make bump`, which
+`mise.toml`'s svu pin now allows; the rolling `dev`
 prerelease of core ADR-0012, release notes from `changelog.d/`, and a
 Debian package, which is the window's.
 
@@ -814,6 +815,7 @@ runner, which GitHub dates 2027-01-01 (UTC):
 | GNU make 4.4.1 ran a `$(shell touch ...)` that `TAG` held when `TAG` was an argument of make, and not when it came from the environment | A scratch directory with a copy of the Makefile, 1 run each |
 | GoReleaser Pro v2.20.6 passed `goreleaser check`. A snapshot built `lodge_linux_amd64.tar.gz`, `lodge_linux_arm64.tar.gz` and `checksums.txt`; the built command printed `Built by: goreleaser`; and the cask had `binary "lodge"` and `depends_on formula: ["chezmoi", "mise"]` | GitHub's runner: run 53083779937 of the `Release configuration` workflow, for pull request 15 at `c53b1bc`, 1 run |
 | Each of 63 rules, broken on purpose in a copy, made a test fail: 30 in the Makefile and `.svu.yml`, 14 in `.goreleaser.yaml`, 13 in `release.yml` and 6 in `release-config.yml`. A first run was not valid: the copies held `mise.toml`, so `go` did not start there and every break looked caught | Scratch copies of the release files, `cmd` and `internal`, `go test ./internal/repocheck/`, 1 run each |
+| With `svu = "3.4.1"` in `mise.toml`, `make svu-version-check` passed and `make bump-version` printed `v0.8.0`. `mise lock svu` wrote the entry of `mise.lock` and installed nothing | The branch `phase-2-svu-pin` at `bc28014`, without a tag, 1 run each |
 | `lodge status` on the owner's computer printed its lists and changed nothing: 7 tools in the setup, 29 formulae and 5 mise tools outside it, 5 second copies, 2 files that the newer Lodge writes differently, and 1 change in the setup repo that is not committed | The binary built from `main` at `49591c7`, 1 run |
 
 **Reported, not observed:** the ChairLift session reported on 2026-12-31

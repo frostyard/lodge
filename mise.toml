@@ -13,3 +13,6 @@ golangci-lint = "2.16.0"
 # The template gate (make verify) runs scripts/check-template.mjs and the Node
 # tests. Node 24 LTS.
 node = "24.22.2"
+# make bump derives the next version with svu (ADR-0018): the fleet release,
+# the one that updex and std pin. CI does not install it.
+svu = "3.4.1"
