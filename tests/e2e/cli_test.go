@@ -101,3 +101,44 @@ func TestUnknownCommandFails(t *testing.T) {
 		t.Fatalf("lodge no-such-command: want a failure, got none\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
 }
+
+func TestHelpDescribesUndoAndItsLimits(t *testing.T) {
+	stdout, stderr, err := run(t, "--help")
+	if err != nil {
+		t.Fatalf("lodge --help: %v\n%s", err, stderr)
+	}
+	mustSay(t, "lodge --help", stdout, `"lodge history" lists changes and says whether`, `"lodge undo" can reverse the newest`)
+	mustNotSay(t, "lodge --help", stdout, "Every change is one commit")
+
+	stdout, stderr, err = run(t, "undo", "--help")
+	if err != nil {
+		t.Fatalf("lodge undo --help: %v\n%s", err, stderr)
+	}
+	mustSay(t, "lodge undo --help", strings.Join(strings.Fields(stdout), " "),
+		"installed, kept or removed a tool", "kept or forgot a file", "changed the Git settings", "was itself an undo",
+		`does not uninstall a tool`, `leaves "lodge save" alone`, "a sync that joined two computers' changes",
+		"the start of the setup", "Lodge writing its own files again", "a commit you made by hand")
+}
+
+func TestHelpExplainsToolNamesAndSetupTrust(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		want    []string
+		absent  string
+	}{
+		{"install", []string{"Homebrew core formula", "name from the mise registry", "not take Homebrew casks, formulae from other taps, or mise backend names"}, "Any other tool that Homebrew or mise has"},
+		{"add", []string{"mise when ~/.config/mise/config.toml asks for it"}, "installs nothing new"},
+		{"setup", []string{"Lodge can run code from a setup repo", "setup you wrote or got from someone you trust"}, ""},
+	} {
+		stdout, stderr, err := run(t, tc.command, "--help")
+		if err != nil {
+			t.Fatalf("lodge %s --help: %v\n%s", tc.command, err, stderr)
+		}
+		what := "lodge " + tc.command + " --help"
+		help := strings.Join(strings.Fields(stdout), " ")
+		mustSay(t, what, help, tc.want...)
+		if tc.absent != "" {
+			mustNotSay(t, what, help, tc.absent)
+		}
+	}
+}

@@ -16,9 +16,8 @@ built: Home, Tools, Shell and Git, Your files and History. Home shows what `Stat
 setup or brings one, and has a button for each difference that a call
 brings in line. Tools installs, removes and keeps a tool. Shell and Git
 changes the Git settings and checks the shell. Your files keeps a file
-and takes one out. History lists the changes of the setup and undoes the
-newest. A release builds [the package](#the-package); no release exists,
-so nobody has installed one.
+and takes one out. History lists the changes of the setup and offers undo
+when the newest can be undone. A release builds [the package](#the-package).
 
 ## Interface
 
@@ -43,6 +42,7 @@ arm64
 | Path | Holds |
 | --- | --- |
 | `/usr/bin/lodge-window` | The program |
+| `/usr/share/doc/frostyard-lodge-window/copyright` | Lodge's MIT licence |
 | `/usr/share/applications/org.frostyard.Lodge.desktop` | The desktop entry: it starts `lodge-window`, with the app ID as `Icon` and `StartupWMClass` |
 | `/usr/share/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg` | The icon |
 | `/usr/share/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg` | The symbolic icon: the picture of the window's top bar |
@@ -117,10 +117,10 @@ v0.13.1:
 | Page | State | Calls | What is there |
 | --- | --- | --- | --- |
 | Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. On a computer without a setup: the two ways to get one |
-| Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for any tool of Homebrew or mise, and the tools that this computer has outside the setup |
+| Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for Homebrew core formulae and tools from the mise registry, and the tools that this computer has outside the setup |
 | Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, every key that a tool binds with the tool that has it, and the check of the shell |
 | Your files | built | `Status`, `AddFile`, `RemoveFile`, `Save` | The files of the person's that the setup keeps (`Status.Files`), each with how it stands on this computer, and a field that keeps another |
-| History | built | `History`, `Status`, `Undo` | The changes of the setup, the newest first, each with its time and its commit, and undo for the newest |
+| History | built | `History`, `Status`, `Undo` | The changes of the setup, the newest first, each with its time and its commit, and undo when the newest can be undone |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -297,12 +297,12 @@ Homebrew and mise.
     `TestToolsNamesAToolThatIsNotInstalled`). The search field narrows it
     (`TestTheFilterNarrowsTheCatalog`).
 19. **A switch installs and removes a tool** as `lodge install` and
-    `lodge remove` do; a removal says that the tool stays installed and
-    what uninstalls it (`TestASwitchInstallsAndRemovesATool`, with
+    `lodge remove` do; a removal says how to uninstall the tool if it is
+    installed (`TestASwitchInstallsAndRemovesATool`, with
     `sameSetup`).
-20. **The form installs any tool of Homebrew or mise**, with the installer
-    and the version that the person chose, and a name that neither has
-    fails and changes nothing (`TestInstallingAnyOtherTool`, with
+20. **The form installs Homebrew core formulae and tools from the mise
+    registry**, with the installer and the version that the person chose.
+    A name that neither knows fails and changes nothing (`TestInstallingAnyOtherTool`, with
     `sameSetup`; `TestAnUnknownToolSaysSo`).
 21. **A tool of this computer is kept with the installer that holds it**,
     and a name that `AddTool` does not take has no button
@@ -392,11 +392,9 @@ Homebrew and mise.
 
 ## Not covered yet
 
-- The package is not in an APT repository: a release attaches it to the
-  GitHub release (ADR-0021). Not checked: an install of the built package,
-  and the entry and the icon in a desktop's launcher.
-- History undoes the newest change only, as the engine does: it takes
-  back no older change, and it shows no change's content.
+- Not checked here: installing the released package and seeing the entry
+  and the icon in a desktop's launcher.
+- History takes back no older change, and it shows no change's content.
 - A file chooser: the path of a file to keep is typed.
 - The aliases and functions of the shell: the page lists keys, and Git's
   aliases. A check names an alias or a function only when the person's

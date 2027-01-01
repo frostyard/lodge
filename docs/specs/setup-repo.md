@@ -187,15 +187,15 @@ package: they read the catalog only.
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
 | `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. `Starter` starts it with the starter tools and both Git sets as well (rule 58). Then applies. With a setup: applies it (rule 21). Before it applies a setup that it did not just start, it writes Lodge's files again when this Lodge writes them differently (rule 61). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup; `Write Lodge's files again`, when they differed |
-| `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, or a name that Homebrew or mise on this computer has (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
-| `AddTool(tool, AddOptions)` | Puts a tool that is on this computer already in `tools`, with the installer that holds it, then applies. `With` chooses the installer when both hold the tool. It installs nothing new (rules 35 and 36). | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
+| `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, a Homebrew core formula or a name from the mise registry (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
+| `AddTool(tool, AddOptions)` | Keeps an installed Homebrew formula or a tool requested by mise's own config in `tools`, with that installer, then applies. `With` chooses the installer when both hold the tool. See rules 35 and 36. | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
 | `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
 | `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
 | `SetGit(GitOptions)` | Sets `name`, `email`, `aliases` and `defaults` of `[git]`, each when the option names it, then applies (rule 55). An empty `Name` or `Email` clears the value. | `Set the Git settings: <what changed>`, such as `name, aliases on` |
 | `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
-| `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
+| `Undo()` | Reverses the last commit if it is of a kind listed in rule 9, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes Lodge's files in the repo again when this Lodge writes them differently (rule 61). Then writes the files to the home directory and runs the install script, also for a tool that its installer lost (rule 71) | `Write Lodge's files again`, when they differed; else none |
 | `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
 | `History(limit)` | Lists the setup's changes, the newest first, at most `limit` of them, and says why `Undo` does not reverse the newest (rule 72); changes nothing | none |
@@ -669,8 +669,7 @@ has them (rule 50). The
       (`TestAddToolKeepsAToolWithTheInstallerThatHoldsIt`,
       `TestAKeptToolReachesTheSecondComputer`,
       `TestADryRunOfAToolKeptChangesNothing`).
-36. **`AddTool` installs nothing new, and leaves the installers' own files
-    alone** (ADR-0011).
+36. **`AddTool` leaves the installers' own config alone** (ADR-0011).
     - It returns a `*NotInstalledError` for a tool that no installer holds,
       and for a `With` that names an installer which does not hold it.
     - It returns `ErrNoChange` for a tool that the setup has, also with

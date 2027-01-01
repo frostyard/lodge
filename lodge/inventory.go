@@ -280,7 +280,7 @@ type AddOptions struct {
 	With string
 }
 
-// AddTool puts a tool that is on this computer already in the setup,
+// AddTool puts a tool held by an installer on this computer in the setup,
 // commits the change and applies it. The tool stays with the installer
 // that holds it: Homebrew when it installed the formula, mise when its own
 // config asks for the tool, at the version that config asks for
@@ -288,8 +288,8 @@ type AddOptions struct {
 // Install.
 //
 // AddTool returns a *NotInstalledError when no installer holds the tool,
-// and ErrNoChange when the setup has it. It installs nothing new, and it
-// leaves Homebrew's copy and mise's own config as they are:
+// and ErrNoChange when the setup has it. It leaves Homebrew's copy and
+// mise's own config as they are:
 // Result.Copies lists what the setup then does not use.
 func (c *Client) AddTool(ctx context.Context, name string, opts AddOptions) (*Result, error) {
 	var copies []SecondCopy

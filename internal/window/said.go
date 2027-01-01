@@ -38,8 +38,10 @@ func subjects(changes []lodge.Change) string {
 
 func applySaid(res *lodge.Result) string {
 	switch {
-	case len(res.NotInstalled) > 0:
-		return "This computer has the files of your setup, but not all of its tools."
+	case res.DryRun && (len(res.Unsaved) > 0 || len(res.Missing) > 0):
+		return "This computer would still differ from your setup."
+	case len(res.NotInstalled) > 0 || len(res.Unsaved) > 0 || len(res.Missing) > 0:
+		return "This computer still differs from your setup."
 	case res.DryRun && len(res.Would) == 0:
 		return "This computer is already in line with your setup."
 	case res.DryRun:
@@ -151,10 +153,18 @@ func resultLines(home string, res *lodge.Result) []string {
 		lines = append(lines, fmt.Sprintf("Kept a copy of %s at %s", inHome(backup.Path), tilde(home, backup.Copy)))
 	}
 	if len(res.Unsaved) > 0 {
-		lines = append(lines, fmt.Sprintf("Left unchanged, because of edits of yours: %s. Save your edits to keep them in your setup.", inHomeList(res.Unsaved)))
+		left := "Left unchanged"
+		if res.DryRun {
+			left = "Would leave unchanged"
+		}
+		lines = append(lines, fmt.Sprintf("%s, because of edits of yours: %s. Save your edits to keep them in your setup.", left, inHomeList(res.Unsaved)))
 	}
 	if len(res.Missing) > 0 {
-		lines = append(lines, fmt.Sprintf("Gone from this computer, and not brought back: %s. Home has a button that brings back what is gone.", inHomeList(res.Missing)))
+		missing := "Gone from this computer, and not brought back"
+		if res.DryRun {
+			missing = "Gone from this computer, and would not be brought back"
+		}
+		lines = append(lines, fmt.Sprintf("%s: %s. Home has a button that brings back what is gone.", missing, inHomeList(res.Missing)))
 	}
 	if len(res.NotInstalled) > 0 {
 		lines = append(lines, fmt.Sprintf("Still not installed: %s. The install script ran and did not install %s; the console has what it printed.",
@@ -230,9 +240,9 @@ func removeSaid(asked string) func(*lodge.Result) string {
 			return "Removed " + asked + " from your setup."
 		}
 		if res.DryRun {
-			return fmt.Sprintf("Would take %s out of your setup. It would stay installed.", t.Name)
+			return fmt.Sprintf("Would take %s out of your setup without uninstalling it.", t.Name)
 		}
-		return fmt.Sprintf("Removed %s from your setup. It is still installed: `%s` in a terminal uninstalls it.", t.Name, uninstallCommand(t))
+		return fmt.Sprintf("Removed %s from your setup. If it is installed, `%s` in a terminal uninstalls it.", t.Name, uninstallCommand(t))
 	}
 }
 

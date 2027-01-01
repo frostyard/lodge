@@ -1,5 +1,5 @@
 ### Added
-- `lodge install <tool>` and `lodge setup --tools` take any tool that Homebrew or mise has, not only the catalog's: `lodge install ripgrep`.
+- `lodge install <tool>` and `lodge setup --tools` take Homebrew core formulae and names from the mise registry, not only the catalog's: `lodge install ripgrep`.
 - The catalog now has Starship, fzf, direnv and Atuin, each with its shell lines; Ctrl+R opens Atuin and Ctrl+T opens fzf.
 - When chezmoi or Git is missing, Lodge says so, and says how to install chezmoi.
 

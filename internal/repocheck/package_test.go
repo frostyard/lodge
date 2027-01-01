@@ -90,14 +90,25 @@ func TestThePackageHoldsTheWindowOnly(t *testing.T) {
 	}
 	root := repoRoot(t)
 	pairs := regexp.MustCompile(`(?m)^      - src: \./(\S+)\n        dst: (\S+)$`).FindAllStringSubmatch(pkg, -1)
-	if len(pairs) != 3 || strings.Count(pkg, "- src: ") != 3 {
-		t.Fatalf("the package names %d files, want 3: the desktop entry and two icons", len(pairs))
+	if len(pairs) != 4 || strings.Count(pkg, "- src: ") != 4 {
+		t.Fatalf("the package names %d files, want 4: the licence, desktop entry and two icons", len(pairs))
+	}
+	const copyright = "/usr/share/doc/frostyard-lodge-window/copyright"
+	if !strings.Contains(pkg, "      - src: ./LICENSE\n        dst: "+copyright+"\n") {
+		t.Errorf("the package does not install LICENSE at %s", copyright)
+	}
+	workflow := readRepoFile(t, ".github/workflows/release-config.yml")
+	if !strings.Contains(workflow, "for file in usr/bin/lodge-window "+strings.TrimPrefix(copyright, "/")+" ") {
+		t.Errorf("the package check does not require %s", copyright)
 	}
 	for _, m := range pairs {
 		if info, err := os.Stat(filepath.Join(root, m[1])); err != nil || info.Size() == 0 {
 			t.Errorf("the package's file %s is missing or empty: %v", m[1], err)
 		}
-		// A file keeps its name, and goes where the desktop looks.
+		if m[1] == "LICENSE" {
+			continue
+		}
+		// A desktop file keeps its name, and goes where the desktop looks.
 		if !strings.HasPrefix(m[2], "/usr/share/applications/") && !strings.HasPrefix(m[2], "/usr/share/icons/hicolor/") {
 			t.Errorf("%s goes to %s, outside the desktop's folders", m[1], m[2])
 		}

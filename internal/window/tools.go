@@ -26,14 +26,13 @@ func (m *Main) Install(tool string, opts lodge.InstallOptions) {
 		func(ctx context.Context) (*lodge.Result, error) { return m.eng.Install(ctx, tool, opts) }, installSaid(tool))
 }
 
-// RemoveTool takes a tool out of the setup. The tool stays installed.
+// RemoveTool takes a tool out of the setup without uninstalling it.
 func (m *Main) RemoveTool(tool string) {
 	m.change("Remove "+tool+" from your setup", "tool:"+tool,
 		func(ctx context.Context) (*lodge.Result, error) { return m.eng.Remove(ctx, tool) }, removeSaid(tool))
 }
 
-// Keep puts a tool that is on this computer already in the setup, with
-// the installer that holds it.
+// Keep puts a tool in the setup with the installer that holds it.
 func (m *Main) Keep(t lodge.InstalledTool) {
 	m.change("Keep "+t.Name+" in your setup", "tool:"+t.Name,
 		func(ctx context.Context) (*lodge.Result, error) {
@@ -107,7 +106,8 @@ func otherTools(st *lodge.Status, catalog []lodge.CatalogTool) []lodge.SetupTool
 }
 
 // toolsPage draws Tools: the catalog with a switch for each tool, the
-// setup's other tools, a form for any tool of Homebrew or mise, and the
+// setup's other tools, a form for Homebrew core formulae and tools from the
+// mise registry, and the
 // tools that this computer has outside the setup.
 func (m *Main) toolsPage() {
 	st := m.snap.Status
@@ -186,7 +186,7 @@ func (m *Main) toolsPage() {
 		})
 	}
 
-	frostui.SectionHeader(frostui.SectionHead{Title: "Any other tool", Note: "Under the name that Homebrew or mise knows it by"})
+	frostui.SectionHeader(frostui.SectionHead{Title: "Any other tool", Note: "Use a Homebrew core formula or a name from the mise registry"})
 	frostui.Card().Key("typed").Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.End), s.Wrap(true)).Children(func() {
 			field("Name", 220, func() {
@@ -207,7 +207,7 @@ func (m *Main) toolsPage() {
 				return busy || strings.TrimSpace(m.forms.tool.Get()) == ""
 			}), m.InstallTyped)
 		})
-		frostui.Caption("Lodge asks Homebrew and mise for the name. It chooses mise for a language, Homebrew for another tool that it has, and mise for the rest. For a tool that is in your setup, this changes who installs it or its version.").Style(s.Wrap(true))
+		frostui.Caption("Lodge asks Homebrew and mise for the name. It chooses mise for a language, Homebrew for another tool if it has a formula, and mise for the rest. For a tool that is in your setup, this changes who installs it or its version.").Style(s.Wrap(true))
 	})
 
 	if len(st.NotInSetup) > 0 {

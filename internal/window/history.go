@@ -10,8 +10,8 @@ import (
 	"github.com/frostyard/lodge/lodge"
 )
 
-// Undo reverses the newest change of the setup. It asks no question: a
-// second undo brings the change back.
+// Undo asks the engine to reverse the newest change of the setup. It asks
+// no question: a second undo brings the change back.
 func (m *Main) Undo() {
 	m.change("Undo the newest change", "undo",
 		func(ctx context.Context) (*lodge.Result, error) { return m.eng.Undo(ctx) }, undoSaid)
@@ -32,7 +32,7 @@ func undoSaid(res *lodge.Result) string {
 }
 
 // historyPage draws History: each change of the setup, the newest first,
-// with undo for the newest.
+// with an undo button if the engine reverses the newest.
 func (m *Main) historyPage() {
 	hist := m.snap.History
 	subtitle := "The changes of your setup, the newest first"

@@ -15,7 +15,7 @@ import (
 //
 // When a call returns a Result with a Commit and an error, the change is
 // saved in the setup repo but this computer is not in line with it yet.
-// Apply finishes it, and Undo takes it back.
+// Apply tries again. History says whether Undo reverses the newest change.
 type Result struct {
 	// Created is true when Setup started a new setup.
 	Created bool

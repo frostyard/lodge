@@ -100,7 +100,7 @@ func TestAPersonUninstallsAToolOfTheirSetup(t *testing.T) {
 	}
 	stdout, _ = p.ok("apply")
 	mustSay(t, "apply without Homebrew", stdout,
-		"This computer has the files of your setup, but not all of its tools.",
+		"This computer still differs from your setup.",
 		"Still not installed: bat (Homebrew), ripgrep (Homebrew). The install script ran and did not install them; what it printed says why. `lodge apply` tries again.")
 	mustNotSay(t, "apply without Homebrew", stdout, "is in line with your setup")
 	stdout, _ = p.ok("apply", "--json")

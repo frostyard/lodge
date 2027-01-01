@@ -44,7 +44,8 @@ func newSetupCmd() *cobra.Command {
 		Use:   "setup [repo]",
 		Short: "Start a new setup, or bring yours to this computer",
 		Long: `Start a new setup on this computer, or bring the setup at the Git URL or
-path "repo" to it.
+path "repo" to it. Lodge can run code from a setup repo, so bring only a
+setup you wrote or got from someone you trust.
 
 A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
@@ -125,9 +126,10 @@ func newInstallCmd() *cobra.Command {
 		Short: "Put a tool in your setup and install it",
 		Long: `Put a tool in your setup, and install it.
 
-A tool from Lodge's catalog comes with its settings. Any other tool that
-Homebrew or mise has works too, without settings: Lodge asks them for the
-name. Homebrew installs everyday tools and mise installs languages.
+A tool from Lodge's catalog comes with its settings. Outside the catalog,
+use a Homebrew core formula or a name from the mise registry. Lodge does
+not take Homebrew casks, formulae from other taps, or mise backend names.
+Lodge does not supply settings for tools outside the catalog.
 
 With --with you name the installer yourself, and Lodge remembers it. For a
 tool that is already in your setup, --with and --version change how it is
@@ -188,16 +190,14 @@ func newAddCmd() *cobra.Command {
 	var opts sdk.AddOptions
 	cmd := &cobra.Command{
 		Use:   "add <tool or file>",
-		Short: "Keep in your setup a tool or a file that is already here",
-		Long: `Keep in your setup something that is already on this computer, so the next
-computer gets it.
+		Short: "Keep a tool or file in your setup",
+		Long: `Keep a tool or file of yours in your setup, so the next computer gets it.
 
 A tool stays with the installer that holds it: Homebrew when it installed
 the tool, mise when ~/.config/mise/config.toml asks for it, at the version
 that file asks for. When both hold it, Homebrew keeps an everyday tool and
-mise a language; --with chooses. Lodge installs nothing new, and it leaves
-the other copy as it is. "lodge status" lists the tools that are on this
-computer and not in your setup.
+mise a language; --with chooses. "lodge status" lists installed Homebrew
+formulae and tools requested by mise's config that are not in your setup.
 
 A name with a "/", or one that starts with "." or "~", is a settings file
 of yours, such as ~/.config/starship.toml. Afterwards "lodge save" records
@@ -205,7 +205,7 @@ the edits you make to it. Lodge does not keep a file that usually holds a
 secret, such as an SSH private key or a saved login, or one in which it
 finds a secret: a setup repo can be public.
 
-For a tool that is not installed yet, use "lodge install".`,
+For a tool that neither installer holds, use "lodge install".`,
 		Example: `  lodge add ripgrep
   lodge add bat --with mise
   lodge add ~/.config/starship.toml
@@ -297,12 +297,17 @@ token: a setup repo can be public.`,
 func newUndoCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "undo",
-		Short: "Reverse the last change",
-		Long: `Reverse the last install, removal or undo, as a new commit in your setup
-repo. A second "lodge undo" brings the change back.
+		Short: "Reverse the newest change if Lodge can undo it",
+		Long: `Reverse the newest change if it installed, kept or removed a tool, kept or
+forgot a file, changed the Git settings, or was itself an undo. Undo makes
+one new commit in your setup repo. A second "lodge undo" brings the change back.
 
-Undo does not uninstall a tool, and it does not take back "lodge save":
-that would write over your own file with its older content.`,
+Undo does not uninstall a tool. It leaves "lodge save" alone rather than
+write over your own file with its older content. It does not reverse a
+sync that joined two computers' changes, the start of the setup, Lodge
+writing its own files again, or a commit you made by hand.
+
+"lodge history" says whether the newest change can be undone.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)

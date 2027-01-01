@@ -153,6 +153,8 @@ nfpms:
       - libpangocairo-1.0-0
       - git
     contents:
+      - src: ./LICENSE
+        dst: /usr/share/doc/frostyard-lodge-window/copyright
       - src: ./data/org.frostyard.Lodge.desktop
         dst: /usr/share/applications/org.frostyard.Lodge.desktop
       - src: ./data/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg

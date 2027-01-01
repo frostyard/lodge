@@ -298,15 +298,15 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 	}{
 		{[]string{"install", "node", "--dry-run"}, []string{"Would put node in your setup. mise would install it, at version lts.", "  ~/.config/mise/conf.d/lodge.toml\n"}},
 		{[]string{"install", "bat", "--with", "mise", "-n"}, []string{"Would make this change in your setup repo: Install bat latest with mise"}},
-		{[]string{"remove", "bat", "--dry-run"}, []string{"Would take bat out of your setup. It would stay installed.", "  ~/.config/lodge/Brewfile\n"}},
+		{[]string{"remove", "bat", "--dry-run"}, []string{"Would take bat out of your setup without uninstalling it.", "  ~/.config/lodge/Brewfile\n"}},
 		{[]string{"add", ".config/starship.toml", "--dry-run"}, []string{"Would keep ~/.config/starship.toml in your setup.", "Would make this change in your setup repo: Keep ~/.config/starship.toml"}},
 		{[]string{"add", "svu", "--dry-run"}, []string{"Would keep svu in your setup, with mise, at version 3.4.4.", "Would make this change in your setup repo: Keep svu 3.4.4 with mise", "  ~/.config/mise/conf.d/lodge.toml\n"}},
 		{[]string{"remove", ".config/kept.toml", "-n"}, []string{"Would take ~/.config/kept.toml out of your setup. The file would stay on this computer."}},
 		{[]string{"save", "--dry-run"}, []string{"Would save your edits to ~/.bashrc."}},
 		{[]string{"undo", "--dry-run"}, []string{"Would reverse the last change.", "Undo: Install zoxide"}},
 		{[]string{"git", "--aliases", "on", "--name", "A Name", "--dry-run"}, []string{"Git in your setup would be: name A Name, no email, aliases on, defaults off.", "Would make this change in your setup repo: Set the Git settings: name, aliases on", "  ~/.config/lodge/gitconfig\n"}},
-		{[]string{"apply", "--dry-run"}, []string{"This computer is already in line with your setup."}},
-		{[]string{"setup", "--replace", "--dry-run"}, []string{"This computer is already in line with your setup."}},
+		{[]string{"apply", "--dry-run"}, []string{"This computer would still differ from your setup."}},
+		{[]string{"setup", "--replace", "--dry-run"}, []string{"This computer would still differ from your setup."}},
 	} {
 		stdout, _ := p.ok(tc.args...)
 		what := "lodge " + strings.Join(tc.args, " ")
@@ -410,7 +410,7 @@ func TestAFailedInstallSaysHowToFinish(t *testing.T) {
 		t.Fatal("install with a failing Homebrew succeeded")
 	}
 	mustSay(t, "a failed install", stderr, "the change is saved in your setup repo", "brew: stand-in failure",
-		"`lodge apply` tries again, and `lodge undo` takes the change back")
+		"`lodge apply` tries again. `lodge history` says whether `lodge undo` can reverse the newest change")
 	if st := p.status(); st.Clean || !slices.Equal(st.Pending, []string{"install script"}) {
 		t.Fatalf("status after a failed install = %+v, want the install script pending", st)
 	}
@@ -478,7 +478,7 @@ func TestAToolOutsideTheCatalog(t *testing.T) {
 	}
 
 	stdout, _ = p.ok("remove", "sk")
-	mustSay(t, "remove", stdout, "Removed sk from your setup. It is still installed: `brew uninstall sk` uninstalls it.")
+	mustSay(t, "remove", stdout, "Removed sk from your setup. If it is installed, `brew uninstall sk` uninstalls it.")
 }
 
 // TestWithoutChezmoiLodgeSaysWhatToInstall: Lodge needs chezmoi, and says
@@ -954,4 +954,69 @@ func TestAPersonSyncsTwoComputers(t *testing.T) {
 	mustSay(t, "a sync to a relative path", stdout, "Your setup is now at "+filepath.Join(c.home, "kept.git")+", with 1 change.")
 	_, stderr = c.fails("sync", "--to", "no-such-folder")
 	mustSay(t, "a sync to another address", stderr, "your setup already syncs with "+filepath.Join(c.home, "kept.git"))
+}
+
+func TestApplyAndSetupReportFilesStillDifferent(t *testing.T) {
+	for _, tc := range []struct {
+		file, applied, preview string
+		change                 func(*person)
+	}{
+		{".bashrc", "Left unchanged", "Would leave unchanged", func(p *person) {
+			p.write(".bashrc", p.read(".bashrc")+"\n# my edit\n")
+		}},
+		{".gitconfig", "and not brought back", "and would not be brought back", func(p *person) {
+			if err := os.Remove(filepath.Join(p.home, ".gitconfig")); err != nil {
+				p.t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.file, func(t *testing.T) {
+			p := newPerson(t)
+			p.ok("setup")
+			tc.change(p)
+			for _, command := range []string{"apply", "setup"} {
+				stdout, _ := p.ok(command, "--dry-run")
+				mustSay(t, command, stdout, "This computer would still differ from your setup.", tc.preview, "~/"+tc.file)
+				stdout, _ = p.ok(command)
+				mustSay(t, command, stdout, "This computer still differs from your setup.", tc.applied, "~/"+tc.file)
+			}
+		})
+	}
+}
+
+func TestRemovalDoesNotClaimAnAbsentToolIsInstalled(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup", "--tools", "bat")
+	if err := testhome.Lose(p.log, "brew", "bat"); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _ := p.ok("remove", "bat", "--dry-run")
+	mustSay(t, "remove dry run", stdout, "Would take bat out of your setup without uninstalling it.")
+	stdout, _ = p.ok("remove", "bat")
+	mustSay(t, "remove", stdout, "Removed bat from your setup. If it is installed, `brew uninstall bat` uninstalls it.")
+}
+
+func TestAFailedFirstSetupDoesNotPromiseUndo(t *testing.T) {
+	p := newPerson(t)
+	_, stderr, err := p.lodgeWith([]string{"LODGE_TEST_FAIL=1"}, "setup", "--tools", "bat")
+	if err == nil {
+		t.Fatal("setup with a failing Homebrew succeeded")
+	}
+	mustSay(t, "failed setup", stderr, "the change is saved in your setup repo", "`lodge history` says whether")
+	mustNotSay(t, "failed setup", stderr, "`lodge undo` takes the change back")
+	stdout, _ := p.ok("history")
+	mustSay(t, "history", stdout, "`lodge undo` does not reverse the newest: the setup has no change yet.")
+}
+
+func TestBringingATrustedSetupRunsItsChezmoiScript(t *testing.T) {
+	a, b := newPerson(t), newPerson(t)
+	a.ok("setup")
+	a.write(".local/share/chezmoi/run_once_lodge-test-marker.sh", "#!/bin/sh\nprintf 'from my setup\\n' > \"$HOME/.lodge-test-marker\"\n")
+	a.git("add", "run_once_lodge-test-marker.sh")
+	a.git("-c", "user.name=Your Name", "-c", "user.email=you@example.com", "commit", "-m", "Add a marker script")
+
+	b.ok("setup", filepath.Join(a.home, ".local/share/chezmoi"))
+	if got := b.read(".lodge-test-marker"); got != "from my setup\n" {
+		t.Fatalf("marker = %q, want 'from my setup'", got)
+	}
 }

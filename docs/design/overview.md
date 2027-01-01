@@ -15,10 +15,10 @@ Order of work: [roadmap](../plans/roadmap.md).
 
 **State on 2027-01-01:** the engine and 13 commands are built, and the
 window has its shell and its five pages. The catalog
-has 26 tools, and any other tool of Homebrew or mise installs without
-settings (see [Architecture](#architecture)). A section under
-[Design](#design) says what of it is built; the rest is intent until its
-roadmap phase lands. Update each section in place when it does.
+has 26 tools. Other Homebrew core formulae and tools from the mise registry
+install without Lodge's settings (see [Architecture](#architecture)). A
+section under [Design](#design) says what of it is built; the rest is
+intent until its roadmap phase lands. Update each section in place when it does.
 
 ## Overview
 
@@ -89,6 +89,7 @@ hold". It makes turning a tool off, and undo, clean up on every machine.
 
 The entry at the top of `~/.bashrc` sources `~/.config/lodge/shell.bash`. The
 entry at the top of `~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`.
+See [Stopping with Lodge](../stopping-with-lodge.md) to remove those entries.
 
 The [setup repo spec](../specs/setup-repo.md) is the exact contract for the
 part that is built: every path, every key and what each call does.
@@ -159,8 +160,8 @@ A computer has tools before it has a setup, and gets more outside Lodge.
 formulae that Homebrew installed on request, and the tools that mise's own
 config asks for. `lodge add <tool>` keeps one, with the installer that holds
 it and, for mise, at the version its config asks for. When both hold the
-tool, the order above decides, and `--with` chooses. Lodge installs nothing
-new for it
+tool, the order above decides, and `--with` chooses. After the change,
+chezmoi runs the install script when its lists change
 ([ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md);
 [spec](../specs/setup-repo.md#rules), rules 34 to 36).
 
@@ -209,8 +210,8 @@ starter = true
 | System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt |
 | Languages (mise) | none | node, python, go |
 
-Any other Homebrew or mise tool can still be installed. It comes without
-settings.
+Other Homebrew core formulae and tools from the mise registry can be
+installed without Lodge's settings.
 
 All 26 tools of the table are built: `delta` is the entry `git-delta`, the
 formula's own name. `lodge catalog` lists them by group and marks the ones
@@ -311,7 +312,7 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge save` | Save edits made to the person's own files |
 | `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
 | `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
-| `lodge undo` | Reverse the last change |
+| `lodge undo` | Reverse the newest change if Lodge can undo it |
 | `lodge history` | List the changes of the setup, the newest first, and say whether `lodge undo` reverses the newest |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
@@ -439,10 +440,13 @@ and a switch in `.lodge.toml`.
    computers before Git touches the working tree, and takes a merge back
    when Git cannot merge a file. It never forces a push (ADR-0012).
 
-Undo reverses the last change to the tools or to the list of files. It does
-not uninstall: `lodge remove` prints the command that does. It leaves a file
-of the person's as it is, and it does not reverse a save, because that would
-write over the person's file with older content.
+Undo may reverse the newest change: an install or removal, a kept tool,
+a kept or forgotten file, a change to Git settings, or an undo.
+`lodge history` says whether the newest change is of a kind that undo
+reverses ([spec](../specs/setup-repo.md#rules), rules 9 and 72).
+Undo does not uninstall: `lodge remove` prints the command that does. It
+leaves a file of the person's as it is, and it does not reverse a save,
+because that would write over the person's file with older content.
 
 Steps 1 to 9 are built and tested; the
 [spec](../specs/setup-repo.md#rules) names the test for each rule.
@@ -468,7 +472,7 @@ package as the command, so it can do nothing the command cannot
 | Tools | built | The catalog, with switches, and who installs each tool |
 | Shell and Git | built | Options, and a list of every key and alias with its owner |
 | Your files | built | Files the person owns, with edits waiting to be saved |
-| History | built | Each change, with undo for the latest |
+| History | built | Changes, with undo when the newest can be undone |
 
 **Built:** the program `lodge-window`, frostui's command-center shell (top
 bar with a command palette, rail, console, status bar) and Home. Home shows
@@ -479,9 +483,9 @@ over a file only after a question that lists the files.
 
 **Tools** shows the catalog by group, with a switch for each tool: on
 installs it, off takes it out of the setup. Under the catalog are the
-setup's tools from outside it, a form that installs any tool by the name
-Homebrew or mise has for it, and the tools that this computer has outside
-the setup, each with a button that keeps it.
+setup's tools from outside it, a form for Homebrew core formulae and tools
+from the mise registry, and the tools that this computer has outside the
+setup, each with a button that keeps it.
 
 **Shell and Git** has the person's name and email address for Git, a
 switch for each of the two sets of Git settings, and the settings of each
@@ -698,7 +702,8 @@ Each of these cost a failed prototype run:
 
 ### Releases
 
-No release exists. The tooling for one does
+See the [installation instructions](../../README.md#install) for how to
+get the command and window. Here is how a release is made
 ([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md),
 [ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)):
 
@@ -722,12 +727,8 @@ No release exists. The tooling for one does
   not the command. It depends on GTK 4, Pango with cairo and Git. The
   release attaches it to the GitHub release, with build provenance.
 
-Not there yet: the secret `HOMEBREW_TAP_TOKEN`, which is not known to be
-in the repository; a public repository; a first run of `make bump`, which
-`mise.toml`'s svu pin now allows; the rolling `dev`
-prerelease of core ADR-0012; release notes from `changelog.d/`; and the
-publication of the window's package in Frostyard's APT repository, which
-needs a row for Lodge in `frostyard/apt-publisher` (ADR-0021).
+Still to come: the rolling `dev` prerelease of core ADR-0012 and release
+notes from `changelog.d/`.
 
 ## What the prototypes showed
 
@@ -986,11 +987,8 @@ above).
   of the 5 programs, so they skip there. `lodge check` on the owner's real
   home. A login shell's files, a Bash older than 5.3, and other releases of
   the 5 programs and of the terminal's script.
-- The release: `release.yml` runs only on a tag, and no tag exists. The
-  part of `make bump` after the gate, which tags and pushes. Whether
-  Homebrew on Linux installs a cask that depends on formulae. The pull
-  request into the tap, and whether this repository has
-  `HOMEBREW_TAP_TOKEN`.
+- In the pre-release checks above, there was no end-to-end run from a
+  pushed tag through the tap pull request to Homebrew installation.
 - The owner's setup on a Git host: the setup repo there has no remote, and
   no sync to a Git host has run.
 - Whether `lodge status` should list a copy that mise still holds after

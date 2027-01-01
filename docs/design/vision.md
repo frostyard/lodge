@@ -28,7 +28,7 @@ You should be able to rely on these:
 - Write your own additions in the usual files. Lodge never changes them
   without asking.
 - See what is different on this computer, and decide what to keep.
-- Undo the last change.
+- See whether the newest change can be undone, and undo it when it can.
 - Set up a new machine from your repo, even without Lodge.
 
 Lodge is opinionated. It requires chezmoi, it keeps one repo layout
