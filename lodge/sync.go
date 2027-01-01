@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -182,11 +183,18 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	// or a real sync can accept a folder in their way.
 	var incoming *Client
 	if there != "" && !c.isAncestor(ctx, there) {
-		look, clean, err := c.incomingSource(ctx, remote, branch, there)
+		look, clean, err := c.scratchSource()
 		if err != nil {
 			return nil, err
 		}
 		defer clean()
+		from := remoteName
+		if add {
+			from = remote
+		}
+		if err := c.incomingSource(ctx, from, there, look); err != nil {
+			return nil, fmt.Errorf("fetch the changes from %s: %w", remote, err)
+		}
 		incoming = look
 		if _, _, _, err := look.sourceTargets(ctx); err != nil {
 			return nil, err
@@ -257,22 +265,34 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	return res, nil
 }
 
-// incomingSource obtains the branch in a temporary checkout. No ref or
-// worktree in the home is changed by this look, even in a dry run.
-func (c *Client) incomingSource(ctx context.Context, remote, branch, commit string) (*Client, func(), error) {
-	look, clean, err := c.scratchSource()
+// incomingSource fetches with the setup repo's Git settings but keeps
+// incoming objects and the checkout in look, without updating setup refs.
+func (c *Client) incomingSource(ctx context.Context, from, commit string, look *Client) error {
+	format, err := c.gitSource(ctx, nil, "rev-parse", "--show-object-format")
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	if _, err := c.run(ctx, c.home, network, c.git, "clone", "--quiet", "--single-branch", "--branch", branch, "--", remote, look.source); err != nil {
-		clean()
-		return nil, nil, fmt.Errorf("fetch the changes from %s: %w", remote, err)
+	objects, err := c.gitSource(ctx, nil, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	if err != nil {
+		return err
 	}
-	if out, err := look.gitSource(ctx, nil, "rev-parse", "HEAD"); err != nil || strings.TrimSpace(out) != commit {
-		clean()
-		return nil, nil, fmt.Errorf("the branch at %s changed while Lodge was looking; try again", remote)
+	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--template=", "--object-format="+strings.TrimSpace(format), "--", look.source); err != nil {
+		return err
 	}
-	return look, clean, nil
+	store := filepath.Join(look.source, ".git", "objects")
+	// Both fetch and checkout can read existing objects from the setup.
+	if err := os.WriteFile(filepath.Join(store, "info", "alternates"), []byte(objects), 0o600); err != nil {
+		return err
+	}
+	env := append(slices.Clone(network), "GIT_OBJECT_DIRECTORY="+store)
+	// Fetch the same commit that ls-remote reported. The empty ref map
+	// keeps the setup's configured tracking refs out of the fetch.
+	if _, err := c.gitSource(ctx, env, "fetch", "--quiet", "--no-write-fetch-head", "--no-tags", "--no-prune",
+		"--no-recurse-submodules", "--no-auto-maintenance", "--no-write-commit-graph", "--refmap=", "--", from, commit); err != nil {
+		return err
+	}
+	_, err = look.gitSource(ctx, nil, "checkout", "--quiet", "--detach", commit, "--")
+	return err
 }
 
 func (c *Client) isAncestor(ctx context.Context, commit string) bool {

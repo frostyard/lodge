@@ -716,10 +716,10 @@ has them (rule 50). The
     repo has new commits, the setup repo moves forward to them. `Sync` then
     applies as `Apply` does, and sends the commits of this computer with
     `git push`, without `--force`. `Result.Sync` lists both. A `Sync` with
-    nothing new on either side changes nothing. After each computer has
-    synced, both have the same setup. When the remote has no branches,
-    Sync treats every commit as outgoing and sends the whole setup, even
-    if the remote-tracking ref still exists
+    nothing new on either side reports no commits sent or received. After
+    each computer has synced, both have the same setup. When the remote
+    has no branches, Sync treats every commit as outgoing and sends the
+    whole setup, even if the remote-tracking ref still exists
     (`TestSyncSendsASetupToAnEmptyRepo`,
     `TestSyncBringsAChangeToTheOtherComputer`,
     `TestSyncSendsAllCommitsAgainWhenTheRemoteHasNoBranch`).
@@ -770,9 +770,12 @@ has them (rule 50). The
     (ADR-0012, ADR-0022). It asks for the remote branches and reports what
     it would send. When the other repo's last commit is not in the history
     here, it sets `Sync.Behind` and checks for folders in the way in a
-    temporary checkout. It adds no remote. Every Git call that talks to the
-    other repo runs with `GIT_TERMINAL_PROMPT=0`
-    (`TestADryRunOfASyncChangesNothing`, `TestSyncNeverLetsGitAsk`).
+    temporary checkout. It adds no remote. Both the dry run and real `Sync`
+    fetch incoming changes with the setup repo's Git settings, including
+    `core.sshCommand`. Every Git call that talks to the other repo runs
+    with `GIT_TERMINAL_PROMPT=0` (`TestADryRunOfASyncChangesNothing`,
+    `TestSyncUsesTheSetupReposSSHCommandForIncomingChanges`,
+    `TestSyncNeverLetsGitAsk`).
 44. **`Status` lists the commits that are not sent** (ADR-0012), from the
     repo's own record of the last sync: every commit, for a setup with a
     remote that it never talked to. It talks to no other repo. A setup
@@ -1334,8 +1337,8 @@ has them (rule 50). The
 - `Sync` does not run the install script when it received nothing; `Apply`
   does.
 - `Undo` does not reverse a `sync` commit.
-- Not checked: `Sync` with a repo over SSH or HTTPS. The tests use repos in
-  a directory of the same computer.
+- Not checked: `Sync` with a repo on an SSH or HTTPS server. The test of a
+  repo-local SSH command uses a stand-in and a local repo.
 - Not checked: chezmoi settings other than the six of rule 19, such as
   hooks, `umask`, `scriptEnv`, `interpreters` and `encryption`; and a custom
   `XDG_CONFIG_HOME`.

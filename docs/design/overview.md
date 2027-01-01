@@ -344,15 +344,19 @@ logins, and `add`, `save` and a new `setup` scan the files they record.
 
 `lodge sync` works with one Git repo, the remote `origin` of the setup repo
 ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). It starts
-only when the person's edits are saved, and scans the files it sends. When
-two computers both changed the setup, it makes one merge commit: Git merges
+only when the person's edits are saved, and scans the files it sends.
+It uses the setup repo's Git settings even when fetching into a temporary
+object store for the incoming path check
+([setup repo spec](../specs/setup-repo.md#rules), rule 43). When two
+computers both changed the setup, it makes one merge commit: Git merges
 the person's own files, and Lodge merges the choices in `.lodge.toml` and
 writes its own files again from them. A plain `git merge` of two installs
 stops with conflicts in `.lodge.toml` and in two generated files. When both
 computers changed one choice, or the same lines of a file, in two ways,
-`sync` stops and changes nothing; the person makes the same choice here and
-runs it again. `lodge status` lists the changes that are not sent, and
-`lodge undo` does not reverse the merge commit.
+`sync` stops without making a commit or changing the worktree or home files.
+The person makes the same choice here and runs it again. `lodge status`
+lists the changes that are not sent, and `lodge undo` does not reverse the
+merge commit.
 
 ### Pointing `brew` and `mise` the right way
 

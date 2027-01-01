@@ -237,6 +237,51 @@ func TestSyncBringsAChangeToTheOtherComputer(t *testing.T) {
 	mustMatch(t, a, b)
 }
 
+func TestSyncUsesTheSetupReposSSHCommandForIncomingChanges(t *testing.T) {
+	ctx := t.Context()
+	a, b, repo := twoComputers(t, "bat")
+	const line = "alias gs='git status'\n"
+	a.appendTo(".bashrc", line)
+	res, err := a.Save(ctx)
+	save := mustDo(t, res, err)
+	a.mustSync()
+
+	// Neither transport reaches a host. Only the command in this setup
+	// repo's Git config can get to the fixture.
+	bin := filepath.Join(filepath.Dir(b.dir), "bin")
+	transport := filepath.Join(bin, "test-ssh")
+	for path, script := range map[string]string{
+		filepath.Join(bin, "ssh"): "#!/bin/sh\necho 'expected the setup repo SSH command' >&2\nexit 1\n",
+		transport:                 fmt.Sprintf("#!/bin/sh\nexec git-upload-pack %q\n", repo),
+	} {
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.git("remote", "set-url", "origin", "test.invalid:dotfiles.git")
+	b.git("config", "--local", "core.sshCommand", fmt.Sprintf("%q", transport))
+	b.git("config", "--local", "ssh.variant", "simple")
+
+	t.Run("dry run", func(t *testing.T) {
+		before := fullHome(t, b.dir, nil)
+		res, err := b.dry().Sync(ctx, lodge.SyncOptions{})
+		if err != nil || !res.DryRun || !res.Sync.Behind || len(res.Sync.Received) != 0 {
+			t.Errorf("a dry run with incoming changes: %+v, %v", res, err)
+		}
+		if fullHome(t, b.dir, nil) != before {
+			t.Fatal("the dry run changed the home or setup repo")
+		}
+	})
+	t.Run("receive", func(t *testing.T) {
+		res, err := b.Sync(ctx, lodge.SyncOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustBe(t, "Received", res.Sync.Received, save)
+		mustContain(t, "the second computer's .bashrc", b.read(".bashrc"), line)
+	})
+}
+
 func TestSyncPutsTheChangesOfTwoComputersTogether(t *testing.T) {
 	ctx := t.Context()
 	a, b, _ := twoComputers(t, "bat", "node")

@@ -241,11 +241,12 @@ design doc as intent.
 - **Only `Sync` sends to another repo, and it never forces a push**
   ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). It works
   with the remote `origin` and the repo's branch. Every Git call that
-  reaches the other repo gets `network` (`GIT_TERMINAL_PROMPT=0`) as its
-  environment. `Sync` starts only when the person's edits are saved
-  (`ErrUnsaved`), and scans their files before it sends a commit. If the
-  remote has no branches, it sends every commit, even when a tracking ref
-  is left over from the last sync (ADR-0022). Two
+  reaches the other repo runs in the setup repo with `network`
+  (`GIT_TERMINAL_PROMPT=0`). The incoming path check fetches into a temporary
+  object store (`Client.incomingSource`). `Sync` starts only when the
+  person's edits are saved (`ErrUnsaved`), and scans their files before it
+  sends a commit. If the remote has no branches, it sends every commit,
+  even when a tracking ref is left over from the last sync (ADR-0022). Two
   computers' changes become one merge commit of kind `sync`: Git merges the
   person's files, `mergeChoices` merges `.lodge.toml`, and `writeGenerated`
   writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
