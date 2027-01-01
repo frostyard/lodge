@@ -39,8 +39,10 @@ the canonical paths; keep content tool-agnostic.
   `LODGE_TEST_CHEZMOI=<path>` runs them against another chezmoi. The tests
   of `internal/window/` draw without a display and need Pango with cairo
   and one font (Debian: `libpangocairo-1.0-0`, `fonts-dejavu-core`); CI
-  installs both. `LODGE_SNAPSHOT_DIR=<dir>` makes them write PNGs of the
-  pages there.
+  installs both, and so does every workflow that runs the tests: a new one
+  gets the same step
+  (`TestEveryWorkflowThatRunsTheTestsInstallsTheirTextRuntime`).
+  `LODGE_SNAPSHOT_DIR=<dir>` makes them write PNGs of the pages there.
 - `make fmt` — `gofmt -s -w` on the Go files.
 - `make verify` — the credential-free gate that changes no file: the template
   gate (`make verify-template`), `go mod tidy -diff`, `go vet`, the gofmt
