@@ -3,6 +3,7 @@ package window
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/frostyard/lodge/internal/testhome"
@@ -85,7 +86,11 @@ func TestHomeSaysWhyItCouldNotRead(t *testing.T) {
 	if p.m.snap.Err == nil {
 		t.Fatal("the snapshot has no error")
 	}
-	hasAll(t, tt, p.m.snap.Err.Error())
+	// The console has the error too, inside its own line: the page shows
+	// it as a text of its own.
+	if !tt.HasExactText(p.m.snap.Err.Error()) {
+		t.Errorf("Home does not show the error %q; it shows:\n%s", p.m.snap.Err, strings.Join(tt.Texts(), "\n"))
+	}
 	if !p.m.shell.Console.IsOpen() {
 		t.Error("a read that failed did not open the console")
 	}
