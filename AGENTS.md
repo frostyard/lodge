@@ -93,6 +93,9 @@ design doc as intent.
     `TestADryRunFromTheWindowChangesNothing` or its page's dry-run test,
     and a test compares its files with the engine's own call
     (`sameSetup`).
+  - Home's **Bring your setup here** card warns above **Bring it here**
+    that Lodge can run code from the setup repo
+    ([window spec](docs/specs/lodge-window.md#rules), rule 14).
   - A page other than Home starts with `Main.ready`, which draws the
     states without an answer: still looking, an error, no setup.
   - The shell has one scroller for every page, and `Main.View` scrolls it

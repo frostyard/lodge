@@ -207,12 +207,25 @@ func TestKeepingAToolStaysWithMise(t *testing.T) {
 	p.write(".config/mise/config.toml", "[tools]\nsvu = \"3.4.4\"\n")
 	p.look()
 	tt := p.window()
+	hasAll(t, tt, "Tools outside your setup", "svu 3.4.4 (mise)", "Lodge may install a tool when you keep it.")
+	hasNone(t, tt, "Each is installed here")
+	if strings.Contains(p.installs(), "mise install") {
+		t.Fatal("the test home has already run a mise install")
+	}
 	p.open(tt, "tools")
 	click(t, tt, "1 more tool on this computer")
 	tt.Frame()
 	hasAll(t, tt, "mise, version 3.4.4")
 	click(t, tt, "Keep svu in your setup")
 	p.done(tt)
+	if !strings.Contains(p.installs(), "mise install\n") {
+		t.Error("keeping svu did not run mise install")
+	}
+	for _, missing := range p.status().NotInstalled {
+		if missing.Name == "svu" {
+			t.Error("svu is still not installed after keeping it")
+		}
+	}
 	if got, ok := p.tool("svu"); !ok || got.Installer != lodge.Mise || got.Version != "3.4.4" {
 		t.Fatalf("the setup has svu as %+v (%v), want mise's at version 3.4.4", got, ok)
 	}

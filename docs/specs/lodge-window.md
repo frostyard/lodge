@@ -149,8 +149,10 @@ Home's buttons, and the call that each makes:
 | Send it there | A setup without a repo | `Sync` with `To`, the address in the field |
 
 `NotLoaded`, `Uncommitted`, `Copies` and `NotInSetup` have no button here:
-the first three need the person's own hand, and the Tools page keeps a
-tool.
+the first three need the person's own hand. Home lists keepable tools under
+**Tools outside your setup**, including tools requested by mise's own config
+that are not installed. It points to the Tools page and says keeping a tool
+may install it (`TestKeepingAToolStaysWithMise`).
 
 An address is what the person typed without the spaces around it, and
 with the home directory for a leading `~`.
@@ -288,8 +290,11 @@ Homebrew and mise.
     setup, an empty one, or the one at an address
     (`TestStartingASetupFromTheWindow`,
     `TestAnEmptySetupWhenTheStarterIsOff`,
-    `TestSyncSendsASetupAndASecondComputerBringsIt`). If an unusable
-    `~/.bashrc` or `~/.gitconfig` stops **Start a setup**, the message strip
+    `TestSyncSendsASetupAndASecondComputerBringsIt`). The **Bring your
+    setup here** card warns above **Bring it here** to bring only a setup
+    you trust because Lodge can run code from it
+    (`TestTheBringCardWarnsBeforeImport`). If an unusable `~/.bashrc` or
+    `~/.gitconfig` stops **Start a setup**, the message strip
     shows the engine's refusal, also in a dry run
     ([setup repo spec](setup-repo.md#rules), rule 2;
     `TestStartingASetupShowsTheUnusableEntryRefusal`).
@@ -317,10 +322,10 @@ Homebrew and mise.
     and the version that the person chose, and a name that neither has
     fails and changes nothing (`TestInstallingAnyOtherTool`, with
     `sameSetup`; `TestAnUnknownToolSaysSo`).
-21. **A tool of this computer is kept with the installer that holds it**,
-    and a name that `AddTool` does not take has no button
-    (`TestKeepingAToolOfThisComputer`, with `sameSetup`;
-    `TestKeepingAToolStaysWithMise`).
+21. **Keeping a tool uses the installer listed for it.** A tool requested
+    by mise's own config can be installed when kept. A name that `AddTool`
+    does not take has no button (`TestKeepingAToolOfThisComputer`, with
+    `sameSetup`; `TestKeepingAToolStaysWithMise`).
 22. **A page other than Home needs a setup**, and says so on a computer
     without one (`TestToolsNeedsASetup`).
 23. **A dry run changes nothing from any control of Tools**
