@@ -115,11 +115,14 @@ that can be seen working. Sizes are relative.
 - [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
   it loads the terminal's own script and requires the window title and the
   exit status. Built (spec rule 50): it passed on the owner's machine on
-  2026-12-31 with the 5 programs from Homebrew. Open: GitHub's CI has none
-  of the programs and skips it, so decide how CI gets them (a Homebrew step
-  in the workflow, or pins in `mise.toml`); and decide whether `shell.bash`
-  restores the terminal's prompt marks after Starship, which sent 6 marks
-  without Lodge's lines and 0 with them.
+  2026-12-31 with the 5 programs from Homebrew. Decided: `shell.bash` does
+  not restore the terminal's prompt marks after Starship, because a new
+  account's Bash sends none either
+  ([ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md));
+  the test requires no fewer marks than a new account has. Open, and the
+  owner's choice: GitHub's CI has none of the programs and skips the tests
+  with the real programs, so decide how CI gets them (a Homebrew step in
+  the workflow, or pins in `mise.toml`).
 - [x] Add the
   [`brew` and `mise` wrappers](../design/overview.md#pointing-brew-and-mise-the-right-way).
   Built: `shell.bash` ends with two functions that stop `brew install` and

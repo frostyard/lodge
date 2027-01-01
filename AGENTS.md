@@ -184,7 +184,11 @@ design doc as intent.
   compares the keys with `keys`, fails on a thing that two tools set
   (`sharedKeys` lists the keys they may share, `ownUseKeys` the keys a tool
   binds for its own lines), and requires the terminal's window title and
-  exit status on a pseudo-terminal. These 3 tests skip on a computer
+  exit status on a pseudo-terminal, with no fewer prompt marks than a new
+  account's Bash sends
+  ([ADR-0017](docs/adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md):
+  no shell lines of Lodge's set `PS0` to `PS4`, which
+  `TestLodgesShellLinesDoNotSetThePrompt` holds everywhere). These 3 tests skip on a computer
   without Starship, fzf, direnv, Atuin and zoxide, and so in GitHub's CI.
   A fourth, `TestCatalogToolsHaveTheInstallersOwnNames`, asks the real
   Homebrew and mise for every entry's name, and skips without them.

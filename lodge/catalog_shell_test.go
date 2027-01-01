@@ -266,11 +266,15 @@ func terminalRun(t *testing.T, c *Client, script, rc string) []byte {
 	return out.Bytes()
 }
 
+// stockBashrc is the ~/.bashrc of a new account on Debian.
+const stockBashrc = "/etc/skel/.bashrc"
+
 // TestTerminalStillGetsItsTitleAndTheExitStatus loads the terminal's own
 // startup script, as every Bash in a terminal does on Debian forky, and
 // then Lodge's lines for every tool of the catalog. The terminal must get
 // the window title at each prompt and the exit status of each command, as
-// it does without Lodge.
+// it does without Lodge. It must also get no fewer prompt marks than from
+// a new account's Bash (ADR-0017).
 func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 	c, cat, steps := realTools(t)
 	// The script that /etc/bash.bashrc loads for a terminal.
@@ -294,6 +298,7 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 		// What Bash reads for a terminal window, in its order.
 		"rc-without-lodge": ". " + shellQuote(terminalScript) + "\n",
 		"rc-with-lodge":    ". " + shellQuote(terminalScript) + "\n. ~/.bashrc\n",
+		"rc-stock":         ". " + shellQuote(terminalScript) + "\n. " + stockBashrc + "\n",
 	}
 	for rel, content := range files {
 		if err := os.MkdirAll(filepath.Dir(c.abs(rel)), 0o755); err != nil {
@@ -330,8 +335,21 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 	if !bytes.Contains(with, []byte("❯")) {
 		t.Errorf("the terminal did not get Starship's prompt, so Lodge's lines did not load:\n%q", with)
 	}
-	// Not a rule, and worth a look when it changes: the prompt marks.
-	t.Logf("prompt marks (OSC 133 A and B): %d without Lodge, %d with", len(oscPrompt.FindAll(without, -1)), len(oscPrompt.FindAll(with, -1)))
+	// The prompt marks. Lodge does not put them back after Starship
+	// (ADR-0017), because a new account has none either: its ~/.bashrc
+	// sets the prompt after the terminal's script marked it.
+	marks := len(oscPrompt.FindAll(with, -1))
+	if _, err := os.Stat(stockBashrc); err != nil {
+		t.Logf("prompt marks (OSC 133 A and B): %d with the terminal's script only, %d with Lodge; this computer has no %s to compare with",
+			len(oscPrompt.FindAll(without, -1)), marks, stockBashrc)
+		return
+	}
+	stock := len(oscPrompt.FindAll(terminalRun(t, c, script, c.abs("rc-stock")), -1))
+	t.Logf("prompt marks (OSC 133 A and B): %d with the terminal's script only, %d in a new account, %d with Lodge",
+		len(oscPrompt.FindAll(without, -1)), stock, marks)
+	if marks < stock {
+		t.Errorf("with Lodge's lines the terminal got %d prompt marks, and %d from a new account's Bash: a person would lose them (ADR-0017)", marks, stock)
+	}
 }
 
 // TestCatalogToolsHaveTheInstallersOwnNames asks the real Homebrew and the
