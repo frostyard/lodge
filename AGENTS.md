@@ -36,6 +36,11 @@ the canonical paths; keep content tool-agnostic.
 - `make ci` — `make verify`, the corrections comparison when `BASE` is set
   (`make ci BASE=origin/main`), the race detector, and the linux amd64 and
   arm64 builds into `build/ci-linux-<arch>/`. The CI job `verify` runs it.
+- `make bump-version` — prints the version that `make bump` would tag, and
+  changes nothing. `TAG=v0.8.0 make tag-check` fails for a name that is not
+  `vMAJOR.MINOR.PATCH` or is below v0.8.0.
+- `make bump` — the maintainer's release command. Never run it: see
+  **Releases and dependencies**.
 
 ## Skills (follow these for common tasks)
 
@@ -306,7 +311,9 @@ which means the high risk tier. Add a path when you add a file of that kind
 (signing, auth, publish, secrets, destructive operations, CI), with a `why`
 that names its category. Code that writes to a person's home directory is a
 destructive operation: `lodge/**` and `cmd/**` are L2 for that reason, and a
-new package that writes to a home goes on the list in the same PR. The gate requires
+new package that writes to a home goes on the list in the same PR. The
+release files are L1 (publication): `.svu.yml`, `.goreleaser.yaml` and
+`.github/workflows/release.yml`. The gate requires
 schema version 2.
 
 **Vendored files.** `scripts/lib/risk-paths.mjs`,
@@ -334,16 +341,47 @@ baseline B17, rules R1 to R12).
 ## Releases and dependencies
 
 - **Tag format:** `vMAJOR.MINOR.PATCH`. No tag exists yet.
-- **The first tag is v0.8.0 or later.** Go's module index holds
+- **The first tag is v0.8.0, and no tag is lower.** Go's module index holds
   `github.com/frostyard/lodge` v0.1.0 to v0.7.2 from the archived repository
   (`frostyard/lodge-archive`); a lower version would serve that code
   ([ADR-0006](docs/adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)).
-- **How a release starts:** it cannot yet. There is no `.svu.yml`, no `bump`
-  target and no GoReleaser configuration; Phase 2 of the roadmap adds them,
-  with the v0.8.0 floor.
-- **Who tags:** Brian. Agents never tag, push a tag or create a release.
-- **Version rule:** none yet; Phase 2 sets it (svu, from Conventional Commits,
-  core ADR-0012). Use Conventional Commit messages now.
+  `make tag-check` holds the floor (`FIRST_VERSION` in the Makefile), for
+  `make bump` and for the release workflow.
+- **Who tags:** Brian. Agents never run `make bump`, tag, push a tag or
+  create a release. `make bump-version` is read-only: use it to say which
+  version is due.
+- **Version rule**
+  ([ADR-0018](docs/adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)):
+  svu derives the next version from the Conventional Commit messages since
+  the last tag (`.svu.yml`, the fleet's: `tag.prefix: "v"`, `v0: true`,
+  `always: true`; core ADR-0012, ADR-0053). Without a release tag,
+  `make bump` tags v0.8.0, whatever svu derives.
+- **How a release starts:** `make bump` on `main`. It requires the svu that
+  `mise.toml` pins, `main` at the commit of `origin/main`, a passing
+  `make verify` and a clean tree; then it makes 1 annotated tag and pushes
+  that tag only. **It cannot run yet:** `mise.toml` pins no svu, so
+  `make svu-version-check` fails. The pin is a change of its own (`mise lock`).
+- **What a tag does:** `.github/workflows/release.yml` runs on a pushed `v*`
+  tag: `make tag-check` on the tag's name, `make ci` on the tagged source,
+  then GoReleaser Pro (`.goreleaser.yaml`: the linux amd64 and arm64 archives
+  and `checksums.txt`), build-provenance attestation, and a pull request
+  with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask depends on
+  the formulae `chezmoi` and `mise`. There is no Debian package, no rolling
+  `dev` prerelease and no release notes from `changelog.d/` yet.
+- **What a release needs first, and does not have:** the secrets
+  `GORELEASER_KEY` and `HOMEBREW_TAP_TOKEN` in this repository, a public
+  repository (the cask names the archives by their GitHub address), and the
+  svu pin.
+- **The release configuration is checked by a workflow, not by `make ci`.**
+  `.github/workflows/release-config.yml` runs `goreleaser check` and builds
+  a snapshot when a pull request changes `.goreleaser.yaml` or one of the
+  two release workflows. It publishes nothing and does nothing without the
+  key. GoReleaser has 1 exact version pin, in both workflows: change the 3
+  lines together. `internal/repocheck/release_test.go` holds the rules of
+  the targets, the configuration and the workflows, and needs no GoReleaser.
+- **Pass a tag's name to make through the environment**
+  (`TAG="$name" make tag-check`), never as an argument: make expands an
+  argument before the recipe runs, `$(shell ...)` included.
 - **Go dependencies** (take versions from `go.mod`, never from prose):
   `github.com/frostyard/clix` (the entry point: version string, common flags),
   `github.com/spf13/cobra` and `github.com/pelletier/go-toml/v2` (reads

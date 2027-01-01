@@ -137,7 +137,17 @@ that can be seen working. Sizes are relative.
 - [ ] Add the release tooling: `.svu.yml`, a `bump` target that refuses a version
   below v0.8.0, GoReleaser, and an entry in `frostyard/homebrew-tap` with
   chezmoi and mise as dependencies. Make the repository public and turn on
-  private vulnerability reporting.
+  private vulnerability reporting. Built
+  ([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md);
+  [design](../design/overview.md#releases)): `.svu.yml`; `make bump`, which
+  tags v0.8.0 first and refuses a lower version; `.goreleaser.yaml` with
+  the cask and its two dependencies; the release workflow; and a workflow
+  that checks the release configuration. Open, and each the owner's step:
+  the svu pin in `mise.toml` (`mise lock`), without which `make bump`
+  refuses; the secrets `GORELEASER_KEY` and `HOMEBREW_TAP_TOKEN` for this
+  repository; a public repository; private vulnerability reporting; and
+  the first tag, which opens the tap's first pull request. Not built: the
+  rolling `dev` prerelease, and release notes from `changelog.d/`.
 - [ ] Move the owner's machine over: a new dotfiles repo, the table below, one
   installer for each of the 10 tools that Homebrew and mise both hold, and a
   choice for each of the 25 Homebrew tools that the old repo does not list.

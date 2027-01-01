@@ -596,6 +596,31 @@ Each of these cost a failed prototype run:
 - **Go's module index remembers the archived Lodge** (ADR-0006): no version
   below v0.8.0, no top-level `kit`.
 
+### Releases
+
+No release exists. The tooling for one does
+([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)):
+
+- **The version** comes from svu over the Conventional Commit messages
+  (`.svu.yml`). The first version is v0.8.0, because Go's module index holds
+  v0.1.0 to v0.7.2 of the archived repository (ADR-0006); `make tag-check`
+  refuses a lower one.
+- **The tag** comes from `make bump`, which the maintainer runs on `main`
+  after the gate. `make bump-version` prints the version and changes
+  nothing.
+- **The release** comes from `.github/workflows/release.yml` on a pushed
+  `v*` tag: the version check, `make ci`, then GoReleaser Pro. It publishes
+  the command for linux amd64 and arm64 as archives with `checksums.txt`
+  and build provenance.
+- **The install** is a cask, `Casks/lodge.rb`, that GoReleaser proposes to
+  `frostyard/homebrew-tap` as a pull request. It depends on the formulae
+  `chezmoi` and `mise`.
+
+Not there yet: the svu pin in `mise.toml` (so `make bump` refuses), the two
+secrets that the workflow reads, a public repository, the rolling `dev`
+prerelease of core ADR-0012, release notes from `changelog.d/`, and a
+Debian package, which is the window's.
+
 ## What the prototypes showed
 
 All rows: observed on 2026-12-31, on Snow forky (build 20261231030938), in

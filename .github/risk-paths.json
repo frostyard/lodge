@@ -66,6 +66,21 @@
       "glob": "mise.lock",
       "level": "L1",
       "why": "supply chain: the checksums of the tools that CI installs"
+    },
+    {
+      "glob": ".svu.yml",
+      "level": "L1",
+      "why": "publication: the rule that derives the next release version"
+    },
+    {
+      "glob": ".goreleaser.yaml",
+      "level": "L1",
+      "why": "publication: what a release builds, and the cask it proposes to the Homebrew tap"
+    },
+    {
+      "glob": ".github/workflows/release.yml",
+      "level": "L1",
+      "why": "publication: the workflow that publishes a release with write access and the release secrets"
     }
   ]
 }

@@ -1,0 +1,137 @@
+# What a release of Lodge builds and publishes (ADR-0018). A tag push runs it
+# through .github/workflows/release.yml; the maintainer pushes the tag with
+# `make bump`. GoReleaser Pro: `pro: true` needs the GORELEASER_KEY secret.
+#
+# yaml-language-server: $schema=https://goreleaser.com/static/schema-pro.json
+
+version: 2
+pro: true
+
+project_name: lodge
+
+metadata:
+  description: Own your whole dotfiles setup with chezmoi, Homebrew and mise
+  homepage: "https://github.com/frostyard/lodge"
+  license: MIT
+
+git:
+  # The tags of the fleet's rolling prereleases are not versions (core ADR-0012).
+  ignore_tags:
+    - continuous
+    - dev
+
+snapshot:
+  # A static version that needs no earlier tag.
+  version_template: "{{ .ShortCommit }}-snapshot"
+
+gomod:
+  proxy: false
+
+builds:
+  - id: lodge
+    binary: lodge
+    main: ./cmd/lodge-cli
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    # The four variables of cmd/lodge-cli/main.go.
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .ShortCommit }}
+      - -X main.date={{ .CommitDate }}
+      - -X main.builtBy=goreleaser
+
+archives:
+  # No version in the name, so a releases/latest/download/ address always
+  # reaches the newest release.
+  - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - tar.gz
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^test:"
+      - "^chore"
+      - "merge conflict"
+      - Merge pull request
+      - Merge remote-tracking branch
+      - Merge branch
+      - go mod tidy
+  groups:
+    # Dependabot titles are build(deps): (Go modules) and ci(deps): (Actions).
+    # This group must stay before "New Features".
+    - title: Dependency updates
+      regexp: "^.*(build|ci|feat)\\(deps(-dev)?\\):+.*$"
+      order: 300
+    - title: "New Features"
+      regexp: "^.*feat[(\\w)]*:+.*$"
+      order: 100
+    - title: "Bug fixes"
+      regexp: "^.*fix[(\\w)]*:+.*$"
+      order: 200
+    - title: "Documentation updates"
+      regexp: "^.*docs[(\\w)]*:+.*$"
+      order: 400
+    - title: Other work
+      order: 9999
+
+release:
+  mode: replace
+
+# The command reaches people as a cask in frostyard/homebrew-tap (ADR-0018).
+# The tap's main branch takes changes only through a reviewed pull request,
+# so each release pushes a branch of its own and opens one.
+homebrew_casks:
+  - name: lodge
+    binaries:
+      - lodge
+    directory: Casks
+    skip_upload: auto
+    commit_msg_template: "fix(cask): bump lodge to {{ .Tag }}"
+    # Lodge drives chezmoi, and its install script runs Homebrew and mise.
+    dependencies:
+      - formula: chezmoi
+      - formula: mise
+    repository:
+      owner: frostyard
+      name: homebrew-tap
+      branch: "bump/lodge-{{ .Version }}"
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+      pull_request:
+        enabled: true
+        base:
+          owner: frostyard
+          name: homebrew-tap
+          branch: main
+        body: |
+          Updates `Casks/lodge.rb` to the Lodge release in the title.
+
+          The release workflow of [frostyard/lodge](https://github.com/frostyard/lodge/releases)
+          generated this cask with GoReleaser from the release's own archives
+          ([ADR-0018](https://github.com/frostyard/lodge/blob/main/docs/adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)).
+          Change Lodge's release configuration instead of this file: the next
+          release overwrites it.
+
+          Risk path: `Casks/**` matches `Casks/lodge.rb`. The change is safe to
+          merge when the URLs name the release's tag and each sha256 equals the
+          archive's line in that release's `checksums.txt`.
+    caveats: |
+      Lodge keeps your setup in a chezmoi repo and installs tools with
+      Homebrew and mise. Start with: lodge setup

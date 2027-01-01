@@ -3,9 +3,12 @@
 #   make check    make fmt, then make verify
 #   make ci       what CI runs: verify, the corrections check against BASE,
 #                 the race detector and the linux amd64 and arm64 builds
+#   make bump     the maintainer's release command: it tags main and pushes
+#                 the tag (core ADR-0012, ADR-0018). Agents never run it.
 #
 # Every target is a command, not a file: declare each one .PHONY.
 .PHONY: all build clean fmt lint lint-version-check test tidy verify-template verify check ci corrections-base help
+.PHONY: svu-version-check bump-main-check tag-check bump-version bump
 
 NODE_MAJOR := $(shell node -p "process.versions.node.split('.')[0]" 2>/dev/null)
 
@@ -26,6 +29,14 @@ GOLANGCI_LINT_VERSION := $(strip $(shell sed -n 's/^golangci-lint = "\(.*\)"/\1/
 # golangci-lint must be built with a Go of at least this minor.
 GO_VERSION := $(strip $(shell sed -n 's/^go \([0-9][0-9.]*\)[[:space:]]*$$/\1/p' go.mod 2>/dev/null))
 GO_LANGUAGE := $(strip $(shell printf '%s\n' "$(GO_VERSION)" | grep -Ex '[0-9]+\.[0-9]+(\.[0-9]+)?' | cut -d. -f1,2))
+
+# The svu release, read from mise.toml (core ADR-0043). make bump derives the
+# next version with it. `svu --version` prints "GitVersion:    MAJOR.MINOR.PATCH".
+SVU_VERSION := $(strip $(shell sed -n 's/^svu = "\(.*\)"/\1/p' mise.toml 2>/dev/null))
+SVU ?= svu
+# The first release. Go's module index holds v0.1.0 to v0.7.2 of the archived
+# repository under this module path, so no tag may be lower (ADR-0006).
+FIRST_VERSION := v0.8.0
 
 all: fmt build
 
@@ -107,6 +118,80 @@ ci: verify corrections-base
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build $(LDFLAGS) -o build/ci-linux-amd64/lodge ./cmd/lodge-cli
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build $(LDFLAGS) -o build/ci-linux-arm64/lodge ./cmd/lodge-cli
 	@echo "==> ci: gate passed"
+
+## svu-version-check: Fail unless the installed svu is the mise.toml pin
+svu-version-check:
+	@test -n "$(SVU_VERSION)" || { echo "mise.toml pins no svu: add the pin with mise lock before a release (core ADR-0043)"; exit 1; }
+	@if ! command -v "$(SVU)" >/dev/null 2>&1; then \
+		echo "svu $(SVU_VERSION) is required for make bump (not installed; run: mise install)"; \
+		exit 1; \
+	fi; \
+	installed="$$($(SVU) --version 2>&1 | sed -n 's/^GitVersion:[[:space:]]*//p' | head -1)"; \
+	if [ -z "$$installed" ]; then installed=unknown; fi; \
+	if [ "$$installed" != "$(SVU_VERSION)" ]; then \
+		echo "expected svu $(SVU_VERSION), found $$installed (run: mise install)"; \
+		exit 1; \
+	fi
+
+## bump-main-check: Fail unless HEAD is the main branch and equals origin/main
+bump-main-check:
+	@branch="$$(git symbolic-ref --quiet --short HEAD)" || branch="detached HEAD"; \
+	if [ "$$branch" != "main" ]; then \
+		echo "make bump must run on main (core ADR-0012); found $$branch: check out main and update it first"; \
+		exit 1; \
+	fi; \
+	if ! git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main; then \
+		echo "make bump cannot fetch origin main; check the remote and your network access, then retry"; \
+		exit 1; \
+	fi; \
+	head="$$(git rev-parse HEAD)" && remote="$$(git rev-parse refs/remotes/origin/main)" || exit 1; \
+	if [ "$$head" != "$$remote" ]; then \
+		echo "HEAD ($$(git rev-parse --short HEAD)) is not origin/main ($$(git rev-parse --short refs/remotes/origin/main)); pull or push first so the tag lands on the released commit"; \
+		exit 1; \
+	fi
+
+## tag-check: Fail unless TAG is vMAJOR.MINOR.PATCH and not below the first version (TAG=v0.8.0 make tag-check)
+# The recipe reads TAG from the environment, never from make's own text, so
+# a tag's name cannot become part of the command. Give a name that is not
+# your own in the environment, as release.yml does: make expands an argument
+# (make tag-check TAG=...) before the recipe runs, $(shell ...) included.
+tag-check:
+	@if ! printf '%s\n' "$$TAG" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then \
+		echo "a release tag is vMAJOR.MINOR.PATCH; found '$$TAG'"; \
+		exit 1; \
+	fi; \
+	lowest="$$(printf '%s\n%s\n' "$(FIRST_VERSION)" "$$TAG" | sort -V | head -1)"; \
+	if [ "$$lowest" != "$(FIRST_VERSION)" ]; then \
+		echo "$$TAG is below $(FIRST_VERSION), the first version: Go's module index holds v0.1.0 to v0.7.2 of the archived repository under this module path (ADR-0006)"; \
+		exit 1; \
+	fi
+
+## bump-version: Print the version that make bump would tag, and change nothing
+# Without a release tag the version is the first version, whatever svu
+# derives from the commits (ADR-0018).
+bump-version:
+	@if [ -z "$$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*')" ]; then \
+		version="$(FIRST_VERSION)"; \
+	else \
+		version="$$($(SVU) next)" || { echo "svu next failed" >&2; exit 1; }; \
+	fi; \
+	TAG="$$version" $(MAKE) --no-print-directory tag-check >&2 || exit 1; \
+	printf '%s\n' "$$version"
+
+## bump: Tag the next version on main and push the tag (the maintainer runs it; agents never do)
+bump:
+	@$(MAKE) --no-print-directory svu-version-check
+	@$(MAKE) --no-print-directory bump-main-check
+	@$(MAKE) --no-print-directory verify
+	@if [ -n "$$(git status --porcelain)" ]; then \
+		echo "the working tree is not clean: commit or stash before make bump"; \
+		exit 1; \
+	fi
+	@$(MAKE) --no-print-directory bump-main-check
+	@version="$$($(MAKE) --no-print-directory bump-version)" || exit 1; \
+	git tag -a "$$version" -m "Version $$version" || exit 1; \
+	echo "Tagged $$version; pushing the tag to origin"; \
+	git push origin "refs/tags/$$version"
 
 ## help: List the targets
 help:

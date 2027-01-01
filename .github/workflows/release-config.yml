@@ -1,0 +1,82 @@
+# Checks the release configuration when a change touches it (ADR-0018; core
+# ADR-0021: SHA-pinned actions, least privilege). It builds what a release
+# would build and publishes nothing. The check is not a required status.
+name: Release configuration
+
+on:
+  pull_request:
+    paths:
+      - .goreleaser.yaml
+      - .github/workflows/release.yml
+      - .github/workflows/release-config.yml
+  push:
+    branches:
+      - main
+    paths:
+      - .goreleaser.yaml
+      - .github/workflows/release.yml
+      - .github/workflows/release-config.yml
+
+permissions: {}
+
+concurrency:
+  group: release-config-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # GoReleaser Pro needs its key. A run of a fork or of Dependabot has no
+      # repository secrets, and then every later step is skipped.
+      HAS_GORELEASER_KEY: ${{ secrets.GORELEASER_KEY != '' }}
+    steps:
+      - name: Say why nothing is checked
+        if: env.HAS_GORELEASER_KEY != 'true'
+        run: echo "::notice title=Release configuration not checked::GORELEASER_KEY is not available to this run."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_GORELEASER_KEY == 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: env.HAS_GORELEASER_KEY == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the configuration
+        if: env.HAS_GORELEASER_KEY == 'true'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser-pro
+          # An exact pin, the one of release.yml: change both together.
+          version: v2.20.6
+          args: check
+        env:
+          GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
+      - name: Build a snapshot, and publish nothing
+        if: env.HAS_GORELEASER_KEY == 'true'
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser-pro
+          version: v2.20.6
+          args: release --snapshot --clean
+        env:
+          GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
+      - name: Check what the snapshot built
+        if: env.HAS_GORELEASER_KEY == 'true'
+        run: |
+          set -eu
+          cask=dist/homebrew/Casks/lodge.rb
+          for archive in dist/lodge_linux_amd64.tar.gz dist/lodge_linux_arm64.tar.gz dist/checksums.txt "$cask"; do
+            [ -s "$archive" ] || { echo "::error::the snapshot has no $archive"; exit 1; }
+          done
+          for line in 'cask "lodge"' 'binary "lodge"' 'depends_on' '"chezmoi"' '"mise"' 'lodge_linux_amd64.tar.gz' 'lodge_linux_arm64.tar.gz'; do
+            grep -qF -- "$line" "$cask" || { echo "::error::$cask does not contain: $line"; cat "$cask"; exit 1; }
+          done
+          tar -xzf dist/lodge_linux_amd64.tar.gz -C "$RUNNER_TEMP" lodge
+          "$RUNNER_TEMP/lodge" --version | grep -F 'goreleaser' || { echo "::error::the built lodge does not say that GoReleaser built it"; exit 1; }
+          cat "$cask"
