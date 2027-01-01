@@ -14,7 +14,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 Order of work: [roadmap](../plans/roadmap.md).
 
 **State on 2027-01-01:** the engine and 12 commands are built, and the
-window has its shell and the pages Home, Tools, and Shell and Git. The catalog
+window has its shell and four of its five pages. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -464,7 +464,7 @@ package as the command, so it can do nothing the command cannot
 | Home | built | What is different on this computer, with a choice for each |
 | Tools | built | The catalog, with switches, and who installs each tool |
 | Shell and Git | built | Options, and a list of every key and alias with its owner |
-| Your files | intent | Files the person owns, with edits waiting to be saved |
+| Your files | built | Files the person owns, with edits waiting to be saved |
 | History | intent | Each change, with undo for the latest |
 
 **Built:** the program `lodge-window`, frostui's command-center shell (top
@@ -487,6 +487,11 @@ with the tool that has it. A button checks the shell
 ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)): the
 check runs the person's startup files, so nothing but the button starts
 it.
+
+**Your files** lists the files of the person's that the setup keeps,
+and says which has edits that are not saved, which is gone and which lost
+Lodge's entry. It keeps another file by its path, and takes one out; the
+file stays on the computer.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the

@@ -12,9 +12,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 `undo`, `apply`, `sync`), for
 the 26 tools of the catalog and for any other tool that Homebrew or mise has.
 The window (`lodge-window`) has its shell and the pages Home (start or
-bring a setup, save, apply, sync), Tools (install, remove, keep) and
-Shell and Git (the Git settings, the check of the shell); its other
-pages are intent
+bring a setup, save, apply, sync), Tools (install, remove, keep),
+Shell and Git (the Git settings, the check of the shell) and Your files
+(keep a file, take one out); its History page is intent
 ([window spec](docs/specs/lodge-window.md)).
 Nothing is released. The design is intent until its roadmap phase lands.
 

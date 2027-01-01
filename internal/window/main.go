@@ -97,6 +97,7 @@ var pages = []page{
 	{nav: frostui.NavItem{ID: homeID, Title: "Home", Icon: "go-home", Shortcut: "Alt+1"}, key: ui.Key1, view: (*Main).homePage},
 	{nav: frostui.NavItem{ID: "tools", Title: "Tools", Icon: "applications-utilities", Shortcut: "Alt+2"}, key: ui.Key2, view: (*Main).toolsPage},
 	{nav: frostui.NavItem{ID: "shell", Title: "Shell and Git", Icon: "utilities-terminal", Shortcut: "Alt+3"}, key: ui.Key3, view: (*Main).shellPage},
+	{nav: frostui.NavItem{ID: "files", Title: "Your files", Icon: "folder-documents", Shortcut: "Alt+4"}, key: ui.Key4, view: (*Main).filesPage},
 }
 
 // NewMain returns the window's state for eng. post hands work to the UI

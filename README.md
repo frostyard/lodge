@@ -25,7 +25,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A window**, for the same things without a terminal. `lodge-window` opens today: its Home page starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; its Tools page installs and removes tools, and its Shell and Git page sets your name, email address and Git settings and checks your shell. The pages for your files and the history are not built yet. [Design: the window](docs/design/overview.md#the-window)
+- **A window**, for the same things without a terminal. `lodge-window` opens today: its Home page starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; its Tools page installs and removes tools, its Shell and Git page sets your name, email address and Git settings and checks your shell, and its Your files page keeps a settings file of yours. The page for the history is not built yet. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
 
