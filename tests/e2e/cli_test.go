@@ -128,7 +128,12 @@ func TestHelpExplainsToolNamesAndSetupTrust(t *testing.T) {
 	}{
 		{"install", []string{"Homebrew core formula", "name from the mise registry", "not take Homebrew casks, formulae from other taps, or mise backend names"}, "Any other tool that Homebrew or mise has"},
 		{"add", []string{"mise when ~/.config/mise/config.toml asks for it"}, "installs nothing new"},
-		{"setup", []string{"Lodge can run code from a setup repo", "setup you wrote or got from someone you trust"}, ""},
+		{"setup", []string{
+			"Lodge can run code from a setup repo", "setup you wrote or got from someone you trust",
+			"removes the line in ~/.bashrc that loads Snow's terminal tools",
+			"A tool switched on only in Snow Manager no longer gets set up when Bash starts.",
+			"The backup still has the line.",
+		}, "everything else in those files stays yours"},
 	} {
 		stdout, stderr, err := run(t, tc.command, "--help")
 		if err != nil {

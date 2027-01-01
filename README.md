@@ -49,6 +49,8 @@ Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew 
 
 ## Use
 
+A new setup backs up existing `~/.bashrc` and `~/.gitconfig` before adding Lodge's entries. It removes Snow's loader from `~/.bashrc`, so tools enabled only in Snow Manager stop loading in Bash. [Restore the line from the backup](docs/stopping-with-lodge.md).
+
 ```sh
 lodge catalog                # the tools that Lodge knows, by group
 lodge setup --starter --dry-run   # see what a new setup would write
@@ -67,7 +69,7 @@ lodge sync --to git@example.org:you/dotfiles.git   # send to an empty Git repo
 lodge sync                   # exchange changes
 ```
 
-Lodge puts one line at the top of your `~/.bashrc` and `~/.gitconfig`, and keeps a copy of each file first. `lodge --help` lists every command; the [command spec](docs/specs/lodge-command.md) has the details.
+`lodge --help` lists every command.
 
 ## Develop
 

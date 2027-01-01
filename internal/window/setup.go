@@ -128,7 +128,7 @@ func (m *Main) setupCards() {
 	})
 	frostui.Card().Children(func() {
 		frostui.CardHeader("What Lodge changes",
-			"At the top of ~/.bashrc and of ~/.gitconfig, it puts one entry that loads Lodge's files, and it keeps a copy of each file first. Everything else in those files stays yours. Lodge writes over no other file without asking: Home lists a file that is in the way.", nil)
+			"A new setup adds an entry at the top of ~/.bashrc and ~/.gitconfig to load Lodge's files, backing up existing files first. On Snow, Lodge removes the line in ~/.bashrc that loads Snow's terminal tools. A tool switched on only in Snow Manager no longer gets set up when Bash starts. The backup still has the line. Lodge writes over no other file without asking: Home lists a file that is in the way.", nil)
 	})
 }
 

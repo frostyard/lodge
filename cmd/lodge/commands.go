@@ -51,9 +51,11 @@ A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
 defaults, which "lodge git" shows.
 
-At the top of ~/.bashrc and of ~/.gitconfig, Lodge puts one entry that loads
-Lodge's files; everything else in those files stays yours. It keeps a copy
-of each file before it changes it.
+A new setup adds an entry at the top of ~/.bashrc and ~/.gitconfig to load
+Lodge's files, backing up existing files before changing them. On Snow,
+Lodge removes the line in ~/.bashrc that loads Snow's terminal tools.
+A tool switched on only in Snow Manager no longer gets set up when Bash
+starts. The backup still has the line.
 
 On a computer that has a setup, "lodge setup" applies it again. A file that
 is in the way stops the setup; --replace lets Lodge write over it, and Lodge

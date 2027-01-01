@@ -290,7 +290,9 @@ func TestStartingASetupFromTheWindow(t *testing.T) {
 	p, q := newPerson(t), newPerson(t)
 	p.look()
 	tt := p.window()
-	hasAll(t, tt, "There is no setup here yet", "Start a new setup", "Bring your setup here")
+	hasAll(t, tt, "There is no setup here yet", "Start a new setup", "Bring your setup here",
+		"removes the line in ~/.bashrc that loads Snow's terminal tools", "A tool switched on only in Snow Manager no longer gets set up when Bash starts.", "The backup still has the line.")
+	hasNone(t, tt, "Everything else in those files stays yours.")
 	click(t, tt, "Start a setup")
 	p.done(tt)
 	hasAll(t, tt, "Started your setup in ~/.local/share/chezmoi.", "This computer matches your setup")

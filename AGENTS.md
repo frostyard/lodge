@@ -214,7 +214,9 @@ design doc as intent.
   `TestSetupTakesSnowsLineOutOfBashrc`, which writes the line out again.
   `entryFile.adopted` alone decides what a new setup makes of a person's
   file: the write and the dry run both call it. No other call takes a line
-  out of a file of the person's.
+  out of a file of the person's. Setup help and the window's setup card
+  warn about the removed line before setup starts; keep those words in
+  line with rule 2 of the [setup repo spec](docs/specs/setup-repo.md#rules).
 - **Lodge reads what the installers hold, and changes none of it**
   ([ADR-0011](docs/adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
   `Client.inventory` asks Homebrew one question and reads

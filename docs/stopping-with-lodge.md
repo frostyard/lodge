@@ -18,6 +18,10 @@ To stop loading them, edit your current files, not Lodge's old backups.
    [ ! -r ~/.config/lodge/shell.bash ] || . ~/.config/lodge/shell.bash # Lodge
    ```
 
+   To load Snow's terminal tools again, put the line ending in
+   `# Snow shell setup` from the backup Lodge made at setup time at the
+   end of your current `~/.bashrc`.
+
 3. Open `~/.gitconfig` in your editor. Remove the
    `path = ~/.config/lodge/gitconfig` line. If it was the only setting in
    that `[include]` section, remove that section header too. Leave any

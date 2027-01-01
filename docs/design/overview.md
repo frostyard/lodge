@@ -57,7 +57,8 @@ lodge window ──┘        │             └─► install script ─► br
 1. **One layout.** Lodge manages only repos it created (ADR-0004).
 2. **Your file loads ours.** `~/.bashrc` and `~/.gitconfig` are the person's.
    One entry at the top loads Lodge's part. The person's lines come after it,
-   so they win.
+   so they win. A new setup removes [Snow's loader](#working-with-snow-manager)
+   from `~/.bashrc`.
 3. **Lodge's files are generated whole.** Nobody edits them by hand, and
    Lodge can always write them again.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
