@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "sync",
+  "correction": "Check for a common ancestor before comparing incoming paths with ignored paths. Preserve the unrelated-setup refusal in real Sync and the behind report in its preview.",
+  "evidence": "Blocking cross-review of bbfadfea on fix/keep-ignored-files, ticket 1246. A harmless ignored file reproduced the raw Git error in both real Sync and its preview on 2027-01-01.",
+  "promoted_to": "lodge/ignored_test.go"
+}

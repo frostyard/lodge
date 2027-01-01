@@ -521,7 +521,8 @@ has them (rule 50). The
     ([ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
     step 1; `TestInstallChoosesTheInstallerAndTheVersion`).
 18. **A dry run changes nothing.** With `Options.DryRun`, each call makes the
-    same checks and returns the same refusals as the real call, then reports
+    same checks and returns the same refusals as the real call, except that
+    a `Sync` preview does not refuse unrelated history (rule 43). It reports
     in `Result.Would` what it would write. It writes no file in the home
     directory or the repo, makes no commit, runs no installer and takes no
     lock. A dry run of `Setup` with `From` checks the source directory is
@@ -803,11 +804,15 @@ has them (rule 50). The
     (ADR-0012, ADR-0023). It asks for the remote branches and reports what
     it would send. When the other repo's last commit is not in the history
     here, it sets `Sync.Behind` and checks for folders in the way in a
-    temporary checkout. It adds no remote. Both the dry run and real `Sync`
-    fetch incoming changes with the setup repo's Git settings, including
-    `core.sshCommand`. Every Git call that talks to the other repo runs
+    temporary checkout. With no shared history, a real `Sync` refuses the
+    other repo; a dry run still reports `Sync.Behind`. This is the same with
+    or without an ignored file that is not in the way. The dry run adds no
+    remote. Both the dry run and real `Sync` fetch incoming changes with the
+    setup repo's Git settings, including `core.sshCommand`. Every Git call
+    that talks to the other repo runs
     with `GIT_TERMINAL_PROMPT=0` (`TestADryRunOfASyncChangesNothing`,
     `TestSyncUsesTheSetupReposSSHCommandForIncomingChanges`,
+    `TestSyncWithAnIgnoredFileStillRecognizesUnrelatedHistory`,
     `TestSyncNeverLetsGitAsk`).
 44. **`Status` lists the commits that are not sent** (ADR-0012), from the
     repo's own record of the last sync: every commit, for a setup with a
@@ -1255,7 +1260,8 @@ has them (rule 50). The
     path relative to the setup repo and asks the person to move it out of
     the repo and try again. The refusal comes before writing setup files,
     commits or tracking refs. A dry run gives the same refusal.
-    `ReplaceExisting` is not an override.
+    `ReplaceExisting` is not an override. If a file has an unsaved edit
+    and its source copy is ignored, `Save` stops without saving any file.
     Ignored files elsewhere in the repo do not block the change
     (`TestApplyLeavesAnIgnoredBackupInTheRepo`,
     `TestSyncLeavesAnIgnoredFileInTheRepo`,

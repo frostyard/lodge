@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -198,8 +199,19 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 			return nil, err
 		}
 		here := strings.TrimSpace(head)
-		if err := c.checkIgnoredGit(ctx, look, !look.isAncestor(ctx, here), "--merge-base", here, there); err != nil {
-			return nil, err
+		base, err := look.gitSource(ctx, nil, "merge-base", here, there)
+		if err == nil {
+			base = strings.TrimSpace(base)
+			if err := c.checkIgnoredGit(ctx, look, base != here, base, there); err != nil {
+				return nil, err
+			}
+		} else {
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				return nil, err
+			}
+			// No common ancestor means there is no incoming change to check.
+			// Leave the refusal to real Sync; the preview still reports Behind.
 		}
 	}
 	if len(unsent) > 0 {

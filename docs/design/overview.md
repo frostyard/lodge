@@ -452,9 +452,9 @@ and a switch in `.lodge.toml`.
    chezmoi runs the script only when one of the two lists changed. When an
    installer lost a tool of the setup, Lodge takes the script out of
    chezmoi's record first, so that chezmoi runs it (ADR-0019).
-5. **Show a change before making it.** A dry run makes the same checks as
-   the real call, then lists the files it would write and says whether the
-   install script would run. It changes nothing in the home or setup repo
+5. **Show a change before making it.** A dry run checks for paths in the
+   way, then lists the files it would write and says whether the install
+   script would run. It changes nothing in the home or setup repo
    and takes no lock. An import and an incoming Sync can check for folders
    in a temporary checkout. Later: list the packages too.
 6. **One writer.** The command and the window share a lock.

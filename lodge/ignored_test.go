@@ -91,6 +91,31 @@ func TestSyncLeavesAnIgnoredFileInTheRepo(t *testing.T) {
 	}
 }
 
+func TestSyncWithAnIgnoredFileStillRecognizesUnrelatedHistory(t *testing.T) {
+	ctx := t.Context()
+	h := setUp(t)
+	other := setUp(t, "bat")
+	remote := emptyRepo(t)
+	checked(t)(other.Sync(ctx, lodge.SyncOptions{To: remote}))
+
+	const path = ".notes.swp"
+	h.ignore("/" + path)
+	h.repoWrite(path, backupContents)
+	before, refs := h.everything(), h.refs()
+	there := gitIn(t, remote, "show-ref")
+	opts := lodge.SyncOptions{To: remote}
+	res, err := h.dry().Sync(ctx, opts)
+	if err != nil || res == nil || !res.DryRun || res.Sync == nil || !res.Sync.Behind {
+		t.Errorf("dry run of Sync to an unrelated repo: %+v, %v", res, err)
+	}
+	if _, err := h.Sync(ctx, opts); err == nil || err.Error() != "the repo at "+remote+" holds something other than this setup" {
+		t.Errorf("Sync to an unrelated repo: %v, want the unrelated setup refusal", err)
+	}
+	if h.everything() != before || h.refs() != refs || h.repoRead(path) != backupContents || gitIn(t, remote, "show-ref") != there {
+		t.Fatal("Sync to an unrelated repo changed a home, ignored file or ref")
+	}
+}
+
 func TestUndoLeavesAnIgnoredFileInTheRepo(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
@@ -158,6 +183,9 @@ func TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
 	const path, target = "dot_new-config", ".new-config"
+	h.write(".another-config", "the saved file\n")
+	checked(t)(h.AddFile(ctx, ".another-config"))
+	h.write(".another-config", "an edit to a tracked file\n")
 	h.ignore("/" + path)
 	h.repoWrite(path, backupContents)
 	checked(t)(h.Apply(ctx))
