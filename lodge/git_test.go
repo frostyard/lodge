@@ -90,7 +90,7 @@ func TestSetGitChangesTheGitSettingsInOneCommit(t *testing.T) {
 	mustContain(t, "the Git file", file, "[user]\n\temail = \"a@example.org\"\n\n# Git defaults\n[init]\n")
 	h.mustBeClean()
 
-	// Undo takes the last change back, like any other.
+	// Undo reverses the change to the Git settings.
 	undo, err := h.Undo(ctx)
 	if err != nil || undo.Subject != "Undo: Set the Git settings: name, aliases off" {
 		t.Fatalf("Undo: %+v, %v", undo, err)

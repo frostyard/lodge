@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "help and documentation",
+  "correction": "Warn before a new setup that Lodge removes the line that loads Snow's terminal tools from ~/.bashrc, and that the backup still holds the line.",
+  "evidence": "Frostyard readiness review 1197 and build brief 1198: the VM run found that a new setup removes Snow's loader, contrary to the setup help and the window's What Lodge changes card on 69a5c42.",
+  "promoted_to": "tests/e2e/cli_test.go"
+}

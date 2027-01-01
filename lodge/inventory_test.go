@@ -316,10 +316,10 @@ func TestAddToolRefusesWhatItCannotKeep(t *testing.T) {
 			want: "zoxide is already in your setup",
 		},
 		"a mise tool that is named by its backend": {
-			config: "\"aqua:openai/codex\" = \"1\"\n", ask: "aqua:openai/codex", want: "Lodge does not take those yet",
+			config: "\"aqua:openai/codex\" = \"1\"\n", ask: "aqua:openai/codex", want: "Lodge does not take names written that way",
 		},
-		"a formula from a tap": {
-			installed: []string{"owner/tap/thing"}, ask: "owner/tap/thing", want: "Lodge does not take those yet",
+		"a formula name written with a tap": {
+			installed: []string{"owner/tap/thing"}, ask: "owner/tap/thing", want: "Lodge does not take names written that way",
 		},
 		"not a name": {
 			ask: "Two Words", want: `"Two Words" is not a tool name`,

@@ -38,7 +38,7 @@ func TestToolsShowsTheCatalogByGroup(t *testing.T) {
 	p.look()
 	tt := p.window()
 	p.open(tt, "tools")
-	hasAll(t, tt, "2 tools in your setup", "Any other tool")
+	hasAll(t, tt, "2 tools in your setup", "Any other tool", "Use a Homebrew core formula or a name from the mise registry")
 	for _, g := range lodge.Groups() {
 		hasAll(t, tt, g.Title)
 	}
@@ -88,7 +88,7 @@ func TestASwitchInstallsAndRemovesATool(t *testing.T) {
 
 	click(t, tt, switchLabel("fzf"))
 	p.done(tt)
-	hasAll(t, tt, "Removed fzf from your setup. It is still installed: `brew uninstall fzf` in a terminal uninstalls it.")
+	hasAll(t, tt, "Removed fzf from your setup. If it is installed, `brew uninstall fzf` in a terminal uninstalls it.")
 	if tt.Checked(switchLabel("fzf")) {
 		t.Error("the switch of fzf is on after the removal")
 	}

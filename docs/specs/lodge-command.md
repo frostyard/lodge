@@ -19,12 +19,12 @@ documents are.
 | `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools and Git settings (rule 17). On a computer that has a setup, applies it again. |
 | `lodge catalog` | `CatalogTools` | Lists the catalog's tools by group, and marks the ones that the setup has. Works without a setup. Changes nothing (rule 17). |
 | `lodge status` | `Status` | Shows the tools in the setup and how this computer differs, a tool that is not installed included (rule 19). Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
-| `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, or any tool that Homebrew or mise has. For a tool in the setup, changes its installer or version. |
+| `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, another Homebrew formula by its bare name or a tool from the mise registry. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
-| `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps something that is on this computer already. A tool stays with the installer that holds it, and nothing new is installed (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
+| `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps an installed Homebrew formula or a tool requested by mise's own config, with that installer (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
-| `lodge undo` | `Undo` | Reverses the last install, removal, change to the Git settings or undo. |
+| `lodge undo` | `Undo` | Reverses the newest change only if it installed, kept or removed a tool, kept or forgot a file, changed the Git settings, or was itself an undo ([setup repo spec](setup-repo.md#rules), rule 9). |
 | `lodge history` | `History` | Lists the changes of the setup, the newest first, and says whether `lodge undo` reverses the newest. Changes nothing (rule 20). |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
@@ -320,9 +320,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
    `TestSetupDoesNotPublishAStagedRepoWithAFolderInTheWay`).
 7. **No test works on the real home directory.** Every run of the binary in
    `tests/e2e` sets `HOME` to a temporary directory.
-8. **`install` and `setup --tools` take any tool that Homebrew or mise
-   has.** The text says which name Lodge kept when Homebrew knows the tool
-   by another, and a dry run asks the installers and changes nothing
+8. **`install` and `setup --tools` accept bare Homebrew formula names and
+   names from the mise registry.** The text says which name Lodge kept when
+   Homebrew knows the tool by another, and a dry run asks the installers
+   and changes nothing
    (`TestAToolOutsideTheCatalog`).
 9. **`add` and `remove` take a tool or a file of the person's.** Each takes
    its argument as a file when it has a `/` or starts with `.` or `~`, and
@@ -347,8 +348,9 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     removes it: `brew uninstall`, or deleting the tool's line in
     `~/.config/mise/config.toml`. `--with` chooses the installer when both
     hold the tool. For a tool that no installer holds, the error names
-    `lodge install`. For a formula from a tap and a mise tool that is named
-    by its backend, the error says that Lodge does not take them yet
+    `lodge install`. For a formula name written with a tap or a tool name
+    written with a mise backend, the error says that Lodge does not take
+    names written that way
     (`TestAPersonKeepsAToolThatIsAlreadyHere`,
     `TestDryRunFlagChangesNothing`).
 12. **`status` lists what is here and not in the setup**, also when this
@@ -505,9 +507,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - When a tool is still not installed afterwards, `apply` and every
       other command that applies print "Still not installed:" with the
       tools, say that the script's output has the reason and that
-      `lodge apply` tries again, and exit 0. `apply` then prints "This
-      computer has the files of your setup, but not all of its tools."
-      and not that the computer is in line. The result document has the
+      `lodge apply` tries again, and exit 0. `apply` then says that the
+      computer still differs from the setup. The result document has the
       tools in `not_installed`.
 
     (`TestAPersonUninstallsAToolOfTheirSetup`).
@@ -559,8 +560,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
   `PATH`: it lists each of that installer's tools as not installed, and
   `apply` prints what the install script says about it.
 - A tool outside the catalog comes without a description and without
-  settings. A formula of another tap, a cask and a mise tool named by its
-  backend are not taken.
+  settings. `install` does not take casks, formula names written with a tap
+  (such as `owner/tap/name`), or mise backend names.
 - `remove` takes the name in the setup, not a Homebrew alias of it.
 - A dry run of `setup <repo>` checks for folders in the way using a
   temporary checkout. It does not list the files an import would write.

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "install help",
+  "correction": "Describe the restriction on formula names written with a tap, not on which tap supplies a formula that Homebrew resolves by bare name.",
+  "evidence": "frostyard/lodge#36, blocking merge review of 473b23a1: install help excluded formulae from other taps, but Lodge does not check the tap of the formula Homebrew returns for a bare name.",
+  "promoted_to": "tests/e2e/cli_test.go"
+}

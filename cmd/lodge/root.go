@@ -14,8 +14,8 @@ func NewRootCmd() *cobra.Command {
 on every machine. It stores your choices in an ordinary chezmoi repo and
 installs tools with Homebrew or mise.
 
-Start with "lodge setup". Every change is one commit in your setup repo, and
-"lodge undo" takes the last one back. Add --dry-run to any command to see
+Start with "lodge setup". "lodge history" lists changes and says whether
+"lodge undo" can reverse the newest. Add --dry-run to any command to see
 what it would do without changing anything.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

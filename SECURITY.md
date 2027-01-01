@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Lodge has no release yet. Only the `main` branch gets fixes. Once releases
-exist, the latest release gets fixes.
+Security fixes are provided for the latest release.
 
 ## Reporting a vulnerability
 

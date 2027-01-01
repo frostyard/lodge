@@ -288,12 +288,13 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	return res, nil
 }
 
-// Undo reverses the last change that Install, Remove, AddFile, RemoveFile,
-// SetGit or Undo made, commits the reversal and applies it. It does not uninstall
-// a tool, and it leaves a file of the person's on this computer as it is.
+// Undo reverses the last commit if Install, AddTool, Remove, AddFile,
+// RemoveFile, SetGit or Undo made it. It commits the reversal and applies
+// it without uninstalling a tool or changing the person's own files.
 //
-// It returns ErrCannotUndo when the last commit is the start of the setup,
-// a Save, or a commit that Lodge did not make. A Save is not undone
+// It returns ErrCannotUndo for other kinds of commit, including the start
+// of setup, a Save, a Sync merge, a refresh of Lodge's own files, or a
+// commit that Lodge did not make. A Save is not undone
 // because that would write over the person's own file with its older
 // content.
 func (c *Client) Undo(ctx context.Context) (*Result, error) {
