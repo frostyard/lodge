@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -22,6 +20,8 @@ const (
 	changeAdd     = "add"
 	changeForget  = "forget"
 	changeGit     = "git"
+	// changeRefresh, in refresh.go, and changeSync, in sync.go, are the
+	// other two.
 )
 
 // ErrCannotUndo means the last commit in the setup repo is not one that
@@ -235,32 +235,15 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 }
 
 // wouldWrite lists what a change to choices would write on this computer:
-// each of Lodge's files whose content changes, as a path relative to the
-// home directory, and InstallScript when one of the two install lists
-// changes. It writes nothing.
+// each of Lodge's files whose content changes or that goes away, as a path
+// relative to the home directory, and InstallScript when one of the two
+// install lists changes. It writes nothing.
 func (c *Client) wouldWrite(choices Choices, cat catalog) ([]string, error) {
-	var would []string
-	script := false
-	for src, content := range render(choices, cat) {
-		old, err := os.ReadFile(filepath.Join(c.source, filepath.FromSlash(src)))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		if err == nil && string(old) == content {
-			continue
-		}
-		if src == srcBrewfile || src == srcMiseFile {
-			script = true
-		}
-		if rel, ok := homePath(src); ok {
-			would = append(would, rel)
-		}
+	stale, err := c.stale(choices, cat)
+	if err != nil {
+		return nil, err
 	}
-	slices.Sort(would)
-	if script {
-		would = append(would, InstallScript)
-	}
-	return would, nil
+	return wouldFrom(stale), nil
 }
 
 // Save records the edits to the person's own files in the setup repo, so
@@ -335,6 +318,8 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 		return nil, fmt.Errorf("%w: the last change saved your own edits, and Lodge does not take those back", ErrCannotUndo)
 	case changeSync:
 		return nil, fmt.Errorf("%w: the last change put the changes of two computers together, and Lodge does not take that apart", ErrCannotUndo)
+	case changeRefresh:
+		return nil, fmt.Errorf("%w: the last change wrote Lodge's own files again and left your choices as they were", ErrCannotUndo)
 	default:
 		return nil, fmt.Errorf("%w: Lodge did not make the last commit in your setup repo (%s %s)", ErrCannotUndo, short, last)
 	}
@@ -405,7 +390,14 @@ func (c *Client) Apply(ctx context.Context) (*Result, error) {
 	if err := c.requireSetup(); err != nil {
 		return nil, err
 	}
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
 	res := &Result{}
+	if err := c.refresh(ctx, cat, false, res); err != nil {
+		return res, err
+	}
 	if c.dryRun {
 		return res, c.previewApply(ctx, false, res)
 	}
@@ -439,6 +431,10 @@ type Status struct {
 	// Uncommitted are paths in the setup repo with changes that are not
 	// committed.
 	Uncommitted []string
+	// Outdated are Lodge's files in the setup repo that this Lodge writes
+	// differently from the same choices, as paths in the setup repo:
+	// another release of Lodge wrote them. Apply writes them again.
+	Outdated []string
 	// NotInSetup are the tools that an installer holds on this computer
 	// and that the setup does not have, in the order of their names: the
 	// formulae that Homebrew installed on request, and the tools that
@@ -466,7 +462,7 @@ const InstallScript = "install script"
 // to be saved.
 func (s *Status) Clean() bool {
 	return len(s.Unsaved)+len(s.Missing)+len(s.Edited)+len(s.Existing)+
-		len(s.Pending)+len(s.NotLoaded)+len(s.Uncommitted) == 0
+		len(s.Pending)+len(s.NotLoaded)+len(s.Uncommitted)+len(s.Outdated) == 0
 }
 
 // Status compares this computer with the setup. It changes nothing.
@@ -497,8 +493,9 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		Existing: f.existing,
 		Pending:  slices.Concat(f.pending, f.restore),
 	}
-	for _, name := range choices.Tools {
-		st.Tools = append(st.Tools, choices.setupTool(choices.tool(cat, name)))
+	st.Tools = choices.setupTools(cat)
+	if st.Outdated, err = c.stale(choices, cat); err != nil {
+		return nil, err
 	}
 	script, err := c.scriptPending(ctx)
 	if err != nil {

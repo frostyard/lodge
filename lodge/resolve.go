@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -242,16 +243,30 @@ func (c *Client) pick(ctx context.Context, choices *Choices, cat catalog, name, 
 	return t, nil
 }
 
-// newChoices returns the choices of a new setup with tools: catalog names,
-// or names that an installer on this computer has.
-func (c *Client) newChoices(ctx context.Context, tools []string, cat catalog) (Choices, error) {
+// newChoices returns the choices of a new setup. With opts.Starter it
+// holds the catalog's starter tools and both sets of Git settings
+// (ADR-0015). opts.Tools adds tools: catalog names, or names that an
+// installer on this computer has.
+func (c *Client) newChoices(ctx context.Context, opts SetupOptions, cat catalog) (Choices, error) {
 	choices := Choices{Version: choicesVersion}
-	for _, name := range tools {
+	if opts.Starter {
+		for _, name := range slices.Sorted(maps.Keys(cat)) {
+			if cat[name].Starter {
+				choices.Tools = append(choices.Tools, name)
+			}
+		}
+		choices.Git.Aliases, choices.Git.Defaults = true, true
+	}
+	starter := len(choices.Tools)
+	for _, name := range opts.Tools {
 		t, err := c.pick(ctx, &choices, cat, name, "")
 		if err != nil {
 			return choices, err
 		}
-		if slices.Contains(choices.Tools, t.Name) {
+		if at := slices.Index(choices.Tools, t.Name); at >= 0 && at < starter {
+			// A tool of the starter setup, named as well.
+			continue
+		} else if at >= 0 {
 			return choices, fmt.Errorf("%s is named twice", t.Name)
 		}
 		choices.Tools = append(choices.Tools, t.Name)

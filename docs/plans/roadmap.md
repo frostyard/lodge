@@ -91,7 +91,7 @@ that can be seen working. Sizes are relative.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
-- [ ] Add the [catalog](../design/overview.md#the-catalog). Built: the 26
+- [x] Add the [catalog](../design/overview.md#the-catalog). Built: the 26
   tools of the design's table. The 5 with shell lines were checked together
   in a real Bash on 2026-12-31, and the names of all 26 against the real
   Homebrew and mise
@@ -101,9 +101,17 @@ that can be seen working. Sizes are relative.
   and `lodge git`
   ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md);
   spec rules 51 to 56), checked on 2026-12-31 with the real Git in
-  temporary homes, and with a stand-in for `gh`. Open: `starter`, and tool
-  settings files such as Starship's. The global ignore file needs no entry:
-  `lodge add ~/.config/git/ignore` keeps it.
+  temporary homes, and with a stand-in for `gh`. Built: the five groups,
+  the starter (`lodge setup --starter`), a tool's settings file with
+  Starship's as the first, `lodge catalog`, and `lodge apply` writing
+  Lodge's files again after a new release
+  ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md);
+  spec rules 57 to 62), checked on 2026-12-31 in temporary homes, and once
+  with the real Homebrew and Starship 1.28.1 in a throwaway home; not in a
+  terminal window and not on the owner's real home. The global ignore file
+  needs no entry: `lodge add ~/.config/git/ignore` keeps it. Not built: a
+  settings file for another tool than Starship, and a way to add the
+  starter to a setup that exists.
 - [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
   it loads the terminal's own script and requires the window title and the
   exit status. Built (spec rule 50): it passed on the owner's machine on

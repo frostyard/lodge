@@ -39,12 +39,16 @@ func withNoScan(cmd *cobra.Command) *cobra.Command {
 
 func newSetupCmd() *cobra.Command {
 	var tools []string
-	var replace bool
+	var replace, starter bool
 	cmd := &cobra.Command{
 		Use:   "setup [repo]",
 		Short: "Start a new setup, or bring yours to this computer",
 		Long: `Start a new setup on this computer, or bring the setup at the Git URL or
 path "repo" to it.
+
+A new setup has the tools that --tools names. With --starter it has Lodge's
+starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
+defaults, which "lodge git" shows.
 
 Lodge puts one entry at the top of ~/.bashrc and of ~/.gitconfig that loads
 its own files; everything else in those files stays yours. It keeps a copy
@@ -53,7 +57,9 @@ of each file before it changes it.
 On a computer that has a setup, "lodge setup" applies it again. A file that
 is in the way stops the setup; --replace lets Lodge write over it, after it
 kept a copy.`,
-		Example: `  lodge setup --tools bat,zoxide
+		Example: `  lodge setup --starter
+  lodge setup --starter --tools node,jq
+  lodge setup --tools bat,zoxide
   lodge setup git@github.com:you/dotfiles.git
   lodge setup --replace`,
 		Args: cobra.MaximumNArgs(1),
@@ -62,7 +68,7 @@ kept a copy.`,
 			if err != nil {
 				return failure(err, nil)
 			}
-			opts := sdk.SetupOptions{Tools: tools, ReplaceExisting: replace}
+			opts := sdk.SetupOptions{Tools: tools, Starter: starter, ReplaceExisting: replace}
 			if len(args) == 1 {
 				opts.From = args[0]
 			}
@@ -76,7 +82,8 @@ kept a copy.`,
 			})
 		},
 	}
-	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools from Lodge's catalog for a new setup, such as bat,zoxide")
+	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
+	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
 	cmd.Flags().BoolVar(&replace, "replace", false, "write over files that are in the way; Lodge keeps a copy of each")
 	return withNoScan(cmd)
 }
@@ -313,7 +320,11 @@ func newApplyCmd() *cobra.Command {
 		Short: "Bring this computer in line with your setup",
 		Long: `Write the files of your setup to this computer and run the install script.
 Use it when "lodge status" shows changes that this computer does not have
-yet, such as after an install that failed halfway.`,
+yet, such as after an install that failed halfway.
+
+A new release of Lodge can change the lines that a tool gets. When your
+setup repo holds the files of another release, "lodge apply" first writes
+them again from your choices, as one change.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)

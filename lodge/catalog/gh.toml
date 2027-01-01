@@ -2,3 +2,5 @@ name = "gh"
 about = "Use GitHub from the terminal, and sign Git in to it"
 package = "gh"
 installer = "brew"
+group = "git"
+starter = true

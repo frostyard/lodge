@@ -27,6 +27,7 @@ Docs are split by the question they answer:
 - [0012 — Sync through the setup's Git repo, and put two computers' changes together from the choices](adr/0012-sync-through-the-setups-git-repo.md)
 - [0013 — Compare two real shells to find clashes, and state each tool's keys in the catalog](adr/0013-compare-two-real-shells-to-find-clashes.md)
 - [0014 — Write Git settings from two switches and the catalog, and make a tool's settings do nothing without the tool](adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
+- [0015 — Start a setup from a starter, ship a tool's settings file in Lodge's folder, and write Lodge's files again after a new release](adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
 
 ### Org-wide decisions
 

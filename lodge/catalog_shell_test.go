@@ -391,3 +391,35 @@ func TestCatalogToolsHaveTheInstallersOwnNames(t *testing.T) {
 		t.Fatalf("Homebrew knows the catalog's entries as\n%q, want their own names\n%q", got, formulae)
 	}
 }
+
+// TestStarshipTakesLodgesPromptSettings gives the real Starship the
+// settings file that ships, and requires a prompt without a warning: a
+// setting that Starship does not know makes it print one at every prompt.
+func TestStarshipTakesLodgesPromptSettings(t *testing.T) {
+	starship, err := exec.LookPath("starship")
+	if err != nil {
+		cannotRun(t, "not on PATH: starship")
+	}
+	t.Logf("starship is %s", starship)
+	home := t.TempDir()
+	settings := filepath.Join(home, "starship.toml")
+	if err := os.WriteFile(settings, []byte(mustCatalog(t)["starship"].SettingsText), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []string{"0", "1"} {
+		cmd := exec.Command(starship, "prompt", "--status", status)
+		cmd.Dir = home
+		cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "LC_ALL=C.UTF-8", "USER=lodge", "TERM=xterm-256color", "STARSHIP_CONFIG=" + settings}
+		var stdout, stderr strings.Builder
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil || stderr.Len() > 0 {
+			t.Fatalf("starship prompt --status %s: %v\n%s", status, err, stderr.String())
+		}
+		// One line that ends with the mark: green after a command that
+		// worked, red after one that failed.
+		colour := map[string]string{"0": "32", "1": "31"}[status]
+		if got := stdout.String(); strings.Contains(got, "\n") || !strings.Contains(got, "\x1b["+colour+"m>") {
+			t.Fatalf("after status %s the prompt is %q", status, got)
+		}
+	}
+}

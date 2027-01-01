@@ -7,9 +7,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 11 commands work (`lodge setup`,
-`status`, `install`, `remove`, `add`, `save`, `check`, `git`, `undo`,
-`apply`, `sync`), for
+**State:** pre-release. The engine and 12 commands work (`lodge setup`,
+`status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
+`undo`, `apply`, `sync`), for
 the 26 tools of the catalog and for any other tool that Homebrew or mise has.
 Nothing is released. The design is intent until its roadmap phase lands.
 
@@ -153,6 +153,30 @@ design doc as intent.
   `TestEveryCatalogEntryIsValid` loads every entry. An entry with shell
   lines has an `order` that no other entry has: it decides who gets a key
   that two tools bind. It states the keys that its lines bind in `keys`.
+  Every entry has a `group`, and `starter = true` puts it in the starter
+  setup: a change to either changes
+  `TestTheCatalogsGroupsAndStarterAreTheOnesTheDocsState`, the spec's table
+  and the design's.
+- **A tool's settings file lives in Lodge's folder, and the person's own
+  file wins**
+  ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
+  An entry names it in `settings`, the file is
+  `lodge/catalog/settings/<file>`, and Lodge writes it to
+  `~/.config/lodge/<file>` while the tool is in the setup. Never write the
+  path where the tool looks by itself, such as `~/.config/starship.toml`:
+  the entry's shell lines point the tool at Lodge's file, and only when the
+  person has no file and no variable of their own. Give a new settings file
+  a test like `TestStarshipReadsLodgesSettingsUnlessYouHaveYourOwn`, which
+  runs the lines in a real Bash with a stand-in, and one with the real
+  program that skips without it.
+- **A release that writes a file differently changes every setup at its
+  next `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
+  compare Lodge's files in the repo with what this code writes from the
+  same choices, and commit the difference as `Write Lodge's files again`.
+  So a change to a `.bash` file, a `.gitconfig` file, a settings file, the
+  install script or `render` reaches a person's repo as a commit that
+  `lodge undo` does not reverse. Say so in the changelog fragment of such a
+  change.
 - **The catalog's shell lines are checked with the real programs, and CI
   has none of them**
   ([ADR-0013](docs/adr/0013-compare-two-real-shells-to-find-clashes.md)).

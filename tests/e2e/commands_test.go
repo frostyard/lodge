@@ -262,6 +262,9 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 	mustNotSay(t, "a dry run's progress", stderr, "brew stand-in")
 	stdout, _ = p.ok("setup", "some/repo", "-n")
 	mustSay(t, "a dry run of setup from a repo", stdout, "Would bring the setup at some/repo", "does not fetch it")
+	stdout, _ = p.ok("setup", "--starter", "--dry-run")
+	mustSay(t, "a dry run of a starter setup", stdout, "Dry run: nothing was changed.", "Would start a new setup",
+		"It would have 10 tools: atuin, bat, eza, fd, fzf, gh, git-delta, ripgrep,\n                        starship, zoxide\n", "  ~/.config/lodge/starship.toml\n")
 	if after := p.snapshot(); after != before {
 		t.Fatalf("a dry run of setup changed something:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
@@ -426,7 +429,7 @@ func TestAChezmoiSettingThatDoesNotFitStopsEveryCommand(t *testing.T) {
 	p.ok("setup")
 	p.write(".config/chezmoi/chezmoi.toml", "[git]\nautoCommit = true\n")
 	before := p.snapshot()
-	for _, args := range [][]string{{"status"}, {"install", "bat"}, {"save"}, {"undo"}, {"apply"}, {"setup"}, {"git"}, {"git", "--aliases", "on"}, {"check"}} {
+	for _, args := range [][]string{{"status"}, {"install", "bat"}, {"save"}, {"undo"}, {"apply"}, {"setup"}, {"git"}, {"git", "--aliases", "on"}, {"check"}, {"catalog"}} {
 		_, stderr := p.fails(args...)
 		mustSay(t, "lodge "+strings.Join(args, " "), stderr, "git.autoCommit is on", "Lodge changes no setting of yours")
 	}

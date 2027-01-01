@@ -3,3 +3,4 @@ about = "The Python language"
 package = "python"
 installer = "mise"
 language = true
+group = "languages"

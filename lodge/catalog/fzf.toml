@@ -4,3 +4,5 @@ package = "fzf"
 installer = "brew"
 order = 30
 keys = ["Ctrl+R", "Ctrl+T", "Alt+C"]
+group = "shell"
+starter = true

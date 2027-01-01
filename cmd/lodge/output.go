@@ -121,6 +121,15 @@ func explain(err error, res *sdk.Result) error {
 	return fmt.Errorf("%w\n%s", err, advice)
 }
 
+// toolNames returns the names of tools.
+func toolNames(tools []sdk.SetupTool) []string {
+	names := make([]string, len(tools))
+	for i, t := range tools {
+		names[i] = t.Name
+	}
+	return names
+}
+
 // short returns the first 7 characters of a commit.
 func short(commit string) string {
 	if len(commit) > 7 {
@@ -350,6 +359,13 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 	case res.DryRun && res.Subject != "":
 		fmt.Fprintf(&b, "Would make this change in your setup repo: %s\n", res.Subject)
 	}
+	if names := toolNames(res.Tools); res.Created && len(names) > 0 {
+		has := "It has"
+		if res.DryRun {
+			has = "It would have"
+		}
+		b.WriteString(strings.Join(wrapList(fmt.Sprintf("%s %s: ", has, count(len(names), "tool")), names), "\n") + "\n")
+	}
 	var files []string
 	script := false
 	for _, entry := range res.Would {
@@ -470,6 +486,8 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		"Put the lines back, then `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
 		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
+	section("Another release of Lodge wrote these files of your setup repo, and this one writes them differently:", st.Outdated,
+		"`lodge apply` writes them again from your choices.")
 
 	// What follows is not a difference from the setup: a computer may have
 	// tools of its own.
@@ -609,6 +627,7 @@ type resultDocument struct {
 	DryRun          bool             `json:"dry_run"`
 	NothingToChange string           `json:"nothing_to_change,omitzero"`
 	Created         bool             `json:"created,omitzero"`
+	Tools           []toolDocument   `json:"tools,omitzero"`
 	Commit          string           `json:"commit,omitzero"`
 	Subject         string           `json:"subject,omitzero"`
 	Tool            *toolDocument    `json:"tool,omitzero"`
@@ -659,6 +678,9 @@ func newResultDocument(res *sdk.Result) resultDocument {
 		Missing:      res.Missing,
 		ScriptOutput: res.ScriptOutput,
 	}
+	for _, t := range res.Tools {
+		doc.Tools = append(doc.Tools, newToolDocument(t))
+	}
 	if res.Tool != nil {
 		t := newToolDocument(*res.Tool)
 		doc.Tool = &t
@@ -701,6 +723,7 @@ type statusDoc struct {
 	Pending     []string       `json:"pending"`
 	NotLoaded   []string       `json:"not_loaded"`
 	Uncommitted []string       `json:"uncommitted"`
+	Outdated    []string       `json:"outdated"`
 	// The two lists below do not count for Clean.
 	NotInSetup []installedDocument `json:"not_in_setup"`
 	Copies     []copyDocument      `json:"copies"`
@@ -730,6 +753,7 @@ func statusDocument(st *sdk.Status, source string) statusDoc {
 		Pending:     list(st.Pending),
 		NotLoaded:   list(st.NotLoaded),
 		Uncommitted: list(st.Uncommitted),
+		Outdated:    list(st.Outdated),
 		NotInSetup:  []installedDocument{},
 		Copies:      copyDocuments(st.Copies),
 		Remote:      st.Remote,
