@@ -19,9 +19,9 @@ Built:
 - **Git set up with two switches.** `lodge git --aliases on --defaults on` adds 16 short Git commands, such as `git st` and `git lg`, and 7 common defaults. `gh` and `delta` bring their Git settings when you install them, and a line of your own in `~/.gitconfig` still wins. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Keep what you have already.** `lodge status` lists the tools that Homebrew and mise hold on this computer and that your setup does not have. `lodge add ripgrep` keeps one, with the installer that holds it, and installs nothing new. [Design: which installer](docs/design/overview.md#which-installer)
 - **Keep your own settings files.** `lodge add ~/.config/starship.toml` puts a file of yours in your setup, and `lodge save` records your later edits. Lodge refuses a file that usually holds a secret, and scans what it records. [Spec: the command](docs/specs/lodge-command.md#rules)
-- **The same setup on every computer.** `lodge sync` brings the changes of your other computers here and sends yours, through a Git repo that you made for it. When two computers both changed the setup, it puts the changes together, and stops when both changed the same thing in two ways. [Spec: the command](docs/specs/lodge-command.md#rules)
+- **The same setup on every computer.** `lodge sync` brings and sends changes through your Git repo. It merges changes from two computers unless they changed the same setting or lines differently. If the remote has no branches, it sends the setup again. Even a dry run uses the setup repo's SSH command. [Spec: the command](docs/specs/lodge-command.md#rules)
 - **See where your own lines replaced a tool's.** `lodge check` compares your shell with what the tools of your setup set up: an alias, function or key that you have another way, a tool that stopped working because a line of yours replaced `PROMPT_COMMAND`, and the keys that the tools bind. [Design: clash checks](docs/design/overview.md#clash-checks)
-- **Undo, and a look before you change.** Each change is one commit in your chezmoi repo, `lodge history` lists them, `lodge undo` takes the last one back, and `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
+- **Undo, and a look before you change.** `lodge history` lists changes, `lodge undo` reverses the latest supported change, and `--dry-run` previews. A folder in the way must be moved, even with `--replace`. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
 - **A window, for the same things without a terminal.** `lodge-window` has five pages: Home starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; Tools installs and removes tools; Shell and Git sets your Git settings and checks your shell; Your files keeps a settings file of yours; History lists each change and undoes the newest. [Design: the window](docs/design/overview.md#the-window)
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
@@ -58,7 +58,7 @@ build/lodge sync --to git@example.org:you/dotfiles.git   # keep your setup in an
 build/lodge sync                   # later: bring the changes of your other computers, and send yours
 ```
 
-A new setup refuses linked startup files and adds entries after any UTF-8 byte order mark. If interrupted before the repo is in place, run setup again. See the [command spec](docs/specs/lodge-command.md).
+Setup backs up `~/.bashrc` and `~/.gitconfig` before adding loaders after any UTF-8 byte order mark. It refuses linked startup files and blocking folders. If interrupted before the repo is in place, retry.
 
 ## Develop
 

@@ -43,10 +43,23 @@ case "${LODGE_STOP_AT:-}:$1" in
   after-commit:-c)
     if [ "$3" != commit ]; then exec /usr/bin/git "$@"; fi
     /usr/bin/git "$@"; kill -KILL "$PPID" ;;
-  during-clone:clone)
-    export LODGE_SETUP_PID=$PPID
-    shift
-    exec /usr/bin/git clone --upload-pack="$HOME/.hooks/upload-pack" "$@" ;;
+  during-clone:clone|folder-during-clone:clone)
+    # Let the initial check in a scratch checkout finish. Intervene only
+    # in the clone that Lodge would rename to the setup's source path.
+    for dest do :; done
+    case "$dest" in
+      "$HOME"/.local/share/.lodge-setup-*)
+        if [ "$LODGE_STOP_AT" = during-clone ]; then
+          export LODGE_SETUP_PID=$PPID
+          shift
+          exec /usr/bin/git clone --upload-pack="$HOME/.hooks/upload-pack" "$@"
+        fi
+        /usr/bin/git "$@"
+        mkdir -p "$HOME/.config/lodge/shell.bash"
+        printf 'only copy\n' > "$HOME/.config/lodge/shell.bash/keep"
+        ;;
+      *) exec /usr/bin/git "$@" ;;
+    esac ;;
   *) exec /usr/bin/git "$@" ;;
 esac
 `,
@@ -205,5 +218,50 @@ func TestSetupRetriesAfterCloneIsKilled(t *testing.T) {
 	}
 	if got := b.git("rev-parse", "HEAD"); got != a.git("rev-parse", "HEAD") {
 		t.Error("the two computers do not have the same commit")
+	}
+}
+
+func TestSetupDoesNotPublishAStagedRepoWithAFolderInTheWay(t *testing.T) {
+	for _, bring := range []bool{false, true} {
+		name := "start"
+		if bring {
+			name = "bring"
+		}
+		t.Run(name, func(t *testing.T) {
+			p := newPerson(t)
+			args := []string{"setup", "--replace"}
+			step := "folder-after-commit"
+			if bring {
+				a := newPerson(t)
+				a.ok("setup")
+				args = append(args, filepath.Join(a.home, setupSource))
+				setupShims(p)
+				step = "folder-during-clone"
+			} else {
+				p.write(".gitconfig", "# mine\n")
+				p.setupHook("post-commit", `
+if [ "${LODGE_STOP_AT:-}" = folder-after-commit ]; then
+  mkdir -p "$HOME/.config/lodge/shell.bash"
+  printf 'only copy\n' > "$HOME/.config/lodge/shell.bash/keep"
+fi`)
+			}
+			_, stderr, err := p.lodgeWith([]string{"LODGE_STOP_AT=" + step}, args...)
+			if err == nil {
+				t.Fatal("setup accepted a folder in the way")
+			}
+			mustSay(t, "setup with a late folder", stderr, "Lodge doesn't replace a folder", "~/.config/lodge/shell.bash")
+			if bring {
+				mustSay(t, "staged import with a late folder", stderr, "hasn't been brought to this computer", "same repo address")
+			}
+			unfinishedSource(p, false)
+			const rel = ".config/lodge/shell.bash"
+			if p.read(rel+"/keep") != "only copy\n" {
+				t.Fatal("setup did not preserve the folder's contents")
+			}
+			if err := os.Rename(filepath.Join(p.home, rel), filepath.Join(p.home, "moved")); err != nil {
+				t.Fatal(err)
+			}
+			p.ok(args...)
+		})
 	}
 }

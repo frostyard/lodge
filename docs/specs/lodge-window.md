@@ -279,7 +279,11 @@ Homebrew and mise.
     (`TestWritingOverAFileAsksFirst`,
     `TestCancelingTheQuestionChangesNothing`). A setup that a file stops
     leaves the file as it was, and Home lists it with the button
-    (`TestAFileInTheWayStopsTheSetupUntilThePersonAllowsIt`).
+    (`TestAFileInTheWayStopsTheSetupUntilThePersonAllowsIt`). A folder in
+    the way stops the window too, including in a dry run. Move the path
+    and try the button again; the replacement question cannot remove it
+    ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
+    `TestTheWindowRefusesAFolderInTheWay`).
 14. **A computer without a setup gets one from the window**: the starter
     setup, an empty one, or the one at an address
     (`TestStartingASetupFromTheWindow`,

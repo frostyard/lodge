@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "sync",
+  "correction": "Fetch incoming Sync objects from the setup repo so Git reads its local transport settings. Keep the objects and checkout temporary until after the target check.",
+  "evidence": "Blocking cross-review of 50c8fe49 on fix/never-delete-a-folder, ticket 1200. Observed on 2027-01-01: the repo-local core.sshCommand test failed for both real Sync and a dry run before the fix.",
+  "promoted_to": "lodge/sync_test.go"
+}

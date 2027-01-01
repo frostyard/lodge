@@ -237,6 +237,51 @@ func TestSyncBringsAChangeToTheOtherComputer(t *testing.T) {
 	mustMatch(t, a, b)
 }
 
+func TestSyncUsesTheSetupReposSSHCommandForIncomingChanges(t *testing.T) {
+	ctx := t.Context()
+	a, b, repo := twoComputers(t, "bat")
+	const line = "alias gs='git status'\n"
+	a.appendTo(".bashrc", line)
+	res, err := a.Save(ctx)
+	save := mustDo(t, res, err)
+	a.mustSync()
+
+	// Neither transport reaches a host. Only the command in this setup
+	// repo's Git config can get to the fixture.
+	bin := filepath.Join(filepath.Dir(b.dir), "bin")
+	transport := filepath.Join(bin, "test-ssh")
+	for path, script := range map[string]string{
+		filepath.Join(bin, "ssh"): "#!/bin/sh\necho 'expected the setup repo SSH command' >&2\nexit 1\n",
+		transport:                 fmt.Sprintf("#!/bin/sh\nexec git-upload-pack %q\n", repo),
+	} {
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.git("remote", "set-url", "origin", "test.invalid:dotfiles.git")
+	b.git("config", "--local", "core.sshCommand", fmt.Sprintf("%q", transport))
+	b.git("config", "--local", "ssh.variant", "simple")
+
+	t.Run("dry run", func(t *testing.T) {
+		before := fullHome(t, b.dir, nil)
+		res, err := b.dry().Sync(ctx, lodge.SyncOptions{})
+		if err != nil || !res.DryRun || !res.Sync.Behind || len(res.Sync.Received) != 0 {
+			t.Errorf("a dry run with incoming changes: %+v, %v", res, err)
+		}
+		if fullHome(t, b.dir, nil) != before {
+			t.Fatal("the dry run changed the home or setup repo")
+		}
+	})
+	t.Run("receive", func(t *testing.T) {
+		res, err := b.Sync(ctx, lodge.SyncOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustBe(t, "Received", res.Sync.Received, save)
+		mustContain(t, "the second computer's .bashrc", b.read(".bashrc"), line)
+	})
+}
+
 func TestSyncPutsTheChangesOfTwoComputersTogether(t *testing.T) {
 	ctx := t.Context()
 	a, b, _ := twoComputers(t, "bat", "node")
@@ -340,7 +385,7 @@ func TestSyncStopsWhenBothChangedTheSameThing(t *testing.T) {
 					t.Fatalf("Sync after both set a version: %v (%+v)", err, diverged)
 				}
 			} else if err != nil {
-				// A dry run does not fetch, so it cannot see the clash.
+				// A dry run checks target paths but does not merge.
 				t.Fatalf("a dry run of that Sync: %v", err)
 			}
 			if b.everything() != before {
@@ -495,8 +540,8 @@ func TestSyncRefusesAnAddressItCannotUse(t *testing.T) {
 				before, there := a.everything(), gitIn(t, taken, "for-each-ref")
 				_, err := c.Sync(ctx, lodge.SyncOptions{To: tc.to})
 				if tc.name == "the repo of another setup" && c != a.Client {
-					// A dry run does not fetch, so it sees only that the
-					// repo holds something.
+					// The preview does not check whether the histories
+					// can be combined.
 					if err != nil {
 						t.Fatalf("a dry run of that Sync: %v", err)
 					}
@@ -750,5 +795,84 @@ func TestStatusListsEveryChangeForARepoItNeverTalkedTo(t *testing.T) {
 	mustBe(t, "Sent", rep.Sent, "Start the setup", install)
 	if st, err = a.Status(ctx); err != nil || len(st.Unsent) != 0 {
 		t.Fatalf("Status after the Sync: %+v (%v)", st, err)
+	}
+}
+
+func TestSyncSendsAllCommitsAgainWhenTheRemoteHasNoBranch(t *testing.T) {
+	for _, name := range []string{"deleted branch", "recreated repo", "another branch only", "unchanged"} {
+		t.Run(name, func(t *testing.T) {
+			h := setUp(t)
+			ctx := t.Context()
+			repo := emptyRepo(t)
+			h.write("note", "one more commit\n")
+			mustAddFile(t, h, "note")
+			first, err := h.Sync(ctx, lodge.SyncOptions{To: repo})
+			if err != nil || len(first.Sync.Sent) != 2 {
+				t.Fatalf("first Sync: %+v, %v", first, err)
+			}
+			if name == "recreated repo" {
+				if err := os.Rename(repo, repo+".old"); err != nil {
+					t.Fatal(err)
+				}
+				gitIn(t, filepath.Dir(repo), "init", "--bare", "--initial-branch=main", repo)
+			} else if name != "unchanged" {
+				if name == "another branch only" {
+					gitIn(t, repo, "branch", "other", "main")
+				}
+				gitIn(t, repo, "update-ref", "-d", "refs/heads/main")
+			}
+			before := fullHome(t, h.dir, nil)
+			refs := gitIn(t, repo, "for-each-ref")
+			for _, c := range []*lodge.Client{h.dry(), h.Client} {
+				res, err := c.Sync(ctx, lodge.SyncOptions{})
+				switch name {
+				case "another branch only":
+					if err == nil || !strings.Contains(err.Error(), "it has no branch main, and it has other") {
+						t.Errorf("Sync with another branch only: %+v, %v", res, err)
+					}
+				case "unchanged":
+					if err != nil || len(res.Sync.Sent) != 0 || res.Sync.First {
+						t.Errorf("Sync with an unchanged branch: %+v, %v", res, err)
+					}
+				default:
+					if err != nil || !slices.Equal(res.Sync.Sent, first.Sync.Sent) || !res.Sync.First {
+						t.Errorf("Sync without the branch: %+v, %v; want both commits again", res, err)
+					}
+				}
+				if c != h.Client || name == "another branch only" {
+					if fullHome(t, h.dir, nil) != before || gitIn(t, repo, "for-each-ref") != refs {
+						t.Fatal("Sync changed the home or remote on a refusal or a dry run")
+					}
+				} else if gitIn(t, repo, "rev-parse", "main") != h.head() {
+					t.Error("Sync did not restore the branch")
+				}
+			}
+		})
+	}
+}
+
+func TestSyncScansBeforeSendingTheWholeSetupAgain(t *testing.T) {
+	h := setUp(t)
+	ctx := t.Context()
+	unsafe := h.clientWith(func(o *lodge.Options) { o.SkipSecretScan = true })
+	h.appendTo(".bashrc", "export GITHUB_TOKEN="+madeUpToken()+"\n")
+	if _, err := unsafe.Save(ctx); err != nil {
+		t.Fatal(err)
+	}
+	repo := emptyRepo(t)
+	if _, err := unsafe.Sync(ctx, lodge.SyncOptions{To: repo}); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "update-ref", "-d", "refs/heads/main")
+	before := fullHome(t, h.dir, nil)
+	for _, c := range []*lodge.Client{h.dry(), h.Client} {
+		_, err := c.Sync(ctx, lodge.SyncOptions{})
+		var secret *lodge.SecretFileError
+		if !errors.As(err, &secret) || secret.Path != ".bashrc" {
+			t.Errorf("Sync without the branch: %v, want a secret refusal", err)
+		}
+		if fullHome(t, h.dir, nil) != before || gitIn(t, repo, "for-each-ref") != "" {
+			t.Fatal("Sync wrote something despite the scan")
+		}
 	}
 }

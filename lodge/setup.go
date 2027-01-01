@@ -83,9 +83,9 @@ type SetupOptions struct {
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
 	// that were changed by hand. Lodge copies each one to its backup
-	// directory first. It does not bypass the checks on entry files when
-	// starting a new setup. Without it, a conflict returns a *ConflictError and
-	// changes no file in the home directory.
+	// directory first. Without it, a file conflict returns a *ConflictError.
+	// It does not override a folder refusal or the checks on entry files
+	// when starting a new setup.
 	ReplaceExisting bool
 }
 
@@ -95,8 +95,8 @@ type SetupOptions struct {
 // or a repo other than the one the setup came from: Install adds a tool to
 // a setup.
 //
-// A dry run of a setup that comes from a repo cannot say what the repo
-// holds: it reports only that the source directory is free.
+// A dry run of an import checks for folders in the way using a temporary
+// checkout, without bringing the setup into the home.
 func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) {
 	if err := c.checkConfig(ctx); err != nil {
 		return nil, err
@@ -104,20 +104,29 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	if opts.From != "" && (len(opts.Tools) > 0 || opts.Starter) {
 		return nil, errors.New("a setup that comes from a repo brings its own tools: leave out the tools and the starter setup, or leave out the repo")
 	}
-	// These refusals must not leave even the lock file behind. Look again
-	// under the lock before deciding whether to start or reuse a setup.
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
+	res := &Result{}
 	has, err := c.hasSetup()
 	if err != nil {
 		return nil, err
 	}
+	// These refusals must not leave even the lock file behind.
 	if !has {
 		if _, err := c.freeSourceMode(); err != nil {
 			return nil, err
 		}
 		if opts.From == "" {
 			if err := c.checkEntryFiles(); err != nil {
-				return nil, err
+				return res, err
 			}
+			if err := c.checkGenerated(Choices{}, cat); err != nil {
+				return res, err
+			}
+		} else if err := c.lookAtImport(ctx, opts.From, cat); err != nil {
+			return res, refusedImport(err)
 		}
 	}
 	unlock, err := c.lockForChange()
@@ -126,16 +135,10 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	defer unlock()
 
-	cat, err := loadCatalog()
+	// A setup could have appeared while we looked at the proposed files.
+	has, err = c.hasSetup()
 	if err != nil {
 		return nil, err
-	}
-	res := &Result{}
-	if !c.dryRun {
-		has, err = c.hasSetup()
-		if err != nil {
-			return nil, err
-		}
 	}
 	switch {
 	case has && (len(opts.Tools) > 0 || opts.Starter):
@@ -153,8 +156,10 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 			res.DryRun = true
 			return res, nil
 		}
-		if err := c.clone(ctx, opts.From); err != nil {
-			return nil, err
+		if err := c.stageSource(func(staged *Client) error {
+			return staged.cloneAndCheck(ctx, opts.From, cat)
+		}); err != nil {
+			return res, refusedImport(err)
 		}
 	default:
 		if c.dryRun {
@@ -166,13 +171,37 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	// A setup that another release of Lodge wrote gets the files of this
 	// one, from the same choices.
-	if err := c.refresh(ctx, cat, opts.ReplaceExisting, res); err != nil {
-		return res, err
+	err = c.refresh(ctx, cat, opts.ReplaceExisting, res)
+	if err == nil {
+		if c.dryRun {
+			err = c.previewApply(ctx, opts.ReplaceExisting, res)
+		} else {
+			err = c.apply(ctx, opts.ReplaceExisting, res)
+		}
 	}
-	if c.dryRun {
-		return res, c.previewApply(ctx, opts.ReplaceExisting, res)
+	var folder *PathTypeError
+	if opts.From != "" && errors.As(err, &folder) {
+		err = fmt.Errorf("the setup repo is here, but this computer is not in line with it: %w (use the same repo address)", err)
 	}
-	return res, c.apply(ctx, opts.ReplaceExisting, res)
+	return res, err
+}
+
+func refusedImport(err error) error {
+	var folder *PathTypeError
+	if errors.As(err, &folder) {
+		return fmt.Errorf("the setup repo hasn't been brought to this computer: %w (use the same repo address)", err)
+	}
+	return err
+}
+
+// lookAtImport looks for blocked paths without writing a setup into the home.
+func (c *Client) lookAtImport(ctx context.Context, from string, cat catalog) error {
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return err
+	}
+	defer clean()
+	return look.cloneAndCheck(ctx, from, cat)
 }
 
 // freeSourceMode accepts only a missing or empty source directory. It
@@ -282,24 +311,30 @@ func (c *Client) stageSource(build func(*Client) error) (err error) {
 	return nil
 }
 
-// clone brings the setup at from into the source directory.
-func (c *Client) clone(ctx context.Context, from string) error {
-	return c.stageSource(func(staged *Client) error {
-		if _, err := staged.run(ctx, staged.home, network, staged.git, "clone", "--quiet", "--origin="+remoteName, "--", from, staged.source); err != nil {
-			return err
-		}
-		if err := staged.checkoutSetupBranch(ctx, from); err != nil {
-			return err
-		}
-		has, err := staged.hasSetup()
-		if err != nil {
-			return err
-		}
-		if !has {
-			return fmt.Errorf("%s is not a setup that Lodge created: it has no %s", from, choicesFile)
-		}
-		return nil
-	})
+// cloneAndCheck checks the actual checkout before it can be put in place.
+// The remote or the home may have changed since the first look.
+func (c *Client) cloneAndCheck(ctx context.Context, from string, cat catalog) error {
+	if _, err := c.run(ctx, c.home, network, c.git, "clone", "--quiet", "--origin="+remoteName, "--", from, c.source); err != nil {
+		return err
+	}
+	if err := c.checkoutSetupBranch(ctx, from); err != nil {
+		return err
+	}
+	has, err := c.hasSetup()
+	if err != nil {
+		return err
+	}
+	if !has {
+		return fmt.Errorf("%s is not a setup that Lodge created: it has no %s", from, choicesFile)
+	}
+	if _, _, _, err := c.sourceTargets(ctx); err != nil {
+		return err
+	}
+	choices, err := c.loadChoices(cat)
+	if err != nil {
+		return err
+	}
+	return c.checkGenerated(choices, cat)
 }
 
 const setupBranch = "main"
@@ -347,6 +382,10 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	if err := c.stageSource(func(staged *Client) error {
 		var err error
 		commit, err = staged.buildSetup(ctx, choices, cat, res)
+		if err != nil {
+			return err
+		}
+		_, _, _, err = staged.sourceTargets(ctx)
 		return err
 	}); err != nil {
 		return err
@@ -384,8 +423,8 @@ func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, r
 	return c.commit(ctx, startSubject, changeSetup)
 }
 
-// checkEntryFiles looks at each path without following links, and checks
-// access without creating or truncating anything.
+// checkEntryFiles refuses links and checks access without creating or
+// truncating anything.
 func (c *Client) checkEntryFiles() error {
 	for _, f := range entryFiles {
 		path := c.abs(f.rel)
@@ -404,10 +443,18 @@ func (c *Client) checkEntryFiles() error {
 			if target, err := os.Readlink(path); err == nil {
 				problem += fmt.Sprintf(" to %q", target)
 			}
-			return refuse(problem, "Move the link aside and put a regular file there, or leave the path unused")
+			err := refuse(problem, "Move the link aside and put a regular file there, or leave the path unused")
+			if referent, statErr := os.Stat(path); statErr == nil && referent.IsDir() {
+				return fmt.Errorf("%w. %w", err, &PathTypeError{Path: f.rel})
+			}
+			return err
 		}
 		if !info.Mode().IsRegular() {
-			return refuse(entryFileType(info.Mode()), "Move it aside and put a regular file there, or leave the path unused")
+			err := refuse(entryFileType(info.Mode()), "Move it aside and put a regular file there, or leave the path unused")
+			if info.IsDir() {
+				return fmt.Errorf("%w. %w", err, &PathTypeError{Path: f.rel})
+			}
+			return err
 		}
 		file, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {

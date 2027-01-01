@@ -3,6 +3,7 @@ package lodge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,13 @@ func (c *Client) checkConfig(ctx context.Context) error {
 	// would use.
 	out, err := c.run(ctx, c.home, nil, c.chezmoi, "--no-tty", "--no-pager", "--color=false", "dump-config", "--format=json")
 	if err != nil {
+		// A file in place of ~/.config can prevent even dump-config
+		// from running. Report the blocking path as preflight would.
+		_, pathErr := c.checkTarget(targetPath{path: c.abs(".config"), dir: true})
+		var blocked *PathTypeError
+		if errors.As(pathErr, &blocked) {
+			return blocked
+		}
 		return err
 	}
 	var cfg struct {

@@ -1,6 +1,6 @@
 # 0012 — Sync through the setup's Git repo, and put two computers' changes together from the choices
 
-- **Status:** Accepted
+- **Status:** Accepted; points 4 and 10 superseded by [0023](0023-check-folder-types-before-applying-a-setup.md)
 - **Date:** 2026-12-31
 
 ## Context
