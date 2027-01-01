@@ -558,7 +558,9 @@ has them (rule 50). The
 26. **Lodge says which program is missing.** A call on a computer without
     chezmoi or Git returns a `*MissingProgramError` before it runs
     anything. Lodge looks programs up on the `PATH` of `Options.Env`, not
-    on its own process's (`TestLodgeSaysWhichProgramIsMissing`).
+    on its own process's (`TestLodgeSaysWhichProgramIsMissing`), and
+    starts chezmoi and Git from the place it found them there
+    (`TestLodgeFindsItsProgramsOnThePathItGivesThem`).
 27. **A home without `~/.config` gets one from Lodge.** Before chezmoi
     applies anything, Lodge creates `~/.config` with mode 0700 when the home
     directory has none, and does not hand it to chezmoi. chezmoi otherwise

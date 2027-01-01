@@ -354,7 +354,10 @@ design doc as intent.
   such an install or removal lists `shell.bash`.
 - **Lodge finds a program with `Client.find`, never `exec.LookPath`.** The
   programs Lodge runs get `Options.Env`; `exec.LookPath` reads this
-  process's `PATH`, and in a test that is the developer's. The stand-ins for
+  process's `PATH`, and in a test that is the developer's. `exec.Command`
+  with a bare name does the same lookup, so a new call starts its program
+  with `Client.run` or `Client.command`, or with a path from `Client.find`
+  (`TestLodgeFindsItsProgramsOnThePathItGivesThem`). The stand-ins for
   `brew` and `mise` (`internal/testhome`) answer the questions Lodge asks
   about a tool outside the catalog, from `LODGE_TEST_FORMULAE` and
   `LODGE_TEST_REGISTRY`, and record each question in

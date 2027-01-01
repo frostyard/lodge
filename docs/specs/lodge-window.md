@@ -196,7 +196,9 @@ Homebrew and mise.
    `~/.local/bin` last, each when the folder exists and `PATH` does not
    hold it. Homebrew counts where `/home/linuxbrew/.linuxbrew` or
    `~/.linuxbrew` has `bin/brew`
-   (`TestEnvironmentPutsHomebrewOnThePath`).
+   (`TestEnvironmentPutsHomebrewOnThePath`). The engine starts chezmoi
+   and Git from that `PATH`, not from the window's own
+   ([setup repo spec](setup-repo.md), rule 26).
 8. **A dry run says so** in the status bar (`TestADryRunSaysSo`).
 9. **The program builds without CGO, as MyGo's production build**, and
    its options open no window

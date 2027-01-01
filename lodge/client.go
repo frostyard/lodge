@@ -195,11 +195,26 @@ func firstCommandWord(args []string) string {
 	return ""
 }
 
+// command returns the command that starts program with args. A bare name
+// is looked up on the PATH of the client's environment (Client.find):
+// exec.Command looks it up on the PATH of this process, which a caller
+// such as the window does not change when it gives Lodge another one.
+func (c *Client) command(ctx context.Context, program string, args ...string) (*exec.Cmd, error) {
+	path, ok := c.find(program)
+	if !ok {
+		return nil, &MissingProgramError{Program: filepath.Base(program)}
+	}
+	return exec.CommandContext(ctx, path, args...), nil
+}
+
 // run runs program in dir with the client's environment plus extraEnv, and
 // returns its standard output. Standard input is empty, so a program that
 // asks a question fails instead of waiting.
 func (c *Client) run(ctx context.Context, dir string, extraEnv []string, program string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, program, args...)
+	cmd, err := c.command(ctx, program, args...)
+	if err != nil {
+		return "", err
+	}
 	cmd.Dir = dir
 	cmd.Env = append(slices.Clone(c.env), extraEnv...)
 	var stdout, stderr bytes.Buffer
@@ -231,7 +246,10 @@ func (c *Client) czArgs(args []string) []string {
 // and is returned whole.
 func (c *Client) czScript(ctx context.Context, args ...string) (string, error) {
 	args = c.czArgs(args)
-	cmd := exec.CommandContext(ctx, c.chezmoi, args...)
+	cmd, err := c.command(ctx, c.chezmoi, args...)
+	if err != nil {
+		return "", err
+	}
 	cmd.Dir = c.home
 	cmd.Env = slices.Clone(c.env)
 	var all bytes.Buffer
