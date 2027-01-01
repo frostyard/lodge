@@ -197,6 +197,7 @@ package: they read the catalog only.
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
 | `Apply()` | Writes Lodge's files in the repo again when this Lodge writes them differently (rule 61). Then writes the files to the home directory and runs the install script, also for a tool that its installer lost (rule 71) | `Write Lodge's files again`, when they differed; else none |
 | `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
+| `History(limit)` | Lists the setup's changes, the newest first, at most `limit` of them, and says why `Undo` does not reverse the newest (rule 72); changes nothing | none |
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
@@ -1165,9 +1166,38 @@ has them (rule 50). The
     `TestAChangeInstallsWhatWasLostToo`,
     `TestAnInstallerThatCannotAnswerStopsStatus`,
     `TestAToolOutsideTheCatalogLivesInTheSetup`).
+72. **`History` lists the commits of the setup repo, the newest first.**
+    It asks Git for the commits that the repo's `HEAD` reaches, so the
+    changes of another computer that `Sync` brought are among them. It
+    changes nothing, takes no lock, and is the same in a dry run.
+    - Each `PastChange` has the commit's full name, its subject and its
+      time, as the computer that made it wrote it. `ByLodge` is false for
+      a commit without the trailer `Lodge-Change`: one made by hand.
+    - A `limit` above 0 lists that many; `More` then says whether the
+      setup has older changes. A `limit` of 0 or less lists all.
+    - `CannotUndo` is empty when the newest change is of a kind that
+      `Undo` reverses: an install, a removal, a kept or forgotten file, a
+      change to the Git settings, or an undo. Otherwise it is the reason
+      that `Undo` gives in its `ErrCannotUndo`. One function decides for
+      both calls (`undoRefusal`).
+    - `CannotUndo` says nothing about the other reasons that stop a
+      change: the lock, a file in the way, a commit that Git does not
+      make.
+    - Without a setup it returns `ErrNoSetup`, and a chezmoi setting that
+      does not fit stops it as every call (rule 19).
+
+    (`TestHistoryListsTheChangesNewestFirst`,
+    `TestHistorySaysWhyUndoWouldRefuse`, `TestHistoryNeedsASetup`,
+    `TestHistoryHasTheChangesOfAnotherComputer`,
+    `TestChezmoiSettingsThatDoNotFitStopLodge`).
 
 ## Not covered yet
 
+- `History` lists the commits in the order that `git log` gives them:
+  by the time that each computer wrote. A computer with a wrong clock
+  puts its changes in the wrong place. Not checked: a setup repo with
+  thousands of commits, and a commit whose subject has a control
+  character.
 - Rules 70 and 71 were checked with stand-ins for Homebrew and mise that
   remember what they installed. Not checked: the real `brew bundle` and the
   real `mise install` after a real uninstall, and a chezmoi other than

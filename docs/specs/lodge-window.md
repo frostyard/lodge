@@ -11,13 +11,13 @@ the [setup repo spec](setup-repo.md) says what each call does.
 The wording and the layout of a page are not part of the contract. The
 calls are.
 
-**State on 2027-01-01:** the program, the shell and the pages Home, Tools,
-Shell and Git, and Your files are built. Home shows what `Status` returns, starts a
+**State on 2027-01-01:** the program, the shell and all five pages are
+built: Home, Tools, Shell and Git, Your files and History. Home shows what `Status` returns, starts a
 setup or brings one, and has a button for each difference that a call
 brings in line. Tools installs, removes and keeps a tool. Shell and Git
 changes the Git settings and checks the shell. Your files keeps a file
-and takes one out. The History page is
-[not built yet](#not-covered-yet).
+and takes one out. History lists the changes of the setup and undoes the
+newest. The package is [not built yet](#not-covered-yet).
 
 ## Interface
 
@@ -61,6 +61,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for any tool of Homebrew or mise, and the tools that this computer has outside the setup |
 | Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, every key that a tool binds with the tool that has it, and the check of the shell |
 | Your files | built | `Status`, `AddFile`, `RemoveFile`, `Save` | The files of the person's that the setup keeps (`Status.Files`), each with how it stands on this computer, and a field that keeps another |
+| History | built | `History`, `Status`, `Undo` | The changes of the setup, the newest first, each with its time and its commit, and undo for the newest |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -132,6 +133,20 @@ Your files' controls, and the call that each makes:
 A file of `Unsaved`, `Missing` or `NotLoaded` says so. The two files that
 load Lodge's part (`lodge.Entry`) have no button: the engine refuses to
 take them out.
+
+History's controls, and the call that each makes:
+
+| Control | Where | Call |
+| --- | --- | --- |
+| Undo the newest change | The page's header, when `History.CannotUndo` is empty | `Undo` |
+| Show the older changes | Under the list, when `History.More` is true | `History(0)`, with the rest of what the window reads |
+
+The window asks for 50 changes until the person asks for the older ones.
+A change of `Status.Unsent` has the mark "Not sent", and a commit that
+Lodge did not make (`ByLodge` false) says so. When `Undo` does not
+reverse the newest change, the page has no button and says why, in the
+engine's words. An undo asks no question: a second undo brings the
+change back.
 
 ## Rules
 
@@ -265,10 +280,23 @@ Homebrew and mise.
 32. **A dry run changes nothing from any control of Your files**
     (`TestADryRunOfYourFilesChangesNothing`).
 
+33. **History lists the changes of the setup, the newest first**, marks
+    the ones that are not sent and the commits that Lodge did not make,
+    and shows the older ones on request (`TestHistoryListsTheChanges`,
+    `TestHistoryShowsTheOlderChangesOnRequest`,
+    `TestHistoryNamesACommitMadeByHand`).
+34. **Undo reverses the newest change as `lodge undo` does**, and a second
+    undo brings it back (`TestUndoReversesTheNewestChange`, with
+    `sameSetup`).
+35. **The page offers no undo for a change that the engine does not
+    reverse**, and says why (`TestHistorySaysWhyThereIsNoUndo`).
+36. **A dry run changes nothing from any control of History**
+    (`TestADryRunOfHistoryChangesNothing`).
+
 ## Not covered yet
 
-- The History page of the
-  [design](../design/overview.md#the-window), and with it undo.
+- History undoes the newest change only, as the engine: it takes back no
+  older change, and it shows no change's content.
 - A file chooser: the path of a file to keep is typed.
 - The aliases and functions of the shell: the page lists keys, and Git's
   aliases. A check names an alias or a function only when the person's

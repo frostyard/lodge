@@ -71,6 +71,9 @@ type Main struct {
 	// check is what the last check of the shell found, or nil: none was
 	// asked for since the setup last changed.
 	check *checked
+	// changes is how many of the setup's changes the window asks for: 0
+	// for all.
+	changes int
 
 	// toaster shows a toast in the window; toasts holds the ones that came
 	// before the window drew, and the tests read them.
@@ -98,6 +101,7 @@ var pages = []page{
 	{nav: frostui.NavItem{ID: "tools", Title: "Tools", Icon: "applications-utilities", Shortcut: "Alt+2"}, key: ui.Key2, view: (*Main).toolsPage},
 	{nav: frostui.NavItem{ID: "shell", Title: "Shell and Git", Icon: "utilities-terminal", Shortcut: "Alt+3"}, key: ui.Key3, view: (*Main).shellPage},
 	{nav: frostui.NavItem{ID: "files", Title: "Your files", Icon: "folder-documents", Shortcut: "Alt+4"}, key: ui.Key4, view: (*Main).filesPage},
+	{nav: frostui.NavItem{ID: "history", Title: "History", Icon: "document-open-recent", Shortcut: "Alt+5"}, key: ui.Key5, view: (*Main).historyPage},
 }
 
 // NewMain returns the window's state for eng. post hands work to the UI
@@ -106,7 +110,7 @@ var pages = []page{
 // script writes.
 func NewMain(eng Engine, console *frostui.Console, post func(func()), opts Options) *Main {
 	console.SetNotify(frostui.NewWaker(post, 60*time.Millisecond).Wake)
-	m := &Main{eng: eng, opts: opts, console: console, jobs: frostui.NewJobs(post, console), rev: ui.NewSignal[uint64](0), forms: newForms()}
+	m := &Main{eng: eng, opts: opts, console: console, jobs: frostui.NewJobs(post, console), rev: ui.NewSignal[uint64](0), forms: newForms(), changes: historyPage}
 	m.shell.Brand = frostui.Brand{Name: DisplayName, Tagline: "Your terminal setup", Logo: ui.MustParseSVG(logoSVG)}
 	m.shell.Select(pages[0].nav.ID)
 	m.shell.Dialogs = &m.dialogs
@@ -141,10 +145,11 @@ func (m *Main) Refresh() {
 		return
 	}
 	var snap snapshot
+	changes := m.changes
 	m.jobs.Enqueue(&frostui.Job{
 		Title: "Looking at this computer", Source: jobSource, Key: refreshKey,
 		Run: func(ctx context.Context, _ *frostui.Progress) error {
-			snap = load(ctx, m.eng)
+			snap = load(ctx, m.eng, changes)
 			return snap.Err
 		},
 		Done: func(error) {

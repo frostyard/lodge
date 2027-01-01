@@ -25,6 +25,7 @@ documents are.
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
 | `lodge undo` | `Undo` | Reverses the last install, removal, change to the Git settings or undo. |
+| `lodge history` | `History` | Lists the changes of the setup, the newest first, and says whether `lodge undo` reverses the newest. Changes nothing (rule 20). |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
 | `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
@@ -42,6 +43,7 @@ documents are.
 | `--email <address>` | `git` | The email address for the same. An empty value clears it |
 | `--aliases on\|off` | `git` | Turns the set of 16 Git aliases on or off |
 | `--defaults on\|off` | `git` | Turns the set of 7 Git defaults on or off |
+| `--limit <n>` | `history` | How many changes to list: 20 without the flag, and 0 for all |
 | `--to <address>` | `sync` | The Git repo that keeps the setup, for a setup that syncs with none yet: a URL, an address such as `git@example.org:you/dotfiles.git`, or the path of a repo on this computer. A relative path is read from the working directory |
 | `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan the person's files for secrets (rules 10 and 13) |
 | `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
@@ -225,6 +227,34 @@ Each tool is an object:
 ```
 
 The example shows one group and one tool.
+
+### The history document
+
+`lodge history --json` prints this document. `changes` is present, and is
+`[]` when it has no entry.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `changes` | array of objects | The changes, the newest first: `commit` (the full name), `subject`, `when` (the time in UTC, as RFC 3339 writes it) and `by_lodge` (`false` for a commit that Lodge did not make) |
+| `more` | boolean | `true` when the setup has older changes than `changes` lists |
+| `can_undo` | boolean | `true` when `lodge undo` reverses the newest change |
+| `cannot_undo` | string | Why it does not; `""` when `can_undo` is `true` |
+
+```json
+{
+  "changes": [
+    {
+      "commit": "89abcdef0123456789abcdef0123456789abcdef",
+      "subject": "Install fzf",
+      "when": "2027-01-01T09:30:00Z",
+      "by_lodge": true
+    }
+  ],
+  "more": true,
+  "can_undo": true,
+  "cannot_undo": ""
+}
+```
 
 ### The error document
 
@@ -462,6 +492,19 @@ names five there, for the same reason.
       tools in `not_installed`.
 
     (`TestAPersonUninstallsAToolOfTheirSetup`).
+20. **`history` lists the changes of the setup**
+    ([setup repo spec](setup-repo.md#rules), rule 72).
+    - It prints one line for each change, the newest first: the time in
+      this computer's zone, the commit's short name and the subject. A
+      commit that Lodge did not make has "(not made by Lodge)".
+    - It lists 20 changes; `--limit` takes another number, and 0 lists
+      all. With older changes than it lists, it names `--limit 0`.
+    - Its last line says that `lodge undo` reverses the newest change, or
+      why it does not: the reason is the one that `lodge undo` prints.
+    - It changes nothing, and needs a setup.
+
+    (`TestHistoryListsTheChangesAndSaysWhatUndoDoes` in `tests/e2e` and
+    in `cmd/lodge`, `TestHistoryDocumentHasTheContractsKeys`).
 
 ## Not covered yet
 

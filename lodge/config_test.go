@@ -30,6 +30,7 @@ func TestChezmoiSettingsThatDoNotFitStopLodge(t *testing.T) {
 
 			calls := map[string]func() error{
 				"Status":  func() error { _, err := h.Status(ctx); return err },
+				"History": func() error { _, err := h.History(ctx, 0); return err },
 				"Setup":   func() error { _, err := h.Setup(ctx, lodge.SetupOptions{ReplaceExisting: true}); return err },
 				"Install": func() error { _, err := h.Install(ctx, "node", lodge.InstallOptions{}); return err },
 				"Remove":  func() error { _, err := h.Remove(ctx, "bat"); return err },

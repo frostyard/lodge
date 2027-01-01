@@ -35,6 +35,7 @@ what it would do without changing anything.`,
 		newCheckCmd(),
 		newGitCmd(),
 		newCatalogCmd(),
+		newHistoryCmd(),
 	)
 	return root
 }

@@ -310,18 +310,8 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	}
 	short, last, change := parts[0], parts[1], strings.TrimSpace(parts[2])
 	kind, _, _ := strings.Cut(change, " ")
-	switch kind {
-	case changeInstall, changeRemove, changeUndo, changeAdd, changeForget, changeGit:
-	case changeSetup:
-		return nil, fmt.Errorf("%w: the setup has no change yet", ErrCannotUndo)
-	case changeSave:
-		return nil, fmt.Errorf("%w: the last change saved your own edits, and Lodge does not take those back", ErrCannotUndo)
-	case changeSync:
-		return nil, fmt.Errorf("%w: the last change put the changes of two computers together, and Lodge does not take that apart", ErrCannotUndo)
-	case changeRefresh:
-		return nil, fmt.Errorf("%w: the last change wrote Lodge's own files again and left your choices as they were", ErrCannotUndo)
-	default:
-		return nil, fmt.Errorf("%w: Lodge did not make the last commit in your setup repo (%s %s)", ErrCannotUndo, short, last)
+	if err := undoRefusal(kind, short, last); err != nil {
+		return nil, err
 	}
 	cat, err := loadCatalog()
 	if err != nil {

@@ -429,7 +429,7 @@ func TestAChezmoiSettingThatDoesNotFitStopsEveryCommand(t *testing.T) {
 	p.ok("setup")
 	p.write(".config/chezmoi/chezmoi.toml", "[git]\nautoCommit = true\n")
 	before := p.snapshot()
-	for _, args := range [][]string{{"status"}, {"install", "bat"}, {"save"}, {"undo"}, {"apply"}, {"setup"}, {"git"}, {"git", "--aliases", "on"}, {"check"}, {"catalog"}} {
+	for _, args := range [][]string{{"status"}, {"install", "bat"}, {"save"}, {"undo"}, {"apply"}, {"setup"}, {"git"}, {"git", "--aliases", "on"}, {"check"}, {"catalog"}, {"history"}} {
 		_, stderr := p.fails(args...)
 		mustSay(t, "lodge "+strings.Join(args, " "), stderr, "git.autoCommit is on", "Lodge changes no setting of yours")
 	}

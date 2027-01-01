@@ -44,11 +44,12 @@ func (m *Main) change(title, key string, call func(ctx context.Context) (*lodge.
 	var res *lodge.Result
 	var callErr error
 	var snap snapshot
+	changes := m.changes
 	m.jobs.Enqueue(&frostui.Job{
 		Title: title, Source: jobSource, Key: key, Unstoppable: true,
 		Run: func(ctx context.Context, _ *frostui.Progress) error {
 			res, callErr = call(ctx)
-			snap = load(ctx, m.eng)
+			snap = load(ctx, m.eng, changes)
 			if errors.Is(callErr, lodge.ErrNoChange) {
 				// Nothing to change is not a failure: the setup already is
 				// as the person asked.

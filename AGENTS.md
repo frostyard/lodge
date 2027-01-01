@@ -7,15 +7,16 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 12 commands work (`lodge setup`,
+**State:** pre-release. The engine and 13 commands work (`lodge setup`,
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
-`undo`, `apply`, `sync`), for
+`undo`, `history`, `apply`, `sync`), for
 the 26 tools of the catalog and for any other tool that Homebrew or mise has.
 The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
-Shell and Git (the Git settings, the check of the shell) and Your files
-(keep a file, take one out); its History page is intent
-([window spec](docs/specs/lodge-window.md)).
+Shell and Git (the Git settings, the check of the shell), Your files
+(keep a file, take one out) and History (the changes, undo for the
+newest) ([window spec](docs/specs/lodge-window.md)). It has no package
+yet.
 Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
@@ -99,6 +100,10 @@ design doc as intent.
     the computer: it gives the window `cannedCheck`
     (`internal/window/shell_test.go`), or a dry run.
   - Only `Main.Replace` passes `ReplaceExisting`, after its question.
+  - `History` and `Undo` decide with one function what an undo reverses
+    (`undoRefusal` in `lodge/history.go`): a new kind of change gets its
+    case there, and the window's History page offers undo only when
+    `History.CannotUndo` is empty.
   - The window's words name a button, never a `lodge` command: `said.go`
     and `explain.go` write them, and `cmd/lodge/output.go` stays the
     command's.
