@@ -74,7 +74,7 @@ func TestSetupOnAnEmptyHomeWritesLodgesEntries(t *testing.T) {
 	if h.head() != head || strings.Contains(h.read(".config/lodge/Brewfile"), "bat") {
 		t.Fatal("a refused Setup changed the setup that was there")
 	}
-	if _, err := newHome(t).Setup(t.Context(), lodge.SetupOptions{From: "/no/such/repo", Tools: []string{"bat"}}); err == nil || !strings.Contains(err.Error(), "not both") {
+	if _, err := newHome(t).Setup(t.Context(), lodge.SetupOptions{From: "/no/such/repo", Tools: []string{"bat"}}); err == nil || !strings.Contains(err.Error(), "or leave out the repo") {
 		t.Fatalf("Setup with a repo and tools: %v, want a refusal", err)
 	}
 }

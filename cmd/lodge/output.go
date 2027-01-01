@@ -71,13 +71,13 @@ func explain(err error, res *sdk.Result) error {
 	var advice string
 	switch {
 	case errors.As(err, &shell) && shell.Yours && shell.TimedOut:
-		advice = "A line of your startup files waits for something. Open a new terminal: it takes as long to show its prompt"
+		advice = "A line of your startup files waits for something. Open a new terminal: it takes that long to show its prompt"
 	case errors.As(err, &shell) && shell.Yours:
-		advice = "A line of your startup files ends the shell, or hands it to another program, before the files are through. Lodge reads a shell that gets to their end"
+		advice = "A line of your startup files ends the shell, or hands it to another program, before the files are through. Lodge can read a shell only when it gets to the end of those files"
 	case errors.Is(err, sdk.ErrNotApplied):
 		advice = "`lodge status` shows what differs, and `lodge apply` brings this computer in line"
 	case errors.As(err, &diverged) && len(diverged.Files) > 0:
-		advice = "Change those lines here so that both computers have the same, `lodge save`, and run this again"
+		advice = "Change those lines here so that both computers have the same lines, run `lodge save`, and run this again"
 		if synced {
 			advice += fmt.Sprintf(". In your setup repo, `git diff HEAD origin/%s` shows both versions", res.Sync.Branch)
 		}
@@ -88,7 +88,7 @@ func explain(err error, res *sdk.Result) error {
 	case errors.Is(err, sdk.ErrNoRemote):
 		advice = "`lodge sync --to <address>` keeps it in a Git repo that you made for it, such as a new private repo on GitHub"
 	case errors.Is(err, sdk.ErrUnsaved):
-		advice = "`lodge save` records them, then run this again"
+		advice = "Run `lodge save` to record them, then run this again"
 	case errors.As(err, &notHere) && notHere.With != "":
 		advice = fmt.Sprintf("`lodge add %s` keeps the copy that is here, and `lodge status` lists what is here", notHere.Tool)
 	case errors.As(err, &notHere):
@@ -104,7 +104,7 @@ func explain(err error, res *sdk.Result) error {
 	case errors.As(err, &secret):
 		advice = "A setup repo can be public: keep a secret in a password manager"
 	case errors.As(err, &conflict):
-		advice = "`lodge setup --replace` writes over them, after it kept a copy of each"
+		advice = "`lodge setup --replace` writes over them, and it keeps a copy of each first"
 	case errors.As(err, &config):
 		advice = "Lodge changes no setting of yours: change these in your chezmoi configuration"
 	case errors.Is(err, sdk.ErrNoSetup):
@@ -411,10 +411,10 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 		fmt.Fprintf(&b, "Kept a copy of %s at %s\n", inHome(backup.Path), tilde(home, backup.Copy))
 	}
 	if len(res.Unsaved) > 0 {
-		fmt.Fprintf(&b, "Left as it is, because it has edits of yours: %s. `lodge save` keeps them in your setup.\n", inHomeList(res.Unsaved))
+		fmt.Fprintf(&b, "Left unchanged, because of edits of yours: %s. `lodge save` keeps them in your setup.\n", inHomeList(res.Unsaved))
 	}
 	if len(res.Missing) > 0 {
-		fmt.Fprintf(&b, "Not brought back, because it is gone from this computer: %s. `lodge setup --replace` brings it back.\n", inHomeList(res.Missing))
+		fmt.Fprintf(&b, "Gone from this computer, and not brought back: %s. `lodge setup --replace` brings back what is gone.\n", inHomeList(res.Missing))
 	}
 	if len(res.NotInstalled) > 0 {
 		fmt.Fprintf(&b, "Still not installed: %s. The install script ran and did not install %s; what it printed says why. `lodge apply` tries again.\n",
@@ -488,9 +488,9 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	section("These files of yours are gone from this computer:", paths(st.Missing),
 		"`lodge setup --replace` brings them back.")
 	section("These files are Lodge's, and someone changed them by hand:", paths(st.Edited),
-		"`lodge setup --replace` writes Lodge's version back, after it kept a copy of yours.")
+		"`lodge setup --replace` writes Lodge's version back, and it keeps a copy of yours first.")
 	section("These files are in the way. Lodge did not write them:", paths(st.Existing),
-		"`lodge setup --replace` writes over them, after it kept a copy of each.")
+		"`lodge setup --replace` writes over them, and it keeps a copy of each first.")
 	var pending []string
 	for _, entry := range st.Pending {
 		if entry == sdk.InstallScript {
@@ -512,7 +512,7 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		notLoaded = append(notLoaded, item)
 	}
 	section("These files no longer load Lodge's part, so its tools are off there:", notLoaded,
-		"Put the lines back, then `lodge save`.")
+		"Put the lines back, then run `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
 		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
 	section("Another release of Lodge wrote these files of your setup repo, and this one writes them differently:", st.Outdated,

@@ -178,7 +178,7 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		for line := range strings.Lines(sdk.Entry(".bashrc")) {
 			b.WriteString("    " + strings.TrimRight(line, "\n") + "\n")
 		}
-		b.WriteString("Put the line back, then `lodge save`.\n")
+		b.WriteString("Put the line back, then run `lodge save`.\n")
 	case rep.DryRun:
 		b.WriteString("Dry run: no shell was started.\n")
 		b.WriteString("Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n")
@@ -200,7 +200,7 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 	}
 
 	if len(rep.Clashes) > 0 {
-		b.WriteString("\nYour shell has these another way than the tool set them up:\n")
+		b.WriteString("\nYour shell does not have these as the tool set them up:\n")
 		var rows [][2]string
 		for _, c := range rep.Clashes {
 			name, line := clashLine(c)

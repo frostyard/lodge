@@ -22,7 +22,7 @@ Your setup can hold your name and email address for Git, and two sets of
 settings that come with Lodge: short aliases such as "git st", and defaults
 such as "main" as the branch of a new repo. Each set is on or off as a
 whole. A tool of your setup can bring settings too: git-delta shows diffs,
-and gh signs Git in to GitHub once you ran "gh auth login".
+and gh signs Git in to GitHub once you have run "gh auth login".
 
 Lodge writes all of these to ~/.config/lodge/gitconfig, which the first
 line of your ~/.gitconfig includes. A line of your own in ~/.gitconfig

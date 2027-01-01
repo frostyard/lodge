@@ -258,7 +258,7 @@ func TestToolsNeedsASetup(t *testing.T) {
 	p.look()
 	tt := p.window()
 	p.open(tt, "tools")
-	hasAll(t, tt, "There is no setup here yet", "Tools are chosen in a setup.")
+	hasAll(t, tt, "There is no setup here yet", "You choose tools in a setup.")
 	hasNone(t, tt, "Any other tool")
 	click(t, tt, "Go to Home")
 	tt.Frame()

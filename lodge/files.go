@@ -258,7 +258,7 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 		return nil, fmt.Errorf("~/%s has permissions %04o: Lodge keeps a file in ~/.ssh only when no one else can read it (0600)", rel, mode)
 	}
 	if info.Size() > maxFileSize {
-		return nil, fmt.Errorf("~/%s has %d bytes: Lodge keeps settings files of at most %d", rel, info.Size(), maxFileSize)
+		return nil, fmt.Errorf("~/%s has %d bytes: Lodge keeps settings files of at most %d bytes", rel, info.Size(), maxFileSize)
 	}
 
 	if err := c.scan(ctx, rel); err != nil {

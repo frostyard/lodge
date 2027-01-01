@@ -153,7 +153,7 @@ bind -m emacs -x '"\C-t": fzf-file-widget'`)
 	stdout, _ = p.ok("check")
 	mustSay(t, "check without Lodge's line", stdout,
 		"~/.bashrc does not load Lodge's part, so your shell has nothing of your setup's tools.\n",
-		"    "+strings.TrimSpace(entry)+"\n", "Put the line back, then `lodge save`.\n")
+		"    "+strings.TrimSpace(entry)+"\n", "Put the line back, then run `lodge save`.\n")
 
 	// Lodge's lines on this computer are not the setup's.
 	p.write(".bashrc", entry)

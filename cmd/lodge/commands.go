@@ -33,7 +33,7 @@ const noScanFlag = "no-scan"
 
 // withNoScan gives cmd the --no-scan flag.
 func withNoScan(cmd *cobra.Command) *cobra.Command {
-	cmd.Flags().Bool(noScanFlag, false, "do not scan your files for secrets; for a file in which the scan found something that is not one")
+	cmd.Flags().Bool(noScanFlag, false, "do not scan your files for secrets; use it for a file in which the scan found something that is not a secret")
 	return cmd
 }
 
@@ -50,13 +50,13 @@ A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
 defaults, which "lodge git" shows.
 
-Lodge puts one entry at the top of ~/.bashrc and of ~/.gitconfig that loads
-its own files; everything else in those files stays yours. It keeps a copy
+At the top of ~/.bashrc and of ~/.gitconfig, Lodge puts one entry that loads
+Lodge's files; everything else in those files stays yours. It keeps a copy
 of each file before it changes it.
 
 On a computer that has a setup, "lodge setup" applies it again. A file that
-is in the way stops the setup; --replace lets Lodge write over it, after it
-kept a copy.`,
+is in the way stops the setup; --replace lets Lodge write over it, and Lodge
+keeps a copy first.`,
 		Example: `  lodge setup --starter
   lodge setup --starter --tools node,jq
   lodge setup --tools bat,zoxide
@@ -96,10 +96,10 @@ func newStatusCmd() *cobra.Command {
 of yours that are not saved, files that are gone or in the way, and changes
 that this computer does not have yet.
 
-It also lists the tools that Homebrew installed and that mise's own config
-asks for when your setup does not have them, and the second copies of your
+It also lists the tools that Homebrew installed or that mise's own config
+asks for, when your setup does not have them, and the second copies of your
 setup's tools. Those do not make the computer differ from your setup:
-"lodge add <tool>" keeps one. It changes nothing.`,
+"lodge add <tool>" keeps one. "lodge status" changes nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
@@ -129,8 +129,9 @@ A tool from Lodge's catalog comes with its settings. Any other tool that
 Homebrew or mise has works too, without settings: Lodge asks them for the
 name. Homebrew installs everyday tools and mise installs languages.
 
---with names the installer yourself, and Lodge remembers it. For a tool that
-is already in your setup, --with and --version change how it is installed.`,
+With --with you name the installer yourself, and Lodge remembers it. For a
+tool that is already in your setup, --with and --version change how it is
+installed.`,
 		Example: `  lodge install starship
   lodge install ripgrep
   lodge install node --version 22
@@ -187,8 +188,8 @@ func newAddCmd() *cobra.Command {
 	var opts sdk.AddOptions
 	cmd := &cobra.Command{
 		Use:   "add <tool or file>",
-		Short: "Keep a tool or a file that is already here in your setup",
-		Long: `Keep something that is on this computer already in your setup, so the next
+		Short: "Keep in your setup a tool or a file that is already here",
+		Long: `Keep in your setup something that is already on this computer, so the next
 computer gets it.
 
 A tool stays with the installer that holds it: Homebrew when it installed
@@ -232,7 +233,7 @@ For a tool that is not installed yet, use "lodge install".`,
 				return failure(err, nil)
 			}
 			if _, statErr := os.Lstat(file); statErr != nil && isQualifiedTool(asked) {
-				return failure(fmt.Errorf("there is no file at %s, and Lodge does not take a formula from a tap or a mise tool that is named by its backend yet", asked), nil)
+				return failure(fmt.Errorf("there is no file at %s, and Lodge does not yet take a formula from a tap or a mise tool that is named by its backend", asked), nil)
 			}
 			res, err := c.AddFile(cmd.Context(), file)
 			return finish(cmd, c, res, err, addHeadline)

@@ -537,7 +537,7 @@ func TestExplainNamesTheNextStep(t *testing.T) {
 		{"the repo did not take the changes", &lodge.SendError{Remote: "the repo", Err: errors.New("rejected")}, nil, "rejected", "Sync tries again"},
 		{"a secret in a file", &lodge.SecretFileError{Path: ".bashrc", Found: "line 3: a token"}, nil, "line 3: a token", "Take the secret out"},
 		{"a change that was saved and not applied", &lodge.CommandError{Program: "chezmoi", Args: []string{"apply"}, Err: errors.New("exit status 1")}, saved,
-			"The change is saved in your setup repo (0123456)", "Bring in line tries again."},
+			"The change is saved in your setup repo (0123456)", "Try again with Bring in line."},
 		{"a sync that received and did not apply", errors.New("the script failed"),
 			&lodge.Result{Sync: &lodge.SyncReport{Remote: "the repo", Received: []lodge.Change{{Subject: "Install fzf"}}}},
 			"The changes from the repo are in your setup repo", "Sync then sends your changes"},

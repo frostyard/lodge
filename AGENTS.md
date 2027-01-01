@@ -299,8 +299,8 @@ design doc as intent.
   without Starship, fzf, direnv, Atuin and zoxide, and so in GitHub's CI.
   A fourth, `TestCatalogToolsHaveTheInstallersOwnNames`, asks the real
   Homebrew and mise for every entry's name, and skips without them.
-  Before a change to a `.bash` file, `keys` or `order` merges, or a new
-  entry, run them on a
+  Before a new entry merges, or a change to a `.bash` file, `keys` or
+  `order`, run them on a
   computer that has the programs, and record the versions in the design's
   [table](docs/design/overview.md#what-the-prototypes-showed):
 
@@ -358,7 +358,7 @@ design doc as intent.
   that they wrap the function of `mise activate`; a part that must load
   after a tool's lines goes before them. The file is Bash that a person's
   interactive shell runs at every start: it starts no program, works under
-  `set -u`, loads twice, and hands each call that it does not stop to
+  `set -u`, can load a second time, and hands each call that it does not stop to
   `__lodge_brew` or `__lodge_mise` with the words unchanged. A flag that
   `mise use` gains goes into rule 66 of the setup repo spec and into the
   table of `TestBrewAndMiseStopForAToolThatLodgeInstallsAnotherWay`. The
