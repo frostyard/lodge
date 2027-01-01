@@ -282,8 +282,9 @@ design doc as intent.
   the gate allows (for example a filled empty `promoted_to`), as the
   `Makefile`, the workflow and the gate's code define them.
 - `mise.toml` and `mise.lock` pin every tool the gate runs except Go (ADR-0043
-  in core); run `mise install` to get those versions. Change a pin only with
-  `mise lock`, in a commit of its own.
+  in core); run `mise install` to get those versions. They also pin svu
+  3.4.1, which only `make bump` runs; CI does not install it. Change a pin
+  only with `mise lock`, in a commit of its own.
 - **A change that users can notice needs a changelog fragment**: 1 file in
   `changelog.d/`, named `<topic>-<8-hex>.md`, as
   [changelog.d/README.md](changelog.d/README.md) defines it. The stream
@@ -359,8 +360,9 @@ baseline B17, rules R1 to R12).
 - **How a release starts:** `make bump` on `main`. It requires the svu that
   `mise.toml` pins, `main` at the commit of `origin/main`, a passing
   `make verify` and a clean tree; then it makes 1 annotated tag and pushes
-  that tag only. **It cannot run yet:** `mise.toml` pins no svu, so
-  `make svu-version-check` fails. The pin is a change of its own (`mise lock`).
+  that tag only. `mise.toml` pins svu 3.4.1, the fleet's. Nobody has run
+  `make bump` yet, so its last two steps, the tag and the push, are checked
+  only as text.
 - **What a tag does:** `.github/workflows/release.yml` runs on a pushed `v*`
   tag: `make tag-check` on the tag's name, `make ci` on the tagged source,
   then GoReleaser Pro (`.goreleaser.yaml`: the linux amd64 and arm64 archives
@@ -369,8 +371,8 @@ baseline B17, rules R1 to R12).
   the formulae `chezmoi` and `mise`. There is no Debian package, no rolling
   `dev` prerelease and no release notes from `changelog.d/` yet.
 - **What a release needs first, and does not have:** a public repository
-  (the cask names the archives by their GitHub address), the svu pin, and
-  the secret `HOMEBREW_TAP_TOKEN`, which is not known to be there. The
+  (the cask names the archives by their GitHub address), and the secret
+  `HOMEBREW_TAP_TOKEN`, which is not known to be there. The
   repository has `GORELEASER_KEY`: the release-config run of pull request
   15 used it.
 - **The release configuration is checked by a workflow, not by `make ci`.**

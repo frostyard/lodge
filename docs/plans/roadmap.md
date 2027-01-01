@@ -145,9 +145,9 @@ that can be seen working. Sizes are relative.
   that checks the release configuration. Checked on 2027-01-01 (UTC): that
   workflow passed `goreleaser check` and built a snapshot with both
   archives and the cask, in the run of pull request 15 at `c53b1bc`; no tag
-  was made, and `release.yml` has not run. Open, and each the owner's step:
-  the svu pin in `mise.toml` (`mise lock`), without which `make bump`
-  refuses; the secret `HOMEBREW_TAP_TOKEN` for this repository (it has
+  was made, and `release.yml` has not run. `mise.toml` pins svu 3.4.1
+  since 2026-12-31, so `make svu-version-check` passes. Open, and each the
+  owner's step: the secret `HOMEBREW_TAP_TOKEN` for this repository (it has
   `GORELEASER_KEY`: that run used it); a public repository; private
   vulnerability reporting; and the first tag, which opens the tap's first
   pull request. Not built: the rolling `dev` prerelease, and release notes
