@@ -223,39 +223,39 @@ func (m *Main) shellPage() {
 		frostui.CardHeader("You, in Git", "Git writes your name and email address into each commit you make", nil)
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.End), s.Wrap(true)).Children(func() {
 			field("Name", 260, func() {
-				ui.TextInput(m.forms.gitName).Placeholder("Your Name").OnSubmit(m.SaveGitIdentity).Label("Your name for Git")
+				ui.TextInput(m.forms.gitName).Placeholder("Your Name").OnSubmit(m.as("git-identity", m.SaveGitIdentity)).Label("Your name for Git")
 			})
 			field("Email address", 300, func() {
-				ui.TextInput(m.forms.gitEmail).Placeholder("you@example.com").OnSubmit(m.SaveGitIdentity).Label("Your email address for Git")
+				ui.TextInput(m.forms.gitEmail).Placeholder("you@example.com").OnSubmit(m.as("git-identity", m.SaveGitIdentity)).Label("Your email address for Git")
 			})
 			ui.Spacer()
-			frostui.PrimaryButton("Save").Label("Save your name and email for Git").Disabled(func() bool {
+			m.asks("git-identity", frostui.PrimaryButton("Save").Label("Save your name and email for Git").Disabled(func() bool {
 				same := strings.TrimSpace(m.forms.gitName.Get()) == g.Name && strings.TrimSpace(m.forms.gitEmail.Get()) == g.Email
 				return busy || same
-			}).OnClick(m.SaveGitIdentity)
+			}), m.SaveGitIdentity)
 		})
 		frostui.Caption("They go into your setup repo: anyone who can read that repo can read them. An empty field takes one out of your setup.").Style(s.Wrap(true))
 	})
 	frostui.Card().Key("git-sets").Children(func() {
 		aliases := ui.NewSignal(g.Aliases)
-		frostui.SwitchRow("Short Git commands", count(len(g.AliasSet), "short name")+" for Git commands, such as git st for git status", aliases).
-			Disabled(busy).OnChange(func() {
+		m.where("git-aliases", frostui.SwitchRow("Short Git commands", count(len(g.AliasSet), "short name")+" for Git commands, such as git st for git status", aliases)).
+			Disabled(busy).OnChange(m.as("git-aliases", func() {
 			want := aliases.Peek()
 			aliases.Set(g.Aliases)
 			if want != g.Aliases {
 				m.SetGitAliases(want)
 			}
-		})
+		}))
 		frostui.RowDivider()
 		defaults := ui.NewSignal(g.Defaults)
-		frostui.SwitchRow("Git defaults", count(len(g.DefaultSet), "setting")+" that most people want, such as a first branch named main", defaults).
-			Disabled(busy).OnChange(func() {
+		m.where("git-defaults", frostui.SwitchRow("Git defaults", count(len(g.DefaultSet), "setting")+" that most people want, such as a first branch named main", defaults)).
+			Disabled(busy).OnChange(m.as("git-defaults", func() {
 			want := defaults.Peek()
 			defaults.Set(g.Defaults)
 			if want != g.Defaults {
 				m.SetGitDefaults(want)
 			}
-		})
+		}))
 	})
 	onOff := func(on bool) string {
 		if on {

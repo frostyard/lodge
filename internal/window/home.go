@@ -287,7 +287,7 @@ func (m *Main) differenceCard(d difference) {
 				}
 			})
 			if d.Run != nil {
-				frostui.PrimaryButton(d.Action).Disabled(m.jobs.Busy()).OnClick(func() { d.Run(m) })
+				m.asks("home:"+d.ID, frostui.PrimaryButton(d.Action).Disabled(m.jobs.Busy()), func() { d.Run(m) })
 			}
 		})
 		frostui.RowDivider()

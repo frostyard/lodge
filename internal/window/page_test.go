@@ -187,3 +187,83 @@ func TestALongReportLeavesThePageItsRoom(t *testing.T) {
 		t.Errorf("the report at %v covers the page, whose heading is at %v", report.Bounds, home.Bounds)
 	}
 }
+
+// TestTheReportLeavesTheControlThatAskedInView flips the lowest switch
+// that shows on Tools, where the strip of the report takes its room: the
+// page scrolls as little as shows that switch whole above the report, once:
+// it stays where the person scrolls it then, when the window looks again
+// and when the person closes the report.
+func TestTheReportLeavesTheControlThatAskedInView(t *testing.T) {
+	p := newPerson(t)
+	p.setup("bat")
+	p.look()
+	tt := p.window()
+	p.open(tt, "tools")
+	scrollDown(t, tt, "Tools")
+
+	// The lowest switch that shows whole, of a tool that is not in the
+	// setup.
+	tools, err := p.client(false).CatalogTools(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tool string
+	var before ui.AccessInfo
+	for _, c := range tools {
+		a, ok := tt.AccessByRole(ui.RoleSwitch, switchLabel(c.Name))
+		if ok && whole(a) && !a.Checked && (tool == "" || a.Bounds.Y > before.Bounds.Y) {
+			tool, before = c.Name, a
+		}
+	}
+	if tool == "" {
+		t.Fatal("no switch of a tool outside the setup shows whole")
+	}
+
+	tt.ClickAt(before.Bounds.Center())
+	p.done(tt)
+	o := p.m.outcome
+	if o == nil || o.Failed {
+		t.Fatalf("the outcome is %+v, want an install of %s that worked", o, tool)
+	}
+	report := part(t, tt, ui.RoleAlert, o.Title)
+	if !whole(report) {
+		t.Errorf("the report does not show whole: %v of %v", report.Bounds, report.UnclippedBounds)
+	}
+	if report.Bounds.Y > before.Bounds.Y+before.Bounds.H {
+		t.Fatalf("the report at %v is below where the switch of %s was, at %v: this test needs a switch in the strip's room", report.Bounds, tool, before.Bounds)
+	}
+	after := part(t, tt, ui.RoleSwitch, switchLabel(tool))
+	if !after.Checked {
+		t.Errorf("the switch of %s is off after the install", tool)
+	}
+	if !whole(after) {
+		t.Fatalf("the switch of %s does not show whole under the report: %v of %v", tool, after.Bounds, after.UnclippedBounds)
+	}
+	if after.Bounds.Y+after.Bounds.H > report.Bounds.Y {
+		t.Errorf("the report at %v covers the switch of %s at %v", report.Bounds, tool, after.Bounds)
+	}
+	// As little as shows it: the row of the switch ends near the strip.
+	if gap := report.Bounds.Y - (after.Bounds.Y + after.Bounds.H); gap > 2*before.Bounds.H+80 {
+		t.Errorf("the page scrolled further than the switch of %s needs: %v is between it and the report", tool, gap)
+	}
+
+	// The page shows the switch once. Where the person scrolls after
+	// that is theirs, also when the window looks again and draws anew.
+	tt.Scroll(inPage, 0, -5000)
+	tt.Frame()
+	away := part(t, tt, ui.RoleSwitch, switchLabel(tool))
+	if away.UnclippedBounds == after.UnclippedBounds {
+		t.Fatalf("the wheel did not move the page: the switch of %s stays at %v", tool, away.UnclippedBounds)
+	}
+	p.m.Refresh()
+	p.done(tt)
+	if again := part(t, tt, ui.RoleSwitch, switchLabel(tool)); again.UnclippedBounds != away.UnclippedBounds {
+		t.Errorf("looking again moved the switch of %s from %v to %v", tool, away.UnclippedBounds, again.UnclippedBounds)
+	}
+
+	click(t, tt, "Close this message")
+	tt.Frame()
+	if closed := part(t, tt, ui.RoleSwitch, switchLabel(tool)); closed.UnclippedBounds != away.UnclippedBounds {
+		t.Errorf("closing the report moved the switch of %s from %v to %v", tool, away.UnclippedBounds, closed.UnclippedBounds)
+	}
+}

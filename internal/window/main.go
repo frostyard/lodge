@@ -67,6 +67,13 @@ type Main struct {
 
 	// outcome is how the last change ended, or nil.
 	outcome *outcome
+	// asking names the control whose handler runs now, and reveal the
+	// control that asked for the change whose report just came: the page
+	// shows that one whole (Main.where). revealing says that the page
+	// drew that control and asked to show it: the frame that lays it out
+	// ends the request.
+	asking, reveal string
+	revealing      bool
 	// forms holds what the person typed and switched.
 	forms forms
 	// check is what the last check of the shell found, or nil: none was
@@ -236,6 +243,15 @@ func (m *Main) View() {
 			// edge, above the shell's padding of the page, so that a page
 			// opens at its top with that padding above it.
 			top := ui.Box().Style(s.Position(s.Absolute), s.Top(-frostui.SpaceXL), s.Width(0), s.Height(0))
+			// The frame that laid out the control that asked for a change
+			// has scrolled to it. Until then every drawing of the page
+			// asks again: a page draws more than once when a change ends,
+			// and a drawing that is replaced takes its request with it.
+			ui.AfterFrame(func() {
+				if m.revealing {
+					m.reveal, m.revealing = "", false
+				}
+			})
 			first := true
 			ui.DynamicOn(m.shell.Selected, func(id string) {
 				if !first {
@@ -244,6 +260,14 @@ func (m *Main) View() {
 				first = false
 				ui.Dynamic(func() {
 					m.version()
+					// A control that is not on this page is not shown later,
+					// on a page that the person opens then.
+					m.revealing = false
+					defer func() {
+						if !m.revealing {
+							m.reveal = ""
+						}
+					}()
 					for _, p := range pages {
 						if p.nav.ID == id {
 							p.view(m)
