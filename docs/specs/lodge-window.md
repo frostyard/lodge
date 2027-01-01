@@ -11,12 +11,13 @@ the [setup repo spec](setup-repo.md) says what each call does.
 The wording and the layout of a page are not part of the contract. The
 calls are.
 
-**State on 2027-01-01:** the program, the shell and the pages Home, Tools
-and Shell and Git are built. Home shows what `Status` returns, starts a
+**State on 2027-01-01:** the program, the shell and the pages Home, Tools,
+Shell and Git, and Your files are built. Home shows what `Status` returns, starts a
 setup or brings one, and has a button for each difference that a call
 brings in line. Tools installs, removes and keeps a tool. Shell and Git
-changes the Git settings and checks the shell. The other pages and their
-actions are [not built yet](#not-covered-yet).
+changes the Git settings and checks the shell. Your files keeps a file
+and takes one out. The History page is
+[not built yet](#not-covered-yet).
 
 ## Interface
 
@@ -50,7 +51,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Look again | Ctrl+R | Asks the engine about this computer again (rule 2) |
 | Command palette | Ctrl+K | Lists the actions and the pages |
 | Console | Ctrl+J | Opens and closes the console |
-| Go to a page | Alt+1 and up | Shows that page: Home, Tools, Shell and Git |
+| Go to a page | Alt+1 and up | Shows that page: Home, Tools, Shell and Git, Your files |
 
 ### The pages
 
@@ -59,6 +60,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. On a computer without a setup: the two ways to get one |
 | Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for any tool of Homebrew or mise, and the tools that this computer has outside the setup |
 | Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, every key that a tool binds with the tool that has it, and the check of the shell |
+| Your files | built | `Status`, `AddFile`, `RemoveFile`, `Save` | The files of the person's that the setup keeps (`Status.Files`), each with how it stands on this computer, and a field that keeps another |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -118,6 +120,18 @@ bind then names both. After a check they are `ShellReport.Keys`, which
 names the tool that loads later. The page shows a check's findings until
 the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
 `NotLoaded`.
+
+Your files' controls, and the call that each makes:
+
+| Control | Where | Call |
+| --- | --- | --- |
+| Save your edits | The page's header, when `Unsaved` has an entry | `Save` |
+| Take out | A file that does not load Lodge's part | `RemoveFile` |
+| Keep it | The field with a path | `AddFile` with the address typed |
+
+A file of `Unsaved`, `Missing` or `NotLoaded` says so. The two files that
+load Lodge's part (`lodge.Entry`) have no button: the engine refuses to
+take them out.
 
 ## Rules
 
@@ -239,11 +253,23 @@ Homebrew and mise.
     its check starts no shell (`TestADryRunOfShellAndGitChangesNothing`,
     with the real engine).
 
+29. **Your files lists the files of the setup** with how each stands,
+    and offers to take out only a file that does not load Lodge's part
+    (`TestYourFilesListsTheFilesOfTheSetup`,
+    `TestYourFilesSaysHowAFileStands`).
+30. **The page keeps a file and takes one out** as `lodge add` and
+    `lodge remove` do for a file; the file stays on the computer
+    (`TestKeepingAndTakingOutAFile`, with `sameSetup`).
+31. **A file with a secret is not kept**, by its name or by what the scan
+    finds, and nothing changes (`TestAFileWithASecretIsNotKept`).
+32. **A dry run changes nothing from any control of Your files**
+    (`TestADryRunOfYourFilesChangesNothing`).
+
 ## Not covered yet
 
-- The pages Your files and History of the
-  [design](../design/overview.md#the-window), and with them: keep a
-  file, and undo.
+- The History page of the
+  [design](../design/overview.md#the-window), and with it undo.
+- A file chooser: the path of a file to keep is typed.
 - The aliases and functions of the shell: the page lists keys, and Git's
   aliases. A check names an alias or a function only when the person's
   shell has it another way.

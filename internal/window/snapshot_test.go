@@ -126,3 +126,17 @@ func TestShellSnapshot(t *testing.T) {
 	}}
 	picture(t, p, "shell-checked")
 }
+
+// TestFilesSnapshot draws Your files with a file that has an edit.
+func TestFilesSnapshot(t *testing.T) {
+	p := newPerson(t)
+	p.setup("bat")
+	p.write(".config/htop/htoprc", "color_scheme=0\n")
+	if _, err := p.client(false).AddFile(t.Context(), ".config/htop/htoprc"); err != nil {
+		t.Fatal(err)
+	}
+	p.write(".config/htop/htoprc", "color_scheme=6\n")
+	p.look()
+	p.m.shell.Select("files")
+	picture(t, p, "files")
+}

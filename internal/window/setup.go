@@ -38,6 +38,8 @@ type forms struct {
 	// aliasList, defaultList and toolGitList say whether each list of Git
 	// settings is open.
 	aliasList, defaultList, toolGitList *ui.Signal[bool]
+	// file is the path of a file to keep in the setup.
+	file *ui.Signal[string]
 }
 
 func newForms() forms {
@@ -47,6 +49,7 @@ func newForms() forms {
 		toolWith: ui.NewSignal(0), others: ui.NewSignal(false),
 		gitName: ui.NewSignal(""), gitEmail: ui.NewSignal(""),
 		aliasList: ui.NewSignal(false), defaultList: ui.NewSignal(false), toolGitList: ui.NewSignal(false),
+		file: ui.NewSignal(""),
 	}
 }
 
