@@ -63,6 +63,11 @@ type Main struct {
 	snap snapshot
 	rev  *ui.Signal[uint64]
 
+	// outcome is how the last change ended, or nil.
+	outcome *outcome
+	// forms holds what the person typed and switched.
+	forms forms
+
 	// toaster shows a toast in the window; toasts holds the ones that came
 	// before the window drew, and the tests read them.
 	toaster func(ui.Toast)
@@ -91,7 +96,7 @@ var pages = []page{
 // script writes.
 func NewMain(eng Engine, console *frostui.Console, post func(func()), opts Options) *Main {
 	console.SetNotify(frostui.NewWaker(post, 60*time.Millisecond).Wake)
-	m := &Main{eng: eng, opts: opts, console: console, jobs: frostui.NewJobs(post, console), rev: ui.NewSignal[uint64](0)}
+	m := &Main{eng: eng, opts: opts, console: console, jobs: frostui.NewJobs(post, console), rev: ui.NewSignal[uint64](0), forms: newForms()}
 	m.shell.Brand = frostui.Brand{Name: DisplayName, Tagline: "Your terminal setup", Logo: ui.MustParseSVG(logoSVG)}
 	m.shell.Select(pages[0].nav.ID)
 	m.shell.Dialogs = &m.dialogs
@@ -189,6 +194,7 @@ func (m *Main) View() {
 			ui.DynamicOn(m.shell.Selected, func(id string) {
 				ui.Dynamic(func() {
 					m.version()
+					m.outcomeCard()
 					for _, p := range pages {
 						if p.nav.ID == id {
 							p.view(m)

@@ -24,6 +24,11 @@ type difference struct {
 	Title, Note string
 	// Items are the files, tools or changes.
 	Items []item
+	// Action labels the button that brings it in line, and Run is what the
+	// button does. A difference that only the person can deal with has
+	// none.
+	Action string
+	Run    func(m *Main)
 }
 
 // item is one line of a difference.
@@ -50,6 +55,9 @@ func paths(rels []string) []item {
 	return out
 }
 
+// applyLabel is the button that brings this computer in line.
+const applyLabel = "Bring in line"
+
 // differences lists how this computer differs from the setup, in the order
 // a person deals with them: the lists of Status that count for Clean. It
 // is empty for a computer that matches, and for no status.
@@ -64,17 +72,21 @@ func differences(st *lodge.Status) []difference {
 		}
 	}
 	add(difference{ID: "unsaved", Icon: "document-edit", Items: paths(st.Unsaved),
-		Title: "You edited these files, and the edits are not saved",
-		Note:  "`lodge save` keeps them in your setup."})
+		Title:  "You edited these files, and the edits are not saved",
+		Note:   "Save keeps them in your setup, so your other computers get them.",
+		Action: "Save your edits", Run: (*Main).Save})
 	add(difference{ID: "missing", Icon: "edit-delete", Items: paths(st.Missing),
-		Title: "These files of yours are gone from this computer",
-		Note:  "`lodge setup --replace` brings them back."})
+		Title:  "These files of yours are gone from this computer",
+		Note:   "Lodge can bring them back from your setup.",
+		Action: "Bring them back", Run: (*Main).Replace})
 	add(difference{ID: "edited", Icon: "dialog-warning", Items: paths(st.Edited),
-		Title: "These files are Lodge's, and someone changed them by hand",
-		Note:  "`lodge setup --replace` writes Lodge's version back, after it kept a copy of yours."})
+		Title:  "These files are Lodge's, and someone changed them by hand",
+		Note:   "Lodge can write its version back, after it kept a copy of yours.",
+		Action: "Write Lodge's version", Run: (*Main).Replace})
 	add(difference{ID: "existing", Icon: "dialog-warning", Items: paths(st.Existing),
-		Title: "These files are in the way. Lodge did not write them",
-		Note:  "`lodge setup --replace` writes over them, after it kept a copy of each."})
+		Title:  "These files are in the way. Lodge did not write them",
+		Note:   "Lodge can write over them, after it kept a copy of each.",
+		Action: "Write over them", Run: (*Main).Replace})
 	var pending []item
 	for _, entry := range st.Pending {
 		if entry == lodge.InstallScript {
@@ -84,24 +96,27 @@ func differences(st *lodge.Status) []difference {
 		pending = append(pending, item{Text: inHome(entry)})
 	}
 	add(difference{ID: "pending", Icon: "folder-download", Items: pending,
-		Title: "Your setup has changes that this computer does not have yet",
-		Note:  "`lodge apply` brings this computer in line."})
+		Title:  "Your setup has changes that this computer does not have yet",
+		Note:   "Lodge writes the files and runs the install script.",
+		Action: applyLabel, Run: (*Main).Apply})
 	add(difference{ID: "not-installed", Icon: "system-software-install", Items: items(withInstaller(st.NotInstalled)),
-		Title: "These tools of your setup are not installed on this computer",
-		Note:  fmt.Sprintf("`lodge apply` installs %s.", itOrThem(len(st.NotInstalled)))})
+		Title:  "These tools of your setup are not installed on this computer",
+		Note:   fmt.Sprintf("Lodge runs the install script again, which installs %s.", itOrThem(len(st.NotInstalled))),
+		Action: applyLabel, Run: (*Main).Apply})
 	var notLoaded []item
 	for _, rel := range st.NotLoaded {
 		notLoaded = append(notLoaded, item{Text: inHome(rel) + " needs this at its top:", Code: strings.TrimRight(lodge.Entry(rel), "\n")})
 	}
 	add(difference{ID: "not-loaded", Icon: "dialog-warning", Items: notLoaded,
 		Title: "These files no longer load Lodge's part, so its tools are off there",
-		Note:  "Put the lines back, then `lodge save`."})
+		Note:  "Put the lines back in the file, then save your edits."})
 	add(difference{ID: "uncommitted", Icon: "dialog-warning", Items: items(st.Uncommitted),
 		Title: "Your setup repo has changes that are not committed",
 		Note:  "Commit or revert them in your setup repo. Lodge makes no change until then."})
 	add(difference{ID: "outdated", Icon: "view-refresh", Items: items(st.Outdated),
-		Title: "Another release of Lodge wrote these files of your setup repo, and this one writes them differently",
-		Note:  "`lodge apply` writes them again from your choices."})
+		Title:  "Another release of Lodge wrote these files of your setup repo, and this one writes them differently",
+		Note:   "Lodge writes them again from your choices, as one change.",
+		Action: applyLabel, Run: (*Main).Apply})
 	return out
 }
 
@@ -123,8 +138,9 @@ func extras(st *lodge.Status) []difference {
 		unsent = append(unsent, item{Text: ch.Subject})
 	}
 	add(difference{ID: "unsent", Icon: "send-to", Items: unsent,
-		Title: fmt.Sprintf("These changes are not at %s yet", st.Remote),
-		Note:  "`lodge sync` sends them."})
+		Title:  fmt.Sprintf("These changes are not at %s yet", st.Remote),
+		Note:   "Sync sends them, and brings what your other computers changed.",
+		Action: "Sync", Run: func(m *Main) { m.Sync("") }})
 	installers := map[string]string{}
 	for _, t := range st.Tools {
 		installers[t.Name] = t.Installer
@@ -149,7 +165,7 @@ func extras(st *lodge.Status) []difference {
 	}
 	add(difference{ID: "not-in-setup", Icon: "list-add", Items: keepable,
 		Title: "On this computer and not in your setup",
-		Note:  "`lodge add <tool>` keeps one in your setup."})
+		Note:  "Each is installed here, and your other computers do not get it."})
 	add(difference{ID: "not-taken", Icon: "dialog-information", Items: others,
 		Title: "Lodge does not take these yet, so they stay outside your setup",
 		Note:  "They are formulae from a tap, or mise tools that are named by their backend."})
@@ -194,7 +210,11 @@ func copyAdvice(c lodge.SecondCopy) string {
 func (m *Main) homePage() {
 	summary, _ := m.summary()
 	frostui.PageHeader("Home", summary, func() {
-		frostui.LabeledButton("view-refresh", "Look again", false).Disabled(m.jobs.Busy()).OnClick(m.Refresh)
+		busy := m.jobs.Busy()
+		if st := m.snap.Status; st != nil && st.Remote != "" {
+			frostui.LabeledButton("emblem-synchronizing", "Sync", false).Disabled(busy).OnClick(func() { m.Sync("") })
+		}
+		frostui.LabeledButton("view-refresh", "Look again", false).Disabled(busy).OnClick(m.Refresh)
 	})
 	switch {
 	case !m.snap.Loaded:
@@ -204,10 +224,7 @@ func (m *Main) homePage() {
 		m.readProblem(m.snap.Err)
 		return
 	case !m.snap.HasSetup:
-		frostui.Card().Children(func() {
-			frostui.Empty("go-home", "There is no setup here yet",
-				"`lodge setup` starts one, and `lodge setup <repo>` brings yours to this computer.")
-		})
+		m.setupCards()
 		return
 	}
 	st := m.snap.Status
@@ -222,13 +239,17 @@ func (m *Main) homePage() {
 		frostui.Banner(frostui.Success, "object-select", "This computer matches your setup.", "", nil, nil)
 	}
 	for _, d := range diffs {
-		differenceCard(d)
+		m.differenceCard(d)
 	}
-	if more := extras(st); len(more) > 0 {
+	more := extras(st)
+	if len(more) > 0 || st.Remote == "" {
 		frostui.SectionHeader(frostui.SectionHead{Title: "Also on this computer", Note: "None of these is a difference from your setup", Quiet: true})
-		for _, d := range more {
-			differenceCard(d)
-		}
+	}
+	if st.Remote == "" {
+		m.firstSyncCard()
+	}
+	for _, d := range more {
+		m.differenceCard(d)
 	}
 }
 
@@ -255,7 +276,7 @@ func sentNote(st *lodge.Status) string {
 
 // differenceCard draws one difference: what it is, what brings it in
 // line, and its items.
-func differenceCard(d difference) {
+func (m *Main) differenceCard(d difference) {
 	frostui.Card().Key(d.ID).Role(ui.RoleGroup).Label(d.Title).Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
 			frostui.IconTile(d.Icon, frostui.Neutral, 32)
@@ -265,6 +286,9 @@ func differenceCard(d difference) {
 					frostui.Muted(d.Note).Style(s.Wrap(true))
 				}
 			})
+			if d.Run != nil {
+				frostui.PrimaryButton(d.Action).Disabled(m.jobs.Busy()).OnClick(func() { d.Run(m) })
+			}
 		})
 		frostui.RowDivider()
 		ui.Column().Style(s.Gap(frostui.SpaceS), s.Align(s.Stretch)).Children(func() {

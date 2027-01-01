@@ -14,7 +14,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 Order of work: [roadmap](../plans/roadmap.md).
 
 **State on 2027-01-01:** the engine and 12 commands are built, and the
-window has its shell and a read-only Home page. The catalog
+window has its shell and its Home page, with the actions of Home. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -461,7 +461,7 @@ package as the command, so it can do nothing the command cannot
 
 | Page | State | What is there |
 | --- | --- | --- |
-| Home | built, read-only | What is different on this computer, with a choice for each |
+| Home | built | What is different on this computer, with a choice for each |
 | Tools | intent | The catalog, with switches, and who installs each tool |
 | Shell and Git | intent | Options, and a list of every key and alias with its owner |
 | Your files | intent | Files the person owns, with edits waiting to be saved |
@@ -469,8 +469,16 @@ package as the command, so it can do nothing the command cannot
 
 **Built:** the program `lodge-window`, frostui's command-center shell (top
 bar with a command palette, rail, console, status bar) and Home. Home shows
-each list of `Status` that has an entry, and changes nothing yet: it names
-the command that does each choice.
+each list of `Status` that has an entry, with a button for each that a call
+brings in line: save, apply, sync, and write the files again. On a computer
+without a setup it starts one or brings one from a Git repo. Lodge writes
+over a file only after a question that lists the files.
+
+**A change.** A button makes one call of the engine, as a job that cannot
+be stopped; the window does not close while it runs. The job then asks the
+engine about the computer again, and a message above the page says what the
+call did or why it failed, with the next step. The words are the window's
+own: they name a button where the command's text names a command.
 
 **How it works.** `internal/window` keeps one state: the shell, a job
 queue, a console and a snapshot of what the engine last said. Every call of

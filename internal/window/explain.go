@@ -1,0 +1,98 @@
+package window
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/frostyard/lodge/lodge"
+)
+
+// explain writes an error of the engine for a person, and what they can do
+// next in the window. res is what the call returned with the error, or
+// nil: a call that returns a result with a commit and an error saved its
+// change in the setup repo, but did not bring this computer in line.
+func explain(err error, res *lodge.Result) (text, advice string) {
+	var send *lodge.SendError
+	synced := res != nil && res.Sync != nil
+	// A sync that failed after it received changes failed in the apply,
+	// unless the sending failed.
+	received := synced && len(res.Sync.Received) > 0 && !res.DryRun && !errors.As(err, &send)
+	saved := res != nil && !synced && res.Commit != "" && !res.DryRun
+	text = err.Error()
+	// A program's failure starts with the program's name, as it is typed.
+	var command *lodge.CommandError
+	if !errors.As(err, &command) {
+		text = sentence(text)
+	}
+	switch {
+	case received:
+		text = fmt.Sprintf("The changes from %s are in your setup repo, but this computer is not in line with them yet: %s", res.Sync.Remote, text)
+	case saved:
+		text = fmt.Sprintf("The change is saved in your setup repo (%s), but this computer is not in line with it yet: %s", short(res.Commit), text)
+	}
+	var conflict *lodge.ConflictError
+	var secret *lodge.SecretFileError
+	var config *lodge.ConfigError
+	var unknown *lodge.UnknownToolError
+	var missing *lodge.MissingProgramError
+	var notHere *lodge.NotInstalledError
+	var diverged *lodge.DivergedError
+	switch {
+	case errors.Is(err, lodge.ErrLocked):
+		advice = "The lodge command in a terminal, or a second window, is at work. Try again when it is done."
+	case errors.As(err, &diverged) && len(diverged.Files) > 0:
+		advice = "Change those lines here so that both computers have the same, save your edits, and sync again."
+	case errors.As(err, &diverged):
+		advice = "Make the same choice here that the other computer made, and sync again."
+	case errors.As(err, &send):
+		advice = "Your changes are still in your setup repo: Sync tries again."
+	case errors.Is(err, lodge.ErrNoRemote):
+		advice = "Give the address of a Git repo that you made for your setup, such as a new private repo on GitHub."
+	case errors.Is(err, lodge.ErrUnsaved):
+		advice = "Save your edits first, then sync again."
+	case errors.As(err, &notHere):
+		advice = "Install it from the Tools page, which also puts it in your setup."
+	case errors.As(err, &missing) && missing.Program == "chezmoi":
+		advice = "`brew install chezmoi` installs it. Then look again."
+	case errors.As(err, &missing):
+		advice = fmt.Sprintf("Install %s, then try again.", missing.Program)
+	case errors.As(err, &unknown):
+		advice = "`brew search <word>` and `mise registry` show the names they know."
+	case errors.As(err, &secret) && secret.Found != "":
+		advice = "A setup repo can be public. Take the secret out of the file, then try again."
+	case errors.As(err, &secret):
+		advice = "A setup repo can be public: keep a secret in a password manager."
+	case errors.As(err, &conflict):
+		advice = "These files are as they were. Home lists them, and Lodge writes over one only when you ask it to, after it kept a copy."
+	case errors.As(err, &config):
+		advice = "Lodge changes no setting of yours: change these in your chezmoi configuration."
+	case errors.Is(err, lodge.ErrNoSetup):
+		advice = "Home starts one, or brings yours to this computer."
+	case errors.Is(err, lodge.ErrHasSetup):
+		advice = "Look again: this computer has a setup now."
+	case received:
+		advice = "Bring in line tries again, and Sync then sends your changes."
+	case saved:
+		advice = "Bring in line tries again."
+	default:
+		advice = "The console has what Lodge ran."
+	}
+	return text, advice
+}
+
+// sentence writes s as a sentence: a capital first, a full stop last.
+func sentence(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	if r[0] >= 'a' && r[0] <= 'z' {
+		r[0] -= 'a' - 'A'
+	}
+	switch r[len(r)-1] {
+	case '.', '!', '?', ':', '\n':
+	default:
+		r = append(r, '.')
+	}
+	return string(r)
+}

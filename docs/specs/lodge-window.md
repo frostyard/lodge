@@ -12,9 +12,9 @@ The wording and the layout of a page are not part of the contract. The
 calls are.
 
 **State on 2027-01-01:** the program, the shell and the Home page are
-built. Home shows what `Status` returns and changes nothing. The other
-pages and every action that changes a setup are
-[not built yet](#not-covered-yet).
+built. Home shows what `Status` returns, starts a setup or brings one, and
+has a button for each difference that a call brings in line. The other
+pages and their actions are [not built yet](#not-covered-yet).
 
 ## Interface
 
@@ -38,7 +38,8 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Part | What it shows |
 | --- | --- |
 | Rail | The pages. Home's badge counts the differences |
-| Console | What the install script prints while it runs, and each job's start and end |
+| Console | What the install script prints while it runs, and each job's start and end. It opens when a job fails |
+| Message | How the last change ended, above the page and as a toast: what it did, the change in the setup repo, the copies Lodge kept, or the engine's error with the next step. It stays until the person closes it or asks for the next change |
 | Status bar | The running job, or how this computer compares with the setup; at its end, `Dry run` and the setup repo's folder |
 
 | Action | Key | What it does |
@@ -52,7 +53,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 
 | Page | State | Calls | What is there |
 | --- | --- | --- | --- |
-| Home | built, read-only | `HasSetup`, `Status` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries |
+| Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. On a computer without a setup: the two ways to get one |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -62,6 +63,25 @@ differences, as for `Status.Clean`.
 | --- | --- |
 | Differences | `Unsaved`, `Missing`, `Edited`, `Existing`, `Pending`, `NotInstalled`, `NotLoaded`, `Uncommitted`, `Outdated` |
 | Also on this computer | `Unsent`, `Copies`, `NotInSetup` (the tools that `AddTool` takes, then the others) |
+
+Home's buttons, and the call that each makes:
+
+| Button | Where | Call |
+| --- | --- | --- |
+| Start a setup | A computer without a setup | `Setup` with `Starter` as the switch says, which starts on |
+| Bring it here | A computer without a setup | `Setup` with `From`, the address in the field |
+| Save your edits | `Unsaved` | `Save` |
+| Bring in line | `Pending`, `NotInstalled`, `Outdated` | `Apply` |
+| Bring them back, Write Lodge's version, Write over them | `Missing`, `Edited`, `Existing` | After a question that lists the files of all three: `Setup` with `ReplaceExisting` |
+| Sync | The page's header, when the setup has a repo; `Unsent` | `Sync` |
+| Send it there | A setup without a repo | `Sync` with `To`, the address in the field |
+
+`NotLoaded`, `Uncommitted`, `Copies` and `NotInSetup` have no button here:
+the first three need the person's own hand, and the Tools page will keep a
+tool.
+
+An address is what the person typed without the spaces around it, and
+with the home directory for a leading `~`.
 
 ## Rules
 
@@ -107,15 +127,51 @@ Homebrew and mise.
     to a temporary directory
     (`TestCommandTestsSetTheirEnvironment`).
 
+11. **A change is a job that cannot be stopped**, and the window does
+    not close while one runs. The job asks the engine about this computer
+    again before it ends, whether the call failed or not
+    (`TestBringInLineInstallsAToolThatWasLost`). A second request for the
+    same change while one waits adds no job
+    (`TestAskingTwiceForAChangeQueuesOneJob`).
+12. **The same choices in the window and in the command give the same
+    files.** After a button and after the engine's call, two homes hold
+    the same setup repo and the same files of Lodge's
+    (`sameSetup` in `TestSaveKeepsAnEdit`,
+    `TestStartingASetupFromTheWindow` and
+    `TestSyncSendsASetupAndASecondComputerBringsIt`).
+13. **Lodge writes over a file only after a question** that lists the
+    files. No button but the question's makes a call with
+    `ReplaceExisting`; Cancel makes no call
+    (`TestWritingOverAFileAsksFirst`,
+    `TestCancelingTheQuestionChangesNothing`). A setup that a file stops
+    leaves the file as it was, and Home lists it with the button
+    (`TestAFileInTheWayStopsTheSetupUntilThePersonAllowsIt`).
+14. **A computer without a setup gets one from the window**: the starter
+    setup, an empty one, or the one at an address
+    (`TestStartingASetupFromTheWindow`,
+    `TestAnEmptySetupWhenTheStarterIsOff`,
+    `TestSyncSendsASetupAndASecondComputerBringsIt`).
+15. **Sync works from the window in both directions**: the first sync
+    gives the setup its repo, and a later one receives and sends
+    (`TestSyncSendsASetupAndASecondComputerBringsIt`).
+16. **A change that failed says the engine's error and the next step**,
+    and opens the console (`TestAFailureSaysTheNextStep`,
+    `TestExplainNamesTheNextStep`). `ErrNoChange` is not a failure.
+17. **A dry run changes nothing from any button**, and each message says
+    that it was one (`TestADryRunFromTheWindowChangesNothing`, which
+    compares the home before and after). A new button that changes
+    something goes into that test.
+
 ## Not covered yet
 
-- Every action that changes a setup: apply, save, sync, setup, install,
-  remove, keep, the Git settings and undo. Home names the command that
-  does each.
 - The pages Tools, Shell and Git, Your files and History of the
-  [design](../design/overview.md#the-window).
-- A computer without a setup: the window says that there is none, and
-  starts none.
+  [design](../design/overview.md#the-window), and with them: install,
+  remove and keep a tool, the Git settings, keep a file, the check of the
+  shell, and undo.
+- `Options.SkipSecretScan`: the window always scans.
+- A setup that is brought from a repo asks Git for it with no terminal:
+  a repo that needs a password that no helper or key gives fails, and the
+  window shows Git's error.
 - A desktop entry, an icon in the desktop's theme and a package.
 - The window does not show the commands that the engine runs, only the
   install script's output.

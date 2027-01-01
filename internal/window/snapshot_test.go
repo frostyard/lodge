@@ -58,3 +58,25 @@ func TestHomeSnapshot(t *testing.T) {
 	p.look()
 	picture(t, p, "home")
 }
+
+// TestSetupSnapshot draws Home on a computer without a setup.
+func TestSetupSnapshot(t *testing.T) {
+	p := newPerson(t)
+	p.look()
+	picture(t, p, "no-setup")
+}
+
+// TestOutcomeSnapshot draws Home after a change that worked, and after
+// one that the engine refused.
+func TestOutcomeSnapshot(t *testing.T) {
+	p := newPerson(t)
+	p.setup("bat", "ripgrep")
+	p.write(".bashrc", p.read(".bashrc")+"\nalias ll='ls -l'\n")
+	p.look()
+	p.m.Sync("")
+	p.settle()
+	picture(t, p, "refused")
+	p.m.Save()
+	p.settle()
+	picture(t, p, "saved")
+}
