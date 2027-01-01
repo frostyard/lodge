@@ -3,6 +3,7 @@ package lodge
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -86,6 +87,110 @@ func (c *Client) brewRequested(ctx context.Context) ([]string, error) {
 		return nil, fmt.Errorf("ask Homebrew what it installed: %w", err)
 	}
 	return strings.Fields(out), nil
+}
+
+// brewHolds lists every formula that Homebrew holds on this computer, by
+// its full name: the ones that someone asked for, and the ones that it
+// installed for another formula. The list is empty on a computer without
+// Homebrew.
+func (c *Client) brewHolds(ctx context.Context) ([]string, error) {
+	brew, ok := c.find(Brew)
+	if !ok {
+		return nil, nil
+	}
+	out, err := c.run(ctx, c.home, brewQuestion, brew, "list", "--formula", "--full-name", "-1")
+	if err != nil {
+		return nil, fmt.Errorf("ask Homebrew what it holds: %w", err)
+	}
+	return strings.Fields(out), nil
+}
+
+// miseQuestion is the environment of a question to mise. Without it, mise
+// asks the network for the versions of a tool that is not installed: the
+// question then takes seconds, and fails on a computer that is offline.
+var miseQuestion = []string{"MISE_OFFLINE=1"}
+
+// miseHolds lists the tools that the config files of the home directory
+// ask mise for and that mise has installed, at the version those files
+// ask for. A tool that mise cannot name a version for without the network
+// is not in its answer, and so not in the list. The list is empty on a
+// computer without mise.
+func (c *Client) miseHolds(ctx context.Context) ([]string, error) {
+	mise, ok := c.find(Mise)
+	if !ok {
+		return nil, nil
+	}
+	out, err := c.run(ctx, c.home, miseQuestion, mise, "ls", "--current", "--json")
+	if err != nil {
+		return nil, fmt.Errorf("ask mise what it holds: %w", err)
+	}
+	var listed map[string][]struct {
+		Installed bool `json:"installed"`
+	}
+	if err := json.Unmarshal([]byte(out), &listed); err != nil {
+		return nil, fmt.Errorf("read what mise holds: %w", err)
+	}
+	var held []string
+	for name, versions := range listed {
+		for _, v := range versions {
+			if v.Installed {
+				held = append(held, name)
+				break
+			}
+		}
+	}
+	slices.Sort(held)
+	return held, nil
+}
+
+// notInstalled returns the tools of the setup that their installer does
+// not hold on this computer, in the setup's order. It asks an installer
+// only when the setup takes a tool from it, and it changes nothing.
+//
+// A tool is matched by the name its installer knows it by, as in
+// inventory.
+func (c *Client) notInstalled(ctx context.Context, choices Choices, cat catalog) ([]SetupTool, error) {
+	tools := choices.setupTools(cat)
+	held := map[string][]string{}
+	for _, t := range tools {
+		if _, asked := held[t.Installer]; asked {
+			continue
+		}
+		var err error
+		switch t.Installer {
+		case Brew:
+			held[Brew], err = c.brewHolds(ctx)
+		case Mise:
+			held[Mise], err = c.miseHolds(ctx)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if held[t.Installer] == nil {
+			held[t.Installer] = []string{}
+		}
+	}
+	var missing []SetupTool
+	for _, t := range tools {
+		if !slices.Contains(held[t.Installer], t.Package) {
+			missing = append(missing, t)
+		}
+	}
+	return missing, nil
+}
+
+// missingTools returns what notInstalled returns for the setup as the repo
+// holds it now.
+func (c *Client) missingTools(ctx context.Context) ([]SetupTool, error) {
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
+	choices, err := c.loadChoices(cat)
+	if err != nil {
+		return nil, err
+	}
+	return c.notInstalled(ctx, choices, cat)
 }
 
 // miseAsks reads the tools that mise's own config asks for, with the

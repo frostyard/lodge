@@ -195,9 +195,9 @@ package: they read the catalog only.
 | `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
-| `Apply()` | Writes Lodge's files in the repo again when this Lodge writes them differently (rule 61). Then writes the files to the home directory and runs the install script | `Write Lodge's files again`, when they differed; else none |
+| `Apply()` | Writes Lodge's files in the repo again when this Lodge writes them differently (rule 61). Then writes the files to the home directory and runs the install script, also for a tool that its installer lost (rule 71) | `Write Lodge's files again`, when they differed; else none |
 | `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
-| `Status()` | Compares the home directory with the setup, and lists what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
+| `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
@@ -222,6 +222,7 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `Backups` | The copy of each file that the call changed or replaced |
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
 | `ScriptOutput` | What the install script printed, on both streams |
+| `NotInstalled` | The tools of the setup that their installer still does not hold after the install script ran for them, as in `Status.Tools` (rule 71) |
 | `Sync` | What `Sync` did, or would do in a dry run: the `Remote` address and the `Branch`; `First`, when that repo held no setup yet; the commits `Received` and `Sent`, oldest first, each with its `Commit` and `Subject`; `Combined`, when `Sync` put the changes of both sides together; and `Behind`, in a dry run, when that repo holds changes that this computer does not have |
 | `DryRun` | `true` when the call only checked and reported |
 | `Would` | What a dry run found the call would write: paths relative to the home directory, in order, then `install script` when the script would run |
@@ -265,6 +266,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `NotLoaded` | The person's files that no longer hold Lodge's entry |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
 | `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
+| `NotInstalled` | The tools of the setup that their installer does not hold on this computer, as in `Tools`, in the setup's order (rule 70) |
 | `NotInSetup` | The tools that an installer holds on this computer and that the setup does not have, each with its `Name`, `Installer`, `Version` and `Keepable` (rule 34). They do not count for `Clean`. |
 | `Remote` | The address of the Git repo that the setup syncs with, or nothing |
 | `Unsent` | The commits here that the repo at `Remote` did not have when this computer last talked to it, oldest first, each with its `Commit` and `Subject` (rule 44) |
@@ -1120,8 +1122,63 @@ has them (rule 50). The
     another way, or not at all, is a `Clash` with the tool `lodge`; a shell
     with none of the five has `lodge` in `Dropped`
     (`TestCheckComparesLodgesOwnLines`).
+70. **`Status` lists a tool of the setup that its installer does not hold**
+    ([ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)).
+    - A tool from Homebrew is installed when the output of `brew list
+      --formula --full-name -1` has its package: every formula, also one
+      that Homebrew installed for another.
+    - A tool from mise is installed when the answer of `mise ls --current
+      --json` has its package with `"installed": true`. Lodge runs that
+      command in the home directory with `MISE_OFFLINE=1`.
+    - `Status` asks an installer only when the setup takes a tool from it.
+      An installer that is not on the `PATH` holds nothing, and the copy
+      that the other installer holds does not count. A question that fails,
+      and an answer of mise's that is not JSON, make `Status` fail, as in
+      rule 34.
+    - `NotInstalled` has each tool that is not installed, in the setup's
+      order. It counts for `Clean`.
+
+    (`TestStatusListsAToolThatItsInstallerLost`,
+    `TestAFormulaInstalledForAnotherCountsAsInstalled`,
+    `TestAToolIsInstalledOnlyWhenItsOwnInstallerHoldsIt`,
+    `TestStatusAsksOnlyTheInstallersOfTheSetup`,
+    `TestAnInstallerThatCannotAnswerStopsStatus`,
+    `TestAnAnswerOfMisesThatIsNotJSONStopsStatus`).
+71. **A call that applies installs such a tool again** (ADR-0019). Before
+    the install script, the apply asks the installers as in rule 70. When a
+    tool is not installed, it takes the script out of chezmoi's record: it
+    deletes each key of the bucket `entryState` that has the type `script`
+    and ends with `/.chezmoiscripts/lodge-install.sh`. chezmoi then runs
+    the script, although neither list changed. The record of the files
+    stays.
+    - After the script, the apply asks again. `Result.NotInstalled` has the
+      tools that are still not installed; that is not an error.
+    - With every tool installed, the apply leaves chezmoi's record alone,
+      and the script runs only when a list changed.
+    - A dry run lists `install script` in `Would` when a tool is not
+      installed, and changes nothing.
+    - A question that fails stops the apply before the script.
+
+    (`TestStatusListsAToolThatItsInstallerLost`,
+    `TestApplySaysWhatIsStillNotInstalled`,
+    `TestForgettingTheScriptKeepsTheRecordOfTheFiles`,
+    `TestAChangeInstallsWhatWasLostToo`,
+    `TestAnInstallerThatCannotAnswerStopsStatus`,
+    `TestAToolOutsideTheCatalogLivesInTheSetup`).
 
 ## Not covered yet
+
+- Rules 70 and 71 were checked with stand-ins for Homebrew and mise that
+  remember what they installed. Not checked: the real `brew bundle` and the
+  real `mise install` after a real uninstall, and a chezmoi other than
+  2.75.1. Observed on 2027-01-01, 1 run: `lodge status` on the owner's home,
+  with the real Homebrew 7.0.25 and mise 2026.12.23, listed none of its 24
+  tools as not installed.
+- `Status` does not say that an installer itself is missing: each of its
+  tools is then not installed, and every apply runs the script, which skips
+  them. mise answers for the request it follows, so a tool that mise's own
+  config asks for too counts by that request. The first question to mise in
+  a home where mise never ran creates `~/.local/state/mise/`.
 
 - Lodge's own lines know the catalog and the setup. They do not stop a
   tool outside both, a cask, a formula of another tap, a mise tool named by
@@ -1251,7 +1308,8 @@ has them (rule 50). The
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
   [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md),
   [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md),
-  [ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md)
+  [ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md),
+  [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

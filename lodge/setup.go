@@ -35,6 +35,10 @@ type Result struct {
 	// ScriptOutput is what the install script printed, on both of its
 	// streams.
 	ScriptOutput string
+	// NotInstalled are the tools of the setup that their installer still
+	// does not hold, after the install script ran for them: the installer
+	// is not on this computer, or it did not install them.
+	NotInstalled []SetupTool
 	// Tools are the tools of the new setup that Setup started, in the order
 	// of their names.
 	Tools []SetupTool

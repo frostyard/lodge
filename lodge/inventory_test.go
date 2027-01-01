@@ -93,7 +93,9 @@ func TestStatusHasNoInventoryWithoutInstallers(t *testing.T) {
 // did not get is an error, and not an empty list.
 func TestStatusFailsWhenTheInventoryCannotBeRead(t *testing.T) {
 	ctx := t.Context()
-	h := setUp(t, "bat")
+	// A setup without a tool from Homebrew: the question about the
+	// formulae that someone asked for is then the only one to Homebrew.
+	h := setUp(t, "node")
 	if _, err := h.client("LODGE_TEST_LIST_FAIL=1").Status(ctx); err == nil || !strings.Contains(err.Error(), "ask Homebrew what it installed") {
 		t.Fatalf("Status with a Homebrew that fails: %v, want an error that names the question", err)
 	}

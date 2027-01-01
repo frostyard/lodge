@@ -18,14 +18,14 @@ documents are.
 | --- | --- | --- |
 | `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools and Git settings (rule 17). On a computer that has a setup, applies it again. |
 | `lodge catalog` | `CatalogTools` | Lists the catalog's tools by group, and marks the ones that the setup has. Works without a setup. Changes nothing (rule 17). |
-| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
+| `lodge status` | `Status` | Shows the tools in the setup and how this computer differs, a tool that is not installed included (rule 19). Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
 | `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, or any tool that Homebrew or mise has. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
 | `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps something that is on this computer already. A tool stays with the installer that holds it, and nothing new is installed (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
 | `lodge undo` | `Undo` | Reverses the last install, removal, change to the Git settings or undo. |
-| `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
+| `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
 | `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
 
@@ -87,6 +87,7 @@ a setting. A key with no value is left out, except `dry_run`.
 | `unsaved` | array of strings | The person's files that the command left alone because they have edits |
 | `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
 | `script_output` | string | What the install script printed, on both streams |
+| `not_installed` | array of objects | The tools of the setup that their installer still does not hold after the install script ran for them, each as in `tool` above (rule 19) |
 | `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo held no setup yet; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
 | `git` | object | After `git` with a change: the Git settings as the setup then holds them, or would hold them in a dry run, as [the Git document](#the-git-document) |
 
@@ -112,6 +113,7 @@ a setting. A key with no value is left out, except `dry_run`.
 | Key | Type | Holds |
 | --- | --- | --- |
 | `clean` | boolean | `true` when every list below except `tools`, `files`, `not_in_setup`, `copies` and `unsent` is empty |
+| `not_installed` | array of objects | Each tool of the setup that its installer does not hold on this computer, as in `tool` above (rule 19) |
 | `outdated` | array of strings | Lodge's files in the setup repo that this Lodge writes differently from the same choices, as paths in the repo (rule 17) |
 | `source` | string | The setup repo's directory |
 | `tools` | array of objects | Each tool, as in `tool` above |
@@ -438,6 +440,28 @@ names five there, for the same reason.
 
     (`TestBrewAndMiseSayWhichInstallerHoldsATool`,
     `TestAPersonChecksTheirShell`, `TestCheckTextNamesLodgesOwnLines`).
+19. **`status` lists a tool of the setup that is not installed, and
+    `apply` installs it again**
+    ([ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md);
+    [setup repo spec](setup-repo.md#rules), rules 70 and 71).
+    - `status` prints "These tools of your setup are not installed on this
+      computer:", then each tool on a line with its installer, as
+      `bat (Homebrew)`, and with the version for a tool from mise, as
+      `node lts (mise)`. Then "`lodge apply` installs it." or "installs
+      them.". It does not print that the computer matches, and the status
+      document has the tools in `not_installed` and `clean` as `false`. The
+      exit status stays 0.
+    - `apply --dry-run` says that the install script would run.
+    - `apply` runs the script and prints that the computer is in line.
+    - When a tool is still not installed afterwards, `apply` and every
+      other command that applies print "Still not installed:" with the
+      tools, say that the script's output has the reason and that
+      `lodge apply` tries again, and exit 0. `apply` then prints "This
+      computer has the files of your setup, but not all of its tools."
+      and not that the computer is in line. The result document has the
+      tools in `not_installed`.
+
+    (`TestAPersonUninstallsAToolOfTheirSetup`).
 
 ## Not covered yet
 
@@ -469,6 +493,9 @@ names five there, for the same reason.
 - `install` does not say when the other installer holds the tool already.
   `status` lists the second copy afterwards.
 - `add` and `status` print what removes a second copy; they do not run it.
+- `status` does not say that Homebrew or mise itself is missing from the
+  `PATH`: it lists each of that installer's tools as not installed, and
+  `apply` prints what the install script says about it.
 - A tool outside the catalog comes without a description and without
   settings. A formula of another tap, a cask and a mise tool named by its
   backend are not taken.
@@ -489,7 +516,8 @@ names five there, for the same reason.
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
   [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md),
-  [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)
+  [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md),
+  [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

@@ -31,6 +31,7 @@ Docs are split by the question they answer:
 - [0016 — Stop `brew install` and `mise use -g` in the shell for a tool that Lodge installs with the other installer](adr/0016-stop-the-other-installer-in-the-shell.md)
 - [0017 — Leave the terminal's prompt marks as a new account has them](adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md)
 - [0018 — Release the command from v0.8.0, as a cask in the Homebrew tap](adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)
+- [0019 — Ask the installers whether they hold the setup's tools, and install a lost tool with apply](adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
 
 ### Org-wide decisions
 

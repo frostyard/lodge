@@ -216,14 +216,22 @@ func TestAToolOutsideTheCatalogLivesInTheSetup(t *testing.T) {
 		t.Fatalf("Status = %+v, want the tools %+v and a clean status", st, want)
 	}
 
-	// A second computer whose installers know nothing: Lodge must not ask.
+	// A second computer whose installers know nothing: Lodge must not ask
+	// who has a tool. It does ask what they hold, before and after the
+	// install script (rule 71).
 	b := newHome(t)
 	nothing := []string{"LODGE_TEST_FORMULAE=", "LODGE_TEST_REGISTRY="}
 	if _, err := b.client(nothing...).Setup(ctx, lodge.SetupOptions{From: a.source}); err != nil {
 		t.Fatalf("Setup on the second computer: %v", err)
 	}
-	if asked := b.asked(); asked != "" {
-		t.Fatalf("the second computer asked its installers:\n%s", asked)
+	asked := b.asked()
+	for _, question := range []string{"brew info", "mise registry"} {
+		mustNotContain(t, "the second computer's questions", asked, question)
+	}
+	for _, question := range []string{"brew list --formula --full-name -1\n", "mise ls --current --json (MISE_OFFLINE=1, in home)\n"} {
+		if got := strings.Count(asked, question); got != 2 {
+			t.Fatalf("the second computer asked %q %d times, want before and after the install script; it asked:\n%s", question, got, asked)
+		}
 	}
 	for _, rel := range []string{".config/lodge/Brewfile", ".config/mise/conf.d/lodge.toml"} {
 		if a.read(rel) != b.read(rel) {
@@ -238,8 +246,9 @@ func TestAToolOutsideTheCatalogLivesInTheSetup(t *testing.T) {
 	if res, err := a.client(nothing...).Install(ctx, "usage", lodge.InstallOptions{Version: "2"}); err != nil || res.Tool.Version != "2" {
 		t.Fatalf("Install usage at version 2: %+v, %v", res, err)
 	}
-	if asked := a.asked(); asked != "" {
-		t.Fatalf("a new version for a tool in the setup asked the installers:\n%s", asked)
+	asked = a.asked()
+	for _, question := range []string{"brew info", "mise registry"} {
+		mustNotContain(t, "the questions for a new version of a tool in the setup", asked, question)
 	}
 	if _, err := a.Install(ctx, "sk", lodge.InstallOptions{Version: "14"}); err == nil || !strings.Contains(err.Error(), "only mise takes a version") {
 		t.Fatalf("a version for a Homebrew tool: %v, want a refusal", err)
