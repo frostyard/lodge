@@ -62,7 +62,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Rail | The pages. Home's badge counts the differences |
 | Page without a setup | Every page but Home says that this computer has no setup, with a button to Home |
 | Console | What the install script prints while it runs, and each job's start and end. It opens when a job fails |
-| Message | How the last change ended, in a strip of its own under the status bar: what it did, the change in the setup repo, the copies Lodge kept, or the engine's error with the next step. It shows wherever the page is scrolled, and the page does not move when it comes or goes (rule 39). It stays until the person closes it or asks for the next change |
+| Message | How the last change ended, in a strip of its own under the status bar: what it did, the change in the setup repo, the copies Lodge kept, or the engine's error with the next step. It shows wherever the page is scrolled, and the page does not move when it comes or goes (rule 39), except to keep the control that asked for the change in view (rule 40). It stays until the person closes it or asks for the next change |
 | Status bar | The running job, or how this computer compares with the setup; at its end, `Dry run` and the setup repo's folder |
 
 | Action | Key | What it does |
@@ -375,10 +375,20 @@ Homebrew and mise.
     moves nothing of the page.** It is in a strip under the shell, outside
     the page's scroller: the page keeps its place when the report comes
     and when the person closes it
-    (`TestTheReportOfAChangeShowsWhereThePersonIs`). The strip takes at
+    (`TestTheReportOfAChangeShowsWhereThePersonIs`); rule 40 has the one
+    exception. The strip takes at
     most 200 DIPs of the window's height, a third of the least height, and
     a longer report scrolls in it (`TestALongReportLeavesThePageItsRoom`).
     No toast repeats the report.
+40. **The report does not cover the control that asked for the change.**
+    The strip takes its room from the lower edge of the page. When the
+    switch or the button that asked for the change is in that room, the
+    page scrolls as little as shows it whole above the report; a control
+    that shows already moves nothing. The page does this once: it stays
+    where the person scrolls it after that, when the window looks again
+    and when the person closes the report
+    (`TestTheReportLeavesTheControlThatAskedInView`). A change that a
+    question asked for, such as writing over files, has no such control.
 
 ## Not covered yet
 

@@ -144,9 +144,9 @@ func (m *Main) firstSyncCard() {
 			})
 		})
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-			ui.TextInput(m.forms.syncTo).Placeholder("git@github.com:you/dotfiles.git").OnSubmit(m.FirstSync).
+			ui.TextInput(m.forms.syncTo).Placeholder("git@github.com:you/dotfiles.git").OnSubmit(m.as("first-sync", m.FirstSync)).
 				Label("The address of the Git repo for your setup").Style(s.Grow(1))
-			ui.Button("Send it there").Disabled(func() bool { return busy || address("", m.forms.syncTo.Get()) == "" }).OnClick(m.FirstSync)
+			m.asks("first-sync", ui.Button("Send it there").Disabled(func() bool { return busy || address("", m.forms.syncTo.Get()) == "" }), m.FirstSync)
 		})
 	})
 }

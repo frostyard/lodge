@@ -100,6 +100,13 @@ design doc as intent.
     shows on a scrolled page and moves nothing
     (`TestTheReportOfAChangeShowsWhereThePersonIs`). frostui's toast
     draws its title only, so a toast is no place for a report.
+  - The strip takes its room from the lower edge of the page, so a
+    control that asks for a change low on a page gets a name: `Main.asks`
+    for a button, `Main.as` for a switch's or a field's handler with
+    `Main.where` on the row. The page then scrolls as little as shows
+    that control above the report, once
+    (`TestTheReportLeavesTheControlThatAskedInView`). A name is one
+    control's: no two controls of the window share one.
   - A field that shows a value of the setup follows the setup only while
     the person has not changed it (`Main.adopt`): the window looks again
     whenever it gets the focus.

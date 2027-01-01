@@ -40,7 +40,9 @@ func (m *Main) change(title, key string, call func(ctx context.Context) (*lodge.
 		return
 	}
 	m.outcome = nil
+	m.reveal = ""
 	m.changed()
+	origin := m.asking
 	var res *lodge.Result
 	var callErr error
 	var snap snapshot
@@ -62,9 +64,41 @@ func (m *Main) change(title, key string, call func(ctx context.Context) (*lodge.
 			// What a check found is about the setup before this change.
 			m.check = nil
 			m.outcome = m.outcomeOf(title, res, callErr, said)
+			m.reveal = origin
 			m.changed()
 		},
 	})
+}
+
+// as returns fn as what the control named id does: a change that fn asks
+// for knows which control asked for it. A field of a form names the
+// button of its form.
+func (m *Main) as(id string, fn func()) func() {
+	return func() {
+		m.asking = id
+		defer func() { m.asking = "" }()
+		fn()
+	}
+}
+
+// where makes el the control named id, a name that no other control of the
+// page has. The strip of a report takes its room from the lower edge of
+// the page, where the control that asked for the change may be: when the
+// report comes, the page scrolls as little as shows that control whole,
+// and not at all when it shows already.
+func (m *Main) where(id string, el ui.Element) ui.Element {
+	if m.reveal == id && id != "" {
+		m.revealing = true
+		// el is new, so this scrolls once the next frame has laid out the
+		// page with the strip under it.
+		el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+	}
+	return el
+}
+
+// asks makes el the control named id, and fn what a click of it does.
+func (m *Main) asks(id string, el ui.Element, fn func()) ui.Element {
+	return m.where(id, el).OnClick(m.as(id, fn))
 }
 
 // outcomeOf writes how a change ended.

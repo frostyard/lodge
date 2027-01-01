@@ -78,7 +78,7 @@ func (m *Main) filesPage() {
 					}
 				})
 				if lodge.Entry(rel) == "" {
-					ui.Button("Take out").Label("Take " + inHome(rel) + " out of your setup").Disabled(busy).OnClick(func() { m.ForgetFile(rel) })
+					m.asks("forget:"+rel, ui.Button("Take out").Label("Take "+inHome(rel)+" out of your setup").Disabled(busy), func() { m.ForgetFile(rel) })
 				}
 			})
 		}
@@ -86,11 +86,11 @@ func (m *Main) filesPage() {
 	frostui.Card().Key("keep").Children(func() {
 		frostui.CardHeader("Keep another file", "A settings file in your home folder, such as ~/.config/htop/htoprc", nil)
 		ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
-			ui.TextInput(m.forms.file).Placeholder("~/.config/htop/htoprc").OnSubmit(m.KeepFile).
+			ui.TextInput(m.forms.file).Placeholder("~/.config/htop/htoprc").OnSubmit(m.as("keep-file", m.KeepFile)).
 				Label("The file to keep").Style(s.Grow(1))
-			frostui.PrimaryButton("Keep it").Label("Keep the file in your setup").Disabled(func() bool {
+			m.asks("keep-file", frostui.PrimaryButton("Keep it").Label("Keep the file in your setup").Disabled(func() bool {
 				return busy || address("", m.forms.file.Get()) == ""
-			}).OnClick(m.KeepFile)
+			}), m.KeepFile)
 		})
 		frostui.Caption("Lodge keeps a file of up to 1 MiB. It keeps no file that usually holds a secret, and none in which it finds one: anyone who can read your setup's Git repo can read the files in it.").Style(s.Wrap(true))
 	})

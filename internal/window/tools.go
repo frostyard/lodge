@@ -180,7 +180,7 @@ func (m *Main) toolsPage() {
 							frostui.Toned("Not installed on this computer. Home brings it in line.", frostui.Warning)
 						}
 					})
-					ui.Button("Remove").Label("Remove " + t.Name + " from your setup").Disabled(busy).OnClick(func() { m.RemoveTool(t.Name) })
+					m.asks("remove:"+t.Name, ui.Button("Remove").Label("Remove "+t.Name+" from your setup").Disabled(busy), func() { m.RemoveTool(t.Name) })
 				})
 			}
 		})
@@ -190,7 +190,7 @@ func (m *Main) toolsPage() {
 	frostui.Card().Key("typed").Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.End), s.Wrap(true)).Children(func() {
 			field("Name", 220, func() {
-				ui.TextInput(m.forms.tool).Placeholder("htop").OnSubmit(m.InstallTyped).Label("The tool's name")
+				ui.TextInput(m.forms.tool).Placeholder("htop").OnSubmit(m.as("install", m.InstallTyped)).Label("The tool's name")
 			})
 			field("Who installs it", 0, func() {
 				labels := make([]string, len(installerChoices))
@@ -200,12 +200,12 @@ func (m *Main) toolsPage() {
 				ui.Segmented(m.forms.toolWith, labels...).Label("Who installs it")
 			})
 			field("Version, for mise", 140, func() {
-				ui.TextInput(m.forms.toolVersion).Placeholder("latest").OnSubmit(m.InstallTyped).Label("The version that mise installs")
+				ui.TextInput(m.forms.toolVersion).Placeholder("latest").OnSubmit(m.as("install", m.InstallTyped)).Label("The version that mise installs")
 			})
 			ui.Spacer()
-			frostui.PrimaryButton("Install it").Disabled(func() bool {
+			m.asks("install", frostui.PrimaryButton("Install it").Disabled(func() bool {
 				return busy || strings.TrimSpace(m.forms.tool.Get()) == ""
-			}).OnClick(m.InstallTyped)
+			}), m.InstallTyped)
 		})
 		frostui.Caption("Lodge asks Homebrew and mise for the name. It chooses mise for a language, Homebrew for another tool that it has, and mise for the rest. For a tool that is in your setup, this changes who installs it or its version.").Style(s.Wrap(true))
 	})
@@ -230,7 +230,7 @@ func (m *Main) toolsPage() {
 							frostui.Caption(who)
 						})
 						if t.Keepable {
-							ui.Button("Keep in your setup").Label("Keep " + t.Name + " in your setup").Disabled(busy).OnClick(func() { m.Keep(t) })
+							m.asks("keep:"+t.Name, ui.Button("Keep in your setup").Label("Keep "+t.Name+" in your setup").Disabled(busy), func() { m.Keep(t) })
 						} else {
 							frostui.Caption("Lodge does not keep a tool by this kind of name")
 						}
@@ -259,7 +259,7 @@ func switchLabel(tool string) string { return tool + " in your setup" }
 
 // catalogRow draws one tool of the catalog with its switch.
 func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, busy bool) {
-	ui.Row().Key(t.Name).Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
+	m.where("tool:"+t.Name, ui.Row().Key(t.Name)).Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
 				frostui.Strong(t.Name)
@@ -280,7 +280,7 @@ func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, busy bool) {
 		// and goes back: the page draws the new state when the engine
 		// says it.
 		on := ui.NewSignal(t.InSetup)
-		ui.Switch(on, "").Label(switchLabel(t.Name)).Disabled(busy).OnChange(func() {
+		ui.Switch(on, "").Label(switchLabel(t.Name)).Disabled(busy).OnChange(m.as("tool:"+t.Name, func() {
 			want := on.Peek()
 			on.Set(t.InSetup)
 			if want == t.InSetup {
@@ -291,7 +291,7 @@ func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, busy bool) {
 			} else {
 				m.RemoveTool(t.Name)
 			}
-		})
+		}))
 	})
 }
 
