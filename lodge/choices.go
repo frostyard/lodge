@@ -150,6 +150,16 @@ func (c *Choices) installerFor(t Tool) string {
 	return t.Installer
 }
 
+// setupTools returns the tools of the choices as the setup holds them, in
+// the order of their names.
+func (c Choices) setupTools(cat catalog) []SetupTool {
+	var tools []SetupTool
+	for _, name := range c.Tools {
+		tools = append(tools, c.setupTool(c.tool(cat, name)))
+	}
+	return tools
+}
+
 // SetupTool is a tool as a setup holds it.
 type SetupTool struct {
 	// Name is the tool's name in the setup.

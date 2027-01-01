@@ -4,3 +4,5 @@ package = "atuin"
 installer = "brew"
 order = 80
 keys = ["Ctrl+R"]
+group = "shell"
+starter = true

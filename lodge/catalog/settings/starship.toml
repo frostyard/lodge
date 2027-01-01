@@ -1,0 +1,68 @@
+# Lodge wrote this file. It is the prompt that comes with Starship in your
+# setup. To change the prompt, write your own ~/.config/starship.toml:
+# Starship then reads yours, and `lodge add ~/.config/starship.toml` keeps
+# it in your setup. https://starship.rs/config/ lists every setting.
+
+add_newline = false
+
+# One line: the computer, the folder, Git, how long the last command took,
+# the language of the folder, and a mark that turns red after an error.
+format = """
+$hostname\
+$directory\
+$git_branch\
+$git_status\
+$cmd_duration\
+$python\
+$nodejs\
+$rust\
+$golang\
+$character"""
+
+# The computer's name shows only when you are on it over SSH.
+[hostname]
+format = "[$hostname]($style) "
+style = "bold dimmed white"
+
+[directory]
+truncation_length = 3
+truncate_to_repo = true
+
+[git_branch]
+format = "[$branch]($style) "
+style = "purple"
+
+[git_status]
+format = '([$all_status$ahead_behind]($style) )'
+style = "red"
+staged = "[+$count](green)"
+modified = "[~$count](yellow)"
+untracked = "[?$count](blue)"
+ahead = "[⇡$count](cyan)"
+behind = "[⇣$count](cyan)"
+
+[cmd_duration]
+min_time = 2000
+format = "[$duration]($style) "
+style = "yellow"
+
+[character]
+success_symbol = "[>](green)"
+error_symbol = "[>](red)"
+
+# A language shows as a short word, which every font has.
+[python]
+symbol = "py"
+format = '[$symbol]($style) '
+
+[nodejs]
+symbol = "node"
+format = '[$symbol]($style) '
+
+[rust]
+symbol = "rs"
+format = '[$symbol]($style) '
+
+[golang]
+symbol = "go"
+format = '[$symbol]($style) '

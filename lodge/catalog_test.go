@@ -59,7 +59,13 @@ func TestEveryCatalogEntryIsValid(t *testing.T) {
 }
 
 func TestReadCatalogRejectsABadEntry(t *testing.T) {
-	const good = "name = \"bat\"\nabout = \"Show a file\"\npackage = \"bat\"\ninstaller = \"brew\"\n"
+	const good = "name = \"bat\"\nabout = \"Show a file\"\npackage = \"bat\"\ninstaller = \"brew\"\ngroup = \"files\"\n"
+	// An entry with a settings file, and the file.
+	const (
+		withSettings = good + "order = 5\nsettings = \"bat.conf\"\n"
+		pointsAtIt   = "export BAT_CONFIG_PATH=\"$HOME/.config/lodge/bat.conf\"\n"
+		settings     = "# Lodge wrote this file.\n--paging=auto\n"
+	)
 	for name, tc := range map[string]struct {
 		files map[string]string
 		want  string
@@ -115,6 +121,38 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 			}, "catalog files bat.gitconfig and fzf.gitconfig both set Core.Pager"},
 		"a Git file that sets one key twice": {
 			map[string]string{"bat.toml": good, "bat.gitconfig": "[core]\n\tpager = bat\n\tpager = cat\n"}, "bat.gitconfig and bat.gitconfig both set core.pager"},
+		"no group": {
+			map[string]string{"bat.toml": strings.Replace(good, "group = \"files\"\n", "", 1)}, `group is ""`},
+		"a group that the catalog does not have": {
+			map[string]string{"bat.toml": strings.Replace(good, `"files"`, `"toys"`, 1)}, `group is "toys"`},
+		"a tool in the group of the languages": {
+			map[string]string{"bat.toml": strings.Replace(good, `"files"`, `"languages"`, 1)}, "the group languages holds the languages, and only them"},
+		"a language in another group": {
+			map[string]string{"bat.toml": strings.Replace(good, `"brew"`, `"mise"`, 1) + "language = true\n"}, "the group languages holds the languages, and only them"},
+		"a settings file without shell lines": {
+			map[string]string{"bat.toml": good + "settings = \"bat.conf\"\n", "settings/bat.conf": settings}, "has settings and no bat.bash"},
+		"a settings file that the catalog does not hold": {
+			map[string]string{"bat.toml": withSettings, "bat.bash": pointsAtIt}, "the catalog has no settings/bat.conf"},
+		"a settings file in another folder": {
+			map[string]string{"bat.toml": strings.Replace(withSettings, "bat.conf", "../bat.conf", 1), "bat.bash": pointsAtIt, "settings/bat.conf": settings}, "want a plain file name"},
+		"a settings file with the name of a file of Lodge's": {
+			map[string]string{"bat.toml": strings.Replace(withSettings, "bat.conf", "shell.bash", 1), "bat.bash": pointsAtIt, "settings/shell.bash": settings}, "that is a file of Lodge's own"},
+		"a settings file that does not say who wrote it": {
+			map[string]string{"bat.toml": withSettings, "bat.bash": pointsAtIt, "settings/bat.conf": "--paging=auto\n"}, `the file does not start with "# Lodge wrote this file"`},
+		"shell lines that do not point the tool at its settings file": {
+			map[string]string{"bat.toml": withSettings, "bat.bash": "true\n", "settings/bat.conf": settings}, "bat.bash does not point the tool at ~/.config/lodge/bat.conf"},
+		"a TOML settings file that is not TOML": {
+			map[string]string{
+				"bat.toml": strings.Replace(withSettings, "bat.conf", "bat.toml", 1), "bat.bash": strings.Replace(pointsAtIt, "bat.conf", "bat.toml", 1),
+				"settings/bat.toml": "# Lodge wrote this file.\n[unclosed\n",
+			}, "the file is not valid TOML"},
+		"two entries with one settings file": {
+			map[string]string{
+				"bat.toml": withSettings, "bat.bash": pointsAtIt, "settings/bat.conf": settings,
+				"fzf.toml": strings.ReplaceAll(withSettings, "\"bat\"", "\"fzf\""), "fzf.bash": pointsAtIt,
+			}, "bat.toml has that file too"},
+		"a settings file of no entry": {
+			map[string]string{"bat.toml": good, "settings/bat.conf": settings}, "catalog file settings/bat.conf belongs to no entry"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{}

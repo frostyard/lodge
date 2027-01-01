@@ -3,3 +3,4 @@ about = "The Go language"
 package = "go"
 installer = "mise"
 language = true
+group = "languages"

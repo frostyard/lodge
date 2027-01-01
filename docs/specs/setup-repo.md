@@ -31,7 +31,8 @@ use another directory (rule 19).
 | `dot_bashrc` | `~/.bashrc` | the person | Their Bash setup; its first line loads `shell.bash` |
 | `dot_gitconfig` | `~/.gitconfig` | the person | Their Git settings; its first entry includes Lodge's `gitconfig` |
 | `dot_config/exact_lodge/shell.bash` | `~/.config/lodge/shell.bash` | Lodge | Shell setup of the chosen tools |
-| `dot_config/exact_lodge/gitconfig` | `~/.config/lodge/gitconfig` | Lodge | Git name and email |
+| `dot_config/exact_lodge/gitconfig` | `~/.config/lodge/gitconfig` | Lodge | Git settings: who the person is, the two sets and the tools' settings |
+| `dot_config/exact_lodge/<file>`, such as `starship.toml` | `~/.config/lodge/<file>` | Lodge | The settings file of a chosen tool that has one (rule 59) |
 | `dot_config/exact_lodge/Brewfile` | `~/.config/lodge/Brewfile` | Lodge | The tools that Homebrew installs |
 | `dot_config/mise/conf.d/lodge.toml` | `~/.config/mise/conf.d/lodge.toml` | Lodge | The tools that mise installs |
 | `dot_config/environment.d/lodge.conf` | `~/.config/environment.d/lodge.conf` | Lodge | `PATH` for apps that do not start from a terminal |
@@ -87,7 +88,8 @@ name = "Your Name"
 An entry is `lodge/catalog/<name>.toml`, built into the program. A file
 `<name>.bash` beside it holds the lines the tool needs in a Bash startup,
 and a file `<name>.gitconfig` the Git settings that the tool brings
-([the Git settings](#the-git-settings)).
+([the Git settings](#the-git-settings)). A file in `lodge/catalog/settings/`
+is the settings file of the entry that names it.
 
 | Key | Type | Required | Constraints |
 | --- | --- | --- | --- |
@@ -99,12 +101,25 @@ and a file `<name>.gitconfig` the Git settings that the tool brings
 | `version` | string | no | Only with `installer = "mise"`; the version unless `[versions]` sets one |
 | `order` | integer | with a `.bash` file | 1 to 99, and only with a `.bash` file: a lower number's shell lines load first. No two entries share one |
 | `keys` | array of strings | no | Only with a `.bash` file: the keys that the lines bind in Bash's default keymap, each written `Ctrl+R`, `Alt+C`, `Alt+Shift+C` or `Ctrl+Alt+E`, and each once (rule 49) |
+| `group` | string | yes | `shell`, `files`, `git`, `system` or `languages`; `languages` exactly when `language = true` (rule 57) |
+| `starter` | boolean | no | `true` puts the tool in the starter setup (rule 58) |
+| `settings` | string | no | Only with a `.bash` file: the name of the tool's settings file in `lodge/catalog/settings/`. A plain file name, not `shell.bash`, `gitconfig` or `Brewfile`, and not another entry's. The file starts with `# Lodge wrote this file`, a file with the ending `.toml` is valid TOML, and the `.bash` file holds the path `/.config/lodge/<settings>` (rule 59) |
 
-The catalog holds 26 tools.
+The catalog holds 26 tools, in five groups. `Groups()` returns the groups
+in this order, each with its `ID` and `Title`:
+
+| `ID` | `Title` | Starter tools | Other tools |
+| --- | --- | --- | --- |
+| `shell` | Shell | `atuin`, `fzf`, `starship`, `zoxide` | `direnv`, `tmux` |
+| `files` | Files and text | `bat`, `eza`, `fd`, `ripgrep` | `jq`, `tealdeer`, `yq` |
+| `git` | Git | `gh`, `git-delta` | `glab`, `lazygit` |
+| `system` | System and scripts | none | `btop`, `dust`, `dysk`, `just`, `shellcheck`, `shfmt` |
+| `languages` | Languages | none | `go`, `node`, `python` |
 
 - Homebrew installs 23. Five have shell lines: `starship` (order 10), `fzf`
   (30), `direnv` (40), `atuin` (80) and `zoxide` (90). `fzf` states the keys
-  Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R. Two have Git
+  Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R. `starship` has a
+  settings file, `starship.toml`. Two have Git
   settings: `gh` and `git-delta`. The other 16 are `bat`, `btop`, `dust`,
   `dysk`, `eza`, `fd`, `glab`, `jq`, `just`, `lazygit`, `ripgrep`,
   `shellcheck`, `shfmt`, `tealdeer`, `tmux` and `yq`.
@@ -117,7 +132,7 @@ installs it (rule 23).
 
 ### The generated files
 
-Lodge writes `.lodge.toml` and the six files below on every change. The six
+Lodge writes `.lodge.toml` and the files below on every change. They
 follow from `.lodge.toml` and the catalog only. Each says in a comment that
 Lodge wrote it.
 
@@ -126,6 +141,7 @@ Lodge wrote it.
 | `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
+| a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
 | `mise/conf.d/lodge.toml` | `[tools]`, then `<package> = "<version>"` for each chosen tool that mise installs. The version is the one in `[versions]`, else the catalog's, else `latest`. |
 | `environment.d/lodge.conf` | `PATH=$HOME/.local/share/mise/shims:$PATH`, when a chosen tool is installed by mise. |
 | the install script | Fixed text with a digest of the Brewfile and of the mise file, so chezmoi runs it again when either changes. It runs `brew bundle --no-upgrade --file=~/.config/lodge/Brewfile` when the Brewfile lists a tool, and `mise install` when the mise file lists one. An installer that is not on `PATH` is skipped with a line on standard error. An installer that fails makes the script fail. |
@@ -164,11 +180,12 @@ The two entries in the person's files are:
 Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
 `RemoveFile`, `SetGit`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
-the call is a dry run.
+the call is a dry run. `Catalog()` and `Groups()` are functions of the
+package: they read the catalog only.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
-| `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. Then applies. With a setup: applies it (rule 21). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup only |
+| `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. `Starter` starts it with the starter tools and both Git sets as well (rule 58). Then applies. With a setup: applies it (rule 21). Before it applies a setup that it did not just start, it writes Lodge's files again when this Lodge writes them differently (rule 61). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup; `Write Lodge's files again`, when they differed |
 | `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, or a name that Homebrew or mise on this computer has (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `AddTool(tool, AddOptions)` | Puts a tool that is on this computer already in `tools`, with the installer that holds it, then applies. `With` chooses the installer when both hold the tool. It installs nothing new (rules 35 and 36). | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
@@ -178,9 +195,10 @@ the call is a dry run.
 | `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
-| `Apply()` | Writes the files and runs the install script | none |
+| `Apply()` | Writes Lodge's files in the repo again when this Lodge writes them differently (rule 61). Then writes the files to the home directory and runs the install script | `Write Lodge's files again`, when they differed; else none |
 | `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
 | `Status()` | Compares the home directory with the setup, and lists what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
+| `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
@@ -188,12 +206,13 @@ the call is a dry run.
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 `install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `git`,
-`save`, `undo <short hash>` or `sync`. A path is relative to the home directory.
+`save`, `undo <short hash>`, `sync` or `refresh`. A path is relative to the home directory.
 `AddTool` makes a commit of kind `install <tool>`.
 
 | `Result` field | Holds |
 | --- | --- |
 | `Created` | `true` when `Setup` started a new setup |
+| `Tools` | The tools of the new setup that `Setup` started, or would start in a dry run, as in `Status.Tools` |
 | `Commit`, `Subject` | The commit the call made, and its first line. A dry run sets `Subject` only. |
 | `Tool` | The tool that `Install`, `AddTool` or `Remove` changed, as the setup holds it: after an install, before a removal |
 | `Copies` | After `AddTool`: each copy of `Tool` that the setup does not install, as in `Status.Copies` |
@@ -245,6 +264,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `Pending` | Changes in the repo that this computer does not have; `install script` stands for the script |
 | `NotLoaded` | The person's files that no longer hold Lodge's entry |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
+| `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
 | `NotInSetup` | The tools that an installer holds on this computer and that the setup does not have, each with its `Name`, `Installer`, `Version` and `Keepable` (rule 34). They do not count for `Clean`. |
 | `Remote` | The address of the Git repo that the setup syncs with, or nothing |
 | `Unsent` | The commits here that the repo at `Remote` did not have when this computer last talked to it, oldest first, each with its `Commit` and `Subject` (rule 44) |
@@ -256,6 +276,17 @@ any other error this computer is not in line with them yet (rule 42).
 | `Aliases`, `Defaults` | Whether each set is on |
 | `AliasSet`, `DefaultSet` | The settings of each set, in the order of its file, whether the set is on or off: each with its `Key`, such as `alias.st`, and its `Value` |
 | `Tools` | The settings that the setup's tools bring, by the tool's name: each with the `Tool` and its `Settings` |
+
+| `CatalogTool` field | Holds |
+| --- | --- |
+| `Name`, `About` | The entry's name and description |
+| `Group` | The `ID` of the entry's group |
+| `Installer` | `brew` or `mise`: the setup's choice for a tool that the setup has, else the catalog's |
+| `Starter` | `true` for a tool of the starter setup |
+| `InSetup` | `true` for a tool that the setup on this computer has |
+| `Keys` | The keys that the catalog states for the tool |
+| `Shell`, `Git` | Whether the tool brings shell lines, and Git settings |
+| `Settings` | The tool's settings file as a path relative to the home directory, such as `.config/lodge/starship.toml`, or nothing |
 
 | `ShellReport` field | Holds |
 | --- | --- |
@@ -369,8 +400,10 @@ has them (rule 50). The
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
    `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
    when it puts the changes of two computers together, and none otherwise.
-   Each refuses to start when the repo has changes that are not committed,
-   and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`).
+   `Apply` and `Setup` make one when they write Lodge's files again (rule
+   61). Each refuses to start when the repo has changes that are not committed,
+   and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`,
+   `TestWritingAgainStopsBeforeTheRepoChanges`).
 9. **Undo reverses a change to the tools, to the list of files or to the
    Git settings.** It reverses a commit of kind `install`, `remove`, `add`,
    `forget`, `git` or `undo`.
@@ -378,8 +411,10 @@ has them (rule 50). The
    as it is. It returns `ErrCannotUndo` for the start of the setup,
    for a `save` (that would write over the person's file with older
    content), for a `sync` (the commit joins the changes of two computers),
+   for a `refresh` (the choices did not change),
    and for a commit without the trailer
    (`TestUndoRefusesWhatItCannotReverse`, `TestUndoTwiceBringsTheToolBack`,
+   `TestApplyWritesLodgesFilesAgainAfterAnotherRelease`,
    `TestUndoReversesAFileChange`,
    `TestSetGitChangesTheGitSettingsInOneCommit`,
    `TestSyncPutsTheChangesOfTwoComputersTogether`).
@@ -393,7 +428,9 @@ has them (rule 50). The
     (`TestASecondLodgeIsRefusedWhileOneChangesTheSetup`).
 12. **The generated files follow from the choices.** The same `.lodge.toml`
     gives the same bytes, and `Undo` writes the files again from the choices
-    that are back (`TestChoicesAreTheSameAfterWritingAndReading`,
+    that are back. A repo whose files another release of Lodge wrote gets
+    this one's from `Apply` (rule 61)
+    (`TestChoicesAreTheSameAfterWritingAndReading`,
     `TestRenderListsEachToolForItsInstaller`,
     `TestRenderHonoursAChosenInstallerAndVersion`).
 13. **An unknown key is an error**, in `.lodge.toml` and in a catalog entry.
@@ -427,8 +464,11 @@ has them (rule 50). The
     in `Result.Would` what it would write. It writes no file in the home
     directory or the repo, makes no commit, runs no installer and takes no
     lock. A dry run of `Setup` with `From` reports only that the source
-    directory is free (`TestADryRunChangesNothing`,
-    `TestADryRunOfAFileChangeChangesNothing`).
+    directory is free. `Would` also lists a file of Lodge's that the call
+    would take away, such as a tool's settings file after `Remove`
+    (`TestADryRunChangesNothing`,
+    `TestADryRunOfAFileChangeChangesNothing`,
+    `TestADryRunOfRemoveListsTheSettingsFileThatGoesAway`).
 19. **A chezmoi setting that makes chezmoi and Lodge disagree stops every
     call**, before the lock and before any write, with a `*ConfigError`:
     `git.autoAdd`, `git.autoCommit` or `git.autoPush` on, a `mode` other
@@ -446,12 +486,13 @@ has them (rule 50). The
     `Result.ScriptOutput`, also when the install fails
     (`TestTheInstallScriptsOutputReachesThePerson`).
 21. **A computer has one setup.** On a computer that has a setup, `Setup`
-    with `Tools`, or with a `From` other than the repo the setup was cloned
+    with `Tools` or `Starter`, or with a `From` other than the repo the setup was cloned
     from, returns `ErrHasSetup` and changes nothing. The same `From` again
     applies the setup, so a second try with `ReplaceExisting` works. `From`
-    together with `Tools` is refused
+    together with `Tools` or `Starter` is refused
     (`TestSetupOnAnEmptyHomeWritesLodgesEntries`,
-    `TestSetupChangeSaveUndoAndSecondHome`).
+    `TestSetupChangeSaveUndoAndSecondHome`,
+    `TestTheStarterIsForANewSetupOnly`).
 22. **What the calls report matches the setup.** `Status.Tools` and
     `Result.Tool` give each tool's installer and, for mise, its version;
     `Entry` returns the lines that `Setup` wrote
@@ -885,13 +926,105 @@ has them (rule 50). The
     `TestInstallOfAnAliasFindsTheCatalogEntry`,
     `TestCatalogToolsHaveTheInstallersOwnNames`).
 
+57. **Each catalog tool is in one group**
+    ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
+    `group` of an entry is one of the five that `Groups()` returns, and it
+    is `languages` exactly for a language. The groups and the starter tools
+    are the ones of the table in [the catalog](#the-catalog)
+    (`TestReadCatalogRejectsABadEntry`,
+    `TestTheCatalogsGroupsAndStarterAreTheOnesTheDocsState`).
+58. **`Setup` with `Starter` starts a setup with the starter tools and both
+    Git sets** (ADR-0015). The new setup holds each entry with
+    `starter = true`, and `aliases` and `defaults` of `[git]` are on.
+    Homebrew installs every starter tool, so the setup has no `[installer]`
+    and no `[versions]`. `Tools` adds to them: a starter tool that is named
+    as well is taken once, and any other tool that is named twice is an
+    error. The whole setup is the one commit `Start the setup`, and
+    `Result.Tools` lists its tools. Without `Starter`, a new setup holds the
+    tools of `Tools` only and both sets are off. `Starter` is for a new
+    setup (rule 21), and nothing in the setup records it
+    (`TestSetupWithTheStarterHasItsToolsAndBothGitSets`,
+    `TestTheStarterTakesMoreTools`,
+    `TestSetupWithoutTheStarterHasOnlyTheToolsItIsGiven`,
+    `TestTheStarterIsForANewSetupOnly`,
+    `TestADryRunOfAStarterSetupChangesNothing`).
+59. **A tool's settings file comes and goes with the tool** (ADR-0015).
+    While a tool with `settings` is in the setup, `~/.config/lodge/<file>`
+    is the catalog's file. `Install` writes it, `Remove` takes it away, and
+    `Undo` brings it back, on every computer of the setup. The file is
+    Lodge's: an edit by hand is in the way (rule 6). A catalog entry whose
+    settings file is missing, is shared, has a path, has the name of a file
+    of Lodge's, does not say who wrote it, is not valid TOML when its name
+    ends in `.toml`, or is not named by the entry's shell lines, does not
+    load; neither does a settings file of no entry
+    (`TestReadCatalogRejectsABadEntry`,
+    `TestReadCatalogReadsAnEntrysSettingsFile`,
+    `TestRenderWritesASettingsFileOnlyWhileItsToolIsThere`,
+    `TestASettingsFileComesAndGoesWithItsTool`).
+60. **The person's own settings win over a tool's settings file**
+    (ADR-0015). Lodge writes no file at the path where the tool looks by
+    itself. Starship's lines export `STARSHIP_CONFIG` with Lodge's file only
+    when `~/.config/lodge/starship.toml` can be read, `~/.config/starship.toml`
+    does not exist, and the variable is not set or names Lodge's file. They
+    unset a `STARSHIP_CONFIG` that names Lodge's file when one of the first
+    two does not hold, as in a shell that was started from another. They
+    leave a `STARSHIP_CONFIG` that names another file, and they do nothing
+    without `starship`. Starship's file is a prompt of one line with the
+    modules `hostname`, `directory`, `git_branch`, `git_status`,
+    `cmd_duration`, `python`, `nodejs`, `rust`, `golang` and `character`;
+    it has no custom module, does not set `hostname.ssh_only`, and holds no
+    character of the private use area. The real Starship prints the prompt
+    from it without a message, with a green mark after status 0 and a red
+    one after status 1; that test skips on a computer without `starship`, as
+    the tests of rule 50 do
+    (`TestStarshipReadsLodgesSettingsUnlessYouHaveYourOwn`,
+    `TestStarshipsSettingsHoldWhatTheDocsSay`,
+    `TestStarshipTakesLodgesPromptSettings`).
+61. **`Apply` and `Setup` write Lodge's files again when this Lodge writes
+    them differently** (ADR-0015). A file of Lodge's in the repo is outdated
+    when its content is not what this Lodge writes from the choices, when
+    it is missing, or when it is in Lodge's folder and the choices do not
+    give it. `Status.Outdated` lists those files, and `Status` is then not
+    clean. `Apply`, and `Setup` before it applies, write them again and
+    commit that as `Write Lodge's files again`, of kind `refresh`; the
+    result names the commit. They make no commit when nothing is outdated,
+    or when what differed is a file that Git does not track. They stop
+    before the repo changes when the repo has a change that is not
+    committed, and, without `ReplaceExisting`, when a file is in the way
+    (rules 5 and 6). A dry run reports the subject and the files, and
+    `install script` when an install list is among them. `Undo` does not
+    reverse the commit (rule 9). A setup that `Setup` brings from a repo
+    gets this Lodge's files in the same way
+    (`TestApplyWritesLodgesFilesAgainAfterAnotherRelease`,
+    `TestSetupWritesLodgesFilesAgainToo`,
+    `TestWritingAgainTakesAwayWhatTheChoicesDoNotGive`,
+    `TestWritingAgainStopsBeforeTheRepoChanges`,
+    `TestAFileThatGitIgnoresIsWrittenAwayWithoutACommit`,
+    `TestMergeWouldHasEachEntryOnceAndTheScriptLast`).
+62. **`CatalogTools` lists the catalog and changes nothing** (ADR-0015). It
+    returns every catalog tool once, in the order of `Groups()` and then of
+    the names, on a computer with or without a setup. `InSetup` marks the
+    tools of the setup, and `Installer` is the setup's choice for those. A
+    tool of the setup that is outside the catalog is not in the list
+    (`TestCatalogToolsListsTheCatalogByGroup`,
+    `TestCatalogToolsMarksTheToolsOfTheSetup`).
+
 ## Not covered yet
 
+- Lodge does not record which release wrote the files of a setup. Two
+  computers with different releases of Lodge each write them their own way
+  (rule 61), and `Sync` carries each commit to the other.
+- A settings file reaches the tool through a variable that the shell lines
+  set. A tool that is started outside an interactive Bash, such as from a
+  desktop entry, does not get it.
+- Only `starship` has a settings file. The starter is one set: no call
+  offers another, and no call adds the starter to a setup that exists.
+- Not checked: rule 60 with another release of Starship than 1.28.1.
 - No call says that a line of the person's `~/.gitconfig` replaces a
   setting of Lodge's. `Check` compares shells, not Git settings.
 - A person turns a whole set on or off. No call chooses single aliases or
   defaults, and the catalog's tools other than `gh` and `git-delta` bring no
-  settings files.
+  Git settings.
 - Lodge does not check Git's version. Read in Git's release notes, not
   checked here: `push.autoSetupRemote` needs Git 2.37 and `zdiff3` needs
   2.35. The tests ran with Git 2.53.0.
@@ -906,9 +1039,6 @@ has them (rule 50). The
   the tool's Git settings with the next change that Lodge makes, not
   before. Its `[installer]` key stays
   (`TestAToolThatJoinedTheCatalogKeepsItsSetup`).
-- The starter setup of the design is not built: `Setup` takes the tools it
-  is given.
-
 - `Check` reads the files of a terminal window's Bash: `/etc/bash.bashrc`
   and `~/.bashrc`. It does not read what a login shell reads, it finds
   `bash` on the `PATH`, and it knows no other shell.
@@ -986,7 +1116,8 @@ has them (rule 50). The
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
-  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
+  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

@@ -4,3 +4,4 @@ package = "node"
 installer = "mise"
 language = true
 version = "lts"
+group = "languages"

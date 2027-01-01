@@ -16,7 +16,8 @@ documents are.
 
 | Command | Call | What it does |
 | --- | --- | --- |
-| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. On a computer that has a setup, applies it again. |
+| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools and Git settings (rule 17). On a computer that has a setup, applies it again. |
+| `lodge catalog` | `CatalogTools` | Lists the catalog's tools by group, and marks the ones that the setup has. Works without a setup. Changes nothing (rule 17). |
 | `lodge status` | `Status` | Shows the tools in the setup and how this computer differs. Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
 | `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, or any tool that Homebrew or mise has. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
@@ -24,7 +25,7 @@ documents are.
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
 | `lodge undo` | `Undo` | Reverses the last install, removal, change to the Git settings or undo. |
-| `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. |
+| `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script. First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
 | `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
 
@@ -32,7 +33,8 @@ documents are.
 
 | Flag | On | Meaning |
 | --- | --- | --- |
-| `--tools a,b` | `setup` | The tools of a new setup: names as for `install` |
+| `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
+| `--starter` | `setup` | Start a new setup with the starter tools of the catalog and with both Git sets on (rule 17) |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
@@ -73,6 +75,7 @@ a setting. A key with no value is left out, except `dry_run`.
 | `dry_run` | boolean | `true` when the command only checked and reported |
 | `nothing_to_change` | string | Why the command changed nothing; no other key but `dry_run` is set then |
 | `created` | boolean | `true` when `setup` started a new setup |
+| `tools` | array of objects | The tools of the new setup that `setup` started, or would start in a dry run, each as in `tool` below |
 | `commit` | string | The full hash of the commit in the setup repo |
 | `subject` | string | The commit's first line, or the one a dry run would make |
 | `tool` | object | The tool that `install`, `add` or `remove` changed: `name`, `package`, `installer`, `about` for a catalog tool, and `version` for a tool from mise. `name` is the name in the setup, which is not the name asked for when that was a Homebrew alias |
@@ -109,6 +112,7 @@ a setting. A key with no value is left out, except `dry_run`.
 | Key | Type | Holds |
 | --- | --- | --- |
 | `clean` | boolean | `true` when every list below except `tools`, `files`, `not_in_setup`, `copies` and `unsent` is empty |
+| `outdated` | array of strings | Lodge's files in the setup repo that this Lodge writes differently from the same choices, as paths in the repo (rule 17) |
 | `source` | string | The setup repo's directory |
 | `tools` | array of objects | Each tool, as in `tool` above |
 | `files` | array of strings | The person's own files in the setup, relative to the home directory |
@@ -171,6 +175,55 @@ no entry.
 
 The example shows one setting of each list.
 
+### The catalog document
+
+`lodge catalog --json` prints this document. Every group is present, in the
+catalog's order, and every list is present and `[]` when it has no entry.
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `has_setup` | boolean | `true` when this computer has a setup |
+| `groups` | array of objects | Each group: `id` (`shell`, `files`, `git`, `system` or `languages`), `title`, and `tools`, by name |
+
+Each tool is an object:
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `name`, `about` | string | The tool's name and description |
+| `installer` | string | `brew` or `mise`: the setup's choice for a tool that the setup has, else the catalog's |
+| `starter` | boolean | `true` for a tool that `setup --starter` puts in a new setup |
+| `in_setup` | boolean | `true` for a tool that the setup on this computer has |
+| `keys` | array of strings | The keys that the tool binds in Bash, such as `Ctrl+R` |
+| `shell`, `git` | boolean | Whether the tool brings lines for the shell, and Git settings |
+| `settings` | string | The settings file that comes with the tool, relative to the home directory; left out for a tool without one |
+
+```json
+{
+  "has_setup": true,
+  "groups": [
+    {
+      "id": "shell",
+      "title": "Shell",
+      "tools": [
+        {
+          "name": "starship",
+          "about": "A prompt that shows Git, languages and errors",
+          "installer": "brew",
+          "starter": true,
+          "in_setup": true,
+          "keys": [],
+          "shell": true,
+          "git": false,
+          "settings": ".config/lodge/starship.toml"
+        }
+      ]
+    }
+  ]
+}
+```
+
+The example shows one group and one tool.
+
 ### The error document
 
 A command that fails with `--json` prints this document on standard output,
@@ -188,7 +241,8 @@ real binary and run it in a temporary home directory, with the pinned
 chezmoi and with stand-ins for Homebrew and mise. Rule 15 also names two
 tests in `cmd/lodge`, which write the text and the advice from a report
 that no single shell gives, and rule 16 names four there, which write the
-text and the document from settings that no single setup holds.
+text and the document from settings that no single setup holds. Rule 17
+names five there, for the same reason.
 
 1. **The commands work in the order a person uses them.** Setup, install,
    save, remove, undo and apply each print what they did, and `status` ends
@@ -326,8 +380,50 @@ text and the document from settings that no single setup holds.
     `TestGitHeadlineSaysWhatTheSetupHolds`, `TestOnOrOffTakesTwoWords`,
     `TestGitDocumentHasEveryList`).
 
+17. **A person can start from the starter, see the catalog, and get this
+    Lodge's files**
+    ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
+    - `setup --starter` starts a setup with the catalog's starter tools and
+      both Git sets on, and names the tools it has. `--tools` adds to them.
+      `--dry-run` names the tools it would have, and changes nothing
+      (rule 2). On a computer that has a setup, and with a repo, it is an
+      error that changes nothing.
+    - A new setup of `setup` or `setup --tools` names its tools in the same
+      way. The result document has them in `tools`.
+    - `catalog` lists every catalog tool under its group's title, with a
+      `*` before each tool of the setup, and says for a tool that it is a
+      starter tool, that mise installs it, which keys it binds, that it
+      brings Git settings, and that it brings a settings file. A group
+      without a tool has no title. It takes no argument and changes
+      nothing.
+    - Without a setup, `catalog` still lists the catalog, and says how to
+      start: with the starter, or with tools that the person names. With a
+      setup it names `lodge install` and `lodge remove`.
+    - With `--json`, `catalog` prints the catalog document. A chezmoi
+      setting that does not fit stops it.
+    - `status` names the files of the setup repo that another release of
+      Lodge wrote differently, says that `lodge apply` writes them again,
+      and is not clean. The status document has them in `outdated`.
+    - `apply` then writes them again as one change, names that change, and
+      `status` is clean.
+
+    (`TestAPersonStartsWithTheStarter`,
+    `TestFilesOfAnotherReleaseAreWrittenAgain`,
+    `TestDryRunFlagChangesNothing`,
+    `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`,
+    `TestCatalogTextListsEachGroupAndMarksTheSetup`,
+    `TestCatalogTextSaysHowToStartWithoutASetup`,
+    `TestCatalogDocumentHasEveryGroupAndList`,
+    `TestANewSetupNamesItsTools`, `TestStatusNamesTheFilesOfAnotherRelease`).
+
 ## Not covered yet
 
+- `setup --starter` is for a new setup. No command adds the starter's tools
+  to a setup that exists, and `catalog` takes no group or tool to show.
+- `catalog` lists the catalog only: not the other tools that Homebrew or
+  mise has, and not a tool of the setup that is outside the catalog.
+- `apply` does not ask before it writes Lodge's files again, and `undo`
+  does not take that change back.
 - `check` reads Bash only, and the files of a terminal window's Bash: not
   what a login shell reads. It does not say which line of the person's made
   a difference, and does not turn a tool's alias, function or key off.
@@ -365,7 +461,8 @@ text and the document from settings that no single setup holds.
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
-  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
+  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

@@ -343,7 +343,7 @@ func (c *Client) previewApply(ctx context.Context, replace bool, res *Result) er
 	if script {
 		would = append(would, InstallScript)
 	}
-	res.Would = would
+	res.Would = mergeWould(res.Would, would)
 	return nil
 }
 

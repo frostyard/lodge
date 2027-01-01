@@ -35,6 +35,9 @@ type Result struct {
 	// ScriptOutput is what the install script printed, on both of its
 	// streams.
 	ScriptOutput string
+	// Tools are the tools of the new setup that Setup started, in the order
+	// of their names.
+	Tools []SetupTool
 	// Tool is the tool that Install, AddTool or Remove changed, as the
 	// setup holds it: after an install, before a removal.
 	Tool *SetupTool
@@ -65,8 +68,12 @@ type SetupOptions struct {
 	// From is the Git URL or path of an existing setup to bring to this
 	// computer. Empty starts a new setup.
 	From string
-	// Tools are the catalog tools of a new setup.
+	// Tools are the tools of a new setup: catalog names, or names that an
+	// installer on this computer has.
 	Tools []string
+	// Starter starts a new setup with the catalog's starter tools and both
+	// sets of Git settings (ADR-0015). Tools adds to them.
+	Starter bool
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
 	// that were changed by hand. Lodge copies each one to its backup
@@ -103,9 +110,9 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		return nil, err
 	}
 	switch {
-	case opts.From != "" && len(opts.Tools) > 0:
-		return nil, errors.New("a setup that comes from a repo brings its own tools: name a repo or tools, not both")
-	case has && len(opts.Tools) > 0:
+	case opts.From != "" && (len(opts.Tools) > 0 || opts.Starter):
+		return nil, errors.New("a setup that comes from a repo brings its own tools: name a repo, or tools and the starter setup, not both")
+	case has && (len(opts.Tools) > 0 || opts.Starter):
 		return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
 	case has && opts.From != "":
 		// The same repo again is a second try, such as one with
@@ -127,11 +134,13 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		if c.dryRun {
 			return res, c.previewCreate(ctx, opts, cat, res)
 		}
-		if err := c.create(ctx, opts.Tools, cat, res); err != nil {
+		if err := c.create(ctx, opts, cat, res); err != nil {
 			return res, err
 		}
 	}
-	if _, err := c.loadChoices(cat); err != nil {
+	// A setup that another release of Lodge wrote gets the files of this
+	// one, from the same choices.
+	if err := c.refresh(ctx, cat, opts.ReplaceExisting, res); err != nil {
 		return res, err
 	}
 	if c.dryRun {
@@ -161,13 +170,14 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 	if err := c.requireFreeSource(); err != nil {
 		return err
 	}
-	choices, err := c.newChoices(ctx, opts.Tools, cat)
+	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
 	}
 	if err := c.scanEntryFiles(ctx); err != nil {
 		return err
 	}
+	res.Tools = choices.setupTools(cat)
 	var would, existing []string
 	for src := range render(choices, cat) {
 		rel, ok := homePath(src)
@@ -244,14 +254,15 @@ func (c *Client) clone(ctx context.Context, from string) error {
 
 // create starts a new setup: a Git repo in the source directory with the
 // person's own startup files, Lodge's generated files and a first commit.
-func (c *Client) create(ctx context.Context, tools []string, cat catalog, res *Result) error {
+func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
 	if err := c.requireFreeSource(); err != nil {
 		return err
 	}
-	choices, err := c.newChoices(ctx, tools, cat)
+	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
 	}
+	res.Tools = choices.setupTools(cat)
 	if err := c.scanEntryFiles(ctx); err != nil {
 		return err
 	}

@@ -2,3 +2,5 @@ name = "git-delta"
 about = "Show Git diffs with colours and line numbers"
 package = "git-delta"
 installer = "brew"
+group = "git"
+starter = true

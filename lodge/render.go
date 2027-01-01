@@ -69,7 +69,7 @@ func render(choices Choices, cat catalog) map[string]string {
 		session.WriteString("PATH=$HOME/.local/share/mise/shims:$PATH\n")
 	}
 
-	return map[string]string{
+	files := map[string]string{
 		choicesFile:                 string(choices.encode()),
 		srcLodgeDir + "/shell.bash": shell.String(),
 		srcLodgeDir + "/gitconfig":  gitConfig(choices, cat),
@@ -78,6 +78,14 @@ func render(choices Choices, cat catalog) map[string]string {
 		srcSessionFile:              session.String(),
 		srcScript:                   installScript,
 	}
+	// A tool's settings file is there exactly while the tool is in the
+	// setup: chezmoi removes what the repo's Lodge folder does not hold.
+	for _, name := range choices.Tools {
+		if t := choices.tool(cat, name); t.Settings != "" {
+			files[srcLodgeDir+"/"+t.Settings] = t.SettingsText
+		}
+	}
+	return files
 }
 
 // shellStep is one part of shell.bash: the lines that set up one tool.
