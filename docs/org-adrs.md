@@ -32,6 +32,7 @@ each one binds here, and where it lives in this repository.
 Some decisions apply only when the repository gains a certain kind of code:
 
 - [ADR-0012 — svu-derived versions, make bump, and the rolling dev prerelease](https://github.com/frostyard/core/blob/main/docs/adr/0012-svu-versioning-and-rolling-dev-prerelease.md) and [ADR-0053 — Name the svu config file `.svu.yml`](https://github.com/frostyard/core/blob/main/docs/adr/0053-name-the-svu-config-svu-yml.md) — for a released Go repository: add `.svu.yml` and a `bump` target that runs `svu next`.
+- [ADR-0053 — Name the svu config `.svu.yml`](https://github.com/frostyard/core/blob/main/docs/adr/0053-name-the-svu-config-svu-yml.md)
 - [ADR-0070 — Build tool docs sites with ProperDocs and MaterialX on GitHub Pages](https://github.com/frostyard/core/blob/main/docs/adr/0070-build-tool-docs-sites-with-materialx-on-github-pages.md) — for a user-facing tool: add a `site/` docs site.
 
 A Go repository uses the Go minor and the golangci-lint version in core's

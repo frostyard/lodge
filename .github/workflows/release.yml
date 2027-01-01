@@ -1,0 +1,74 @@
+# Release workflow (ADR-0018; core ADR-0021: SHA-pinned actions, least
+# privilege). A pushed release tag builds the command with GoReleaser Pro,
+# attests the archives, and proposes the cask to frostyard/homebrew-tap. The
+# maintainer pushes the tag with `make bump`; agents never tag.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      # id-token and attestations let actions/attest-build-provenance sign the
+      # archives with GitHub's Sigstore instance (`gh attestation verify`).
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Nothing is built or published for a tag that is not vMAJOR.MINOR.PATCH,
+      # or that is below the first version (ADR-0006): a tag pushed by hand
+      # gets the same check as `make bump`. The name goes through the
+      # environment: make would expand it as an argument.
+      - name: Refuse a tag that is not a release version
+        run: TAG="$GITHUB_REF_NAME" make tag-check
+      # GoReleaser pushes the cask to a branch of frostyard/homebrew-tap and
+      # opens a pull request into its main branch.
+      - name: Require the Homebrew tap token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::error::HOMEBREW_TAP_TOKEN must be available to lodge, with Contents and Pull requests write access to frostyard/homebrew-tap."
+            exit 1
+          fi
+      # A job that publishes must not restore a cache that a lower-trust run can write.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The tools of the gate, from mise.toml and mise.lock (core ADR-0043).
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+        with:
+          install: true
+          install_args: node golangci-lint chezmoi
+          cache: false
+      - name: Verify the tagged source
+        run: make ci
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser-pro
+          # An exact pin, the one of release-config.yml: change both together.
+          version: v2.20.6
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # Build provenance binds each archive and checksums.txt to this run, so a
+      # person can prove that a download came from a tag of this repository.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/checksums.txt
+            dist/*.tar.gz
