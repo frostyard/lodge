@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/frostyard/lodge/internal/testhome"
 	"github.com/frostyard/lodge/lodge"
 )
 
@@ -359,5 +360,42 @@ func TestLodgeSaysWhichProgramIsMissing(t *testing.T) {
 		if after := h.everything(); after != before {
 			t.Fatalf("a call without %s changed something:\n%s\nwant\n%s", program, after, before)
 		}
+	}
+}
+
+// TestLodgeFindsItsProgramsOnThePathItGivesThem checks that Lodge starts
+// chezmoi and Git from the PATH of Options.Env, not from the PATH of its
+// own process. The window adds Homebrew's folder to the first only: a
+// window that the desktop started has a PATH without it.
+func TestLodgeFindsItsProgramsOnThePathItGivesThem(t *testing.T) {
+	ctx := t.Context()
+	chezmoi, err := testhome.Chezmoi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHome(t)
+	bin := t.TempDir()
+	if err := os.Symlink(chezmoi, filepath.Join(bin, "chezmoi")); err != nil {
+		t.Fatal(err)
+	}
+	env := slices.Clone(h.env)
+	env[0] = "PATH=" + bin + ":" + strings.TrimPrefix(env[0], "PATH=")
+	c := h.clientWith(func(o *lodge.Options) { o.Chezmoi, o.Env = "", env })
+
+	// This process finds no program at all.
+	t.Setenv("PATH", t.TempDir())
+
+	if _, err := c.Setup(ctx, lodge.SetupOptions{}); err != nil {
+		t.Fatalf("Setup with the programs on the PATH of Options.Env only: %v", err)
+	}
+	status, err := c.Status(ctx)
+	if err != nil {
+		t.Fatalf("Status with the programs on the PATH of Options.Env only: %v", err)
+	}
+	if !status.Clean() {
+		t.Fatalf("after Setup: %+v, want a computer that matches its setup", status)
+	}
+	if _, err := c.Apply(ctx); err != nil {
+		t.Fatalf("Apply with the programs on the PATH of Options.Env only: %v", err)
 	}
 }
