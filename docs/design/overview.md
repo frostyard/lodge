@@ -600,7 +600,11 @@ Each of these cost a failed prototype run:
   does not hand it to chezmoi (spec rule 27).
 - **`exec.LookPath` reads this process's `PATH`.** The programs Lodge runs
   get `Options.Env`. `Client.find` looks on that `PATH`, so a test never
-  reaches the developer's Homebrew.
+  reaches the developer's Homebrew. `exec.Command` with a bare name does
+  the same lookup as `exec.LookPath`: observed on 2027-01-01, when a
+  window whose own `PATH` had no Homebrew folder could not start chezmoi
+  (`exec: "chezmoi": executable file not found in $PATH`). `Client.command`
+  starts each program from the place `Client.find` gives.
 - **Atuin brings bash-preexec.** `atuin init bash` (18.30.1) installs a
   `DEBUG` trap and puts `__bp_precmd_invoke_cmd` first in `PROMPT_COMMAND`.
 - **`fzf --bash` binds Ctrl+R too.** The lines that load later win the key.
