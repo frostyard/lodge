@@ -58,6 +58,9 @@ func TestMain(m *testing.M) {
 	if binPath != "" {
 		_ = os.RemoveAll(filepath.Dir(binPath))
 	}
+	if windowPath != "" {
+		_ = os.RemoveAll(filepath.Dir(windowPath))
+	}
 	os.Exit(code)
 }
 

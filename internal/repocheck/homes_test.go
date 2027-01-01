@@ -75,8 +75,9 @@ func isLodgeOptions(expr ast.Expr, pkg string) bool {
 
 // TestCommandTestsSetTheirEnvironment guards the same rule for the tests
 // that run the real binary: the handlers work on the home directory that
-// HOME names, so every function in tests/e2e that starts the binary sets
-// the command's environment, and none passes on the developer's.
+// HOME names, so every function in tests/e2e that starts the binary, or the
+// window's, sets the program's environment, and none passes on the
+// developer's.
 func TestCommandTestsSetTheirEnvironment(t *testing.T) {
 	dir := filepath.Join(repoRoot(t), "tests", "e2e")
 	fset := token.NewFileSet()
@@ -105,7 +106,7 @@ func TestCommandTestsSetTheirEnvironment(t *testing.T) {
 					}
 					if isCall(n, "exec", "Command") && len(n.Args) > 0 {
 						if first, ok := n.Args[0].(*ast.CallExpr); ok {
-							if name, ok := first.Fun.(*ast.Ident); ok && name.Name == "lodgeBinary" {
+							if name, ok := first.Fun.(*ast.Ident); ok && (name.Name == "lodgeBinary" || name.Name == "windowBinary") {
 								runsBinary = true
 							}
 						}
