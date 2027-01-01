@@ -58,7 +58,7 @@ build/lodge sync --to git@example.org:you/dotfiles.git   # keep your setup in an
 build/lodge sync                   # later: bring the changes of your other computers, and send yours
 ```
 
-Lodge puts one line at the top of your `~/.bashrc` and `~/.gitconfig`, and keeps a copy of each file first. `build/lodge --help` lists every command; the [command spec](docs/specs/lodge-command.md) has the details.
+A new setup refuses linked startup files and adds entries after any UTF-8 byte order mark. If interrupted before the repo is in place, run setup again. See the [command spec](docs/specs/lodge-command.md).
 
 ## Develop
 

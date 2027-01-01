@@ -279,7 +279,11 @@ Homebrew and mise.
     setup, an empty one, or the one at an address
     (`TestStartingASetupFromTheWindow`,
     `TestAnEmptySetupWhenTheStarterIsOff`,
-    `TestSyncSendsASetupAndASecondComputerBringsIt`).
+    `TestSyncSendsASetupAndASecondComputerBringsIt`). If an unusable
+    `~/.bashrc` or `~/.gitconfig` stops **Start a setup**, the message strip
+    shows the engine's refusal, also in a dry run
+    ([setup repo spec](setup-repo.md#rules), rule 2;
+    `TestStartingASetupShowsTheUnusableEntryRefusal`).
 15. **Sync works from the window in both directions**: the first sync
     gives the setup its repo, and a later one receives and sends
     (`TestSyncSendsASetupAndASecondComputerBringsIt`).
