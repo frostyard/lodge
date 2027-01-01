@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "setup",
+  "correction": "Before starting a setup, refuse unusable entry files before taking the lock and keep a byte order mark first when adopting the files. When cloning leaves no commit checked out, bring the remote's main branch if present. Stage first commits and clones beside the source so a failure or kill cannot leave a half-made source repo.",
+  "evidence": "First-release readiness review of 9d5a28b9: an entry-file link stranded a half-made setup, a byte order mark broke Git's config after adoption, and a bare repo with HEAD on unborn master could not bring a setup sent to main. The follow-up review found a kill could leave the source path occupied before the first commit. The setup and retry tests fail without the corresponding fixes.",
+  "promoted_to": "lodge/setup_test.go"
+}

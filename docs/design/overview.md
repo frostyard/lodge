@@ -56,8 +56,8 @@ lodge window ──┘        │             └─► install script ─► br
 
 1. **One layout.** Lodge manages only repos it created (ADR-0004).
 2. **Your file loads ours.** `~/.bashrc` and `~/.gitconfig` are the person's.
-   One entry at the top loads Lodge's part. The person's lines come after it,
-   so they win.
+   An entry before the person's lines loads Lodge's part, so the person's
+   lines win. Any UTF-8 byte order mark stays first.
 3. **Lodge's files are generated whole.** Nobody edits them by hand, and
    Lodge can always write them again.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
@@ -87,8 +87,18 @@ lodge window ──┘        │             └─► install script ─► br
 `exact_` is chezmoi's marker for "remove anything here that the repo does not
 hold". It makes turning a tool off, and undo, clean up on every machine.
 
-The entry at the top of `~/.bashrc` sources `~/.config/lodge/shell.bash`. The
-entry at the top of `~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`.
+The entry in `~/.bashrc` sources `~/.config/lodge/shell.bash`. The entry in
+`~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`. Before a new
+setup takes its lock, it checks that both paths are missing or regular files
+it can read and write. A link or other unusable path stops the setup without
+changing the home, also in a dry run ([setup repo spec](../specs/setup-repo.md#rules), rule 2).
+
+A new repo or clone takes shape in a fresh directory beside the source.
+Lodge renames it into place after the first commit or after checking the
+clone for `.lodge.toml`, and only after checking the staged repo's targets
+for blocking paths. A retry ignores the unfinished directory a killed
+process may leave ([setup repo spec](../specs/setup-repo.md#rules), rules
+1 and 4).
 
 The [setup repo spec](../specs/setup-repo.md) is the exact contract for the
 part that is built: every path, every key and what each call does.
@@ -343,14 +353,16 @@ logins, and `add`, `save` and a new `setup` scan the files they record.
 `--no-scan` skips the scan for a finding that is not a secret.
 
 `lodge sync` works with one Git repo, the remote `origin` of the setup repo
-([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). It starts
-only when the person's edits are saved, and scans the files it sends.
-It uses the setup repo's Git settings even when fetching into a temporary
-object store for the incoming path check
-([setup repo spec](../specs/setup-repo.md#rules), rule 43). When two
-computers both changed the setup, it makes one merge commit: Git merges
-the person's own files, and Lodge merges the choices in `.lodge.toml` and
-writes its own files again from them. A plain `git merge` of two installs
+([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). A new setup's
+first sync sends `main`. When a bare repo still points to a branch that does
+not exist, `lodge setup REPO` checks out and tracks `main` if it is there,
+without changing the remote ([setup repo spec](../specs/setup-repo.md#rules),
+rules 1 and 37). `sync` starts only when the person's edits are saved, and
+scans the files it sends. It uses the setup repo's Git settings even when
+fetching into a temporary object store for the incoming path check (rule
+43). When two computers both changed the setup, it makes one merge commit:
+Git merges the person's own files, and Lodge merges the choices in
+`.lodge.toml` and writes its own files again from them. A plain `git merge` of two installs
 stops with conflicts in `.lodge.toml` and in two generated files. When both
 computers changed one choice, or the same lines of a file, in two ways,
 `sync` stops without making a commit or changing the worktree or home files.
@@ -410,9 +422,9 @@ and a switch in `.lodge.toml`.
    Lodge file changed by hand (in the way), or a change from the repo
    (applied). chezmoi can write some files and then stop at a conflict, so
    Lodge stops before it starts.
-2. **Never overwrite silently.** A file that is in the way stops the call
-   before the repo or the home changes. A setup may replace such files when
-   the person says so; Lodge copies each one to
+2. **Never overwrite silently.** A file that would be replaced or removed
+   and is in the way stays as it was unless the person allows replacement.
+   Lodge copies each such file to
    `~/.local/share/lodge/backups/` first. Later: for a Lodge file that was
    edited by hand, offer to move the edit into the person's own file.
 3. **Check types and leave folders in place.** A folder where the setup
@@ -421,7 +433,7 @@ and a switch in `.lodge.toml`.
    Move the blocking path and try again; `--replace` is only for files.
    Of the directories already present, Lodge passes only its own
    `~/.config/lodge` to chezmoi to repair its permissions. See
-   [ADR-0022](../adr/0022-check-folder-types-before-applying-a-setup.md).
+   [ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md).
 4. **Apply in two steps.** Files first, non-recursively, with
    `--less-interactive --error-on-conflict --exclude=scripts`. For a
    backed-up or repairable path, Lodge records the state that may be
@@ -443,10 +455,10 @@ and a switch in `.lodge.toml`.
    stops the call before the lock (ADR-0008).
 8. **Scan what goes into the repo.** Before `add`, `save` or a new `setup`
    records a file of the person's, chezmoi scans it for secrets, in a dry
-   run against an empty directory. A finding stops the call before anything
-   changes (ADR-0010). `sync` scans the person's files again before it
-   sends a commit. If the other repo has no branches, every commit is
-   outgoing again (ADR-0022).
+   run against an empty directory. A finding stops the call before it
+   writes the repo or the person's files (ADR-0010). `sync` scans the
+   person's files again before it sends a commit. If the other repo has no
+   branches, every commit is outgoing again (ADR-0023).
 9. **Never leave a merge half-made.** `sync` checks the choices of both
    computers before Git touches the working tree, and takes a merge back
    when Git cannot merge a file. It never forces a push (ADR-0012).
@@ -670,8 +682,8 @@ Each of these cost a failed prototype run:
   runs a rebase. So `sync` merges the choices itself and writes Lodge's
   files again (ADR-0012).
 - **A remote's branch can be missing while the repo is not empty.** A push
-  would put the setup beside the branches there, where `lodge setup <repo>`
-  does not find it. `sync` refuses such a repo (spec rule 37).
+  would put the setup beside the branches already there. `sync` refuses
+  such a repo (spec rule 37).
 - **Git asks on the terminal when it has no password.** `sync` runs Git
   with `GIT_TERMINAL_PROMPT=0`, so a missing password is an error (spec
   rule 43).
@@ -717,7 +729,10 @@ Each of these cost a failed prototype run:
 
 No release exists. The tooling for one does
 ([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md),
-[ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)):
+[ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md),
+[ADR-0022](../adr/0022-request-apt-publication-for-the-window.md);
+[window package spec](../specs/lodge-window.md#the-package),
+[roadmap, Phase 3](../plans/roadmap.md#phase-3--the-window-medium)):
 
 - **The version** comes from svu over the Conventional Commit messages
   (`.svu.yml`). The first version is v0.8.0, because Go's module index holds
@@ -727,8 +742,8 @@ No release exists. The tooling for one does
   after the gate. `make bump-version` prints the version and changes
   nothing.
 - **The release** comes from `.github/workflows/release.yml` on a pushed
-  `v*` tag: the version check, `make ci` with the Pango and the font that
-  the window's tests draw with, then GoReleaser Pro. It publishes
+  `v*` tag: the version and token checks, `make ci` with the Pango and the
+  font that the window's tests draw with, then GoReleaser Pro. It publishes
   the command for linux amd64 and arm64 as archives with `checksums.txt`
   and build provenance.
 - **The install** of the command is a cask, `Casks/lodge.rb`, that
@@ -737,14 +752,13 @@ No release exists. The tooling for one does
 - **The window** comes as a Debian package, `frostyard-lodge-window`, for
   amd64 and arm64. It holds the program, a desktop entry and an icon, and
   not the command. It depends on GTK 4, Pango with cairo and Git. The
-  release attaches it to the GitHub release, with build provenance.
+  release attaches it to the GitHub release. After attestation, the
+  workflow asks `frostyard/apt-publisher` to publish it. The publisher
+  needs Lodge's producer row before it can accept the request.
 
-Not there yet: the secret `HOMEBREW_TAP_TOKEN`, which is not known to be
-in the repository; a public repository; a first run of `make bump`, which
-`mise.toml`'s svu pin now allows; the rolling `dev`
-prerelease of core ADR-0012; release notes from `changelog.d/`; and the
-publication of the window's package in Frostyard's APT repository, which
-needs a row for Lodge in `frostyard/apt-publisher` (ADR-0021).
+Not checked: whether `HOMEBREW_TAP_TOKEN` is available to Lodge. Still to
+come: the first release, the rolling `dev` prerelease of core ADR-0012,
+and release notes from `changelog.d/`.
 
 ## What the prototypes showed
 

@@ -62,9 +62,10 @@ command.
 | Standard error | What the install script prints while it runs, and the error of a failed command |
 
 The exit status is 0 for success, and for a command that had nothing to
-change. It is 1 for a failure. `lodge status` exits 0 whether or not this
-computer matches the setup; `clean` in its document says which. `lodge
-check` exits 0 whether or not it found a difference.
+change. It is 1 for a failure, including a path-type refusal from
+`lodge status` (rule 6). When `status` succeeds, `clean` in its document
+says whether this computer matches the setup. `lodge check` exits 0 when
+it compares shells, whether or not it finds a difference.
 
 ### The result document
 
@@ -278,7 +279,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 
 1. **The commands work in the order a person uses them.** Setup, install,
    save, remove, undo and apply each print what they did, and `status` ends
-   clean (`TestAPersonSetsUpInstallsSavesAndUndoes`).
+   clean (`TestAPersonSetsUpInstallsSavesAndUndoes`). If `setup` is killed
+   before it puts the new repo in place, the same command can be run again
+   ([setup repo spec](setup-repo.md#rules), rule 1;
+   `TestSetupRetriesAfterBeingKilled`, `TestSetupRetriesAfterCloneIsKilled`).
 2. **`--dry-run` changes nothing.** With it, every command leaves the home
    directory, the setup repo and the installers' record as they were, makes
    no commit and prints what it would do
@@ -297,20 +301,23 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 6. **An error says the next step** where Lodge knows it: for no setup, for
    files in the way, for an install that failed after the change was saved,
    for a chezmoi setting that does not fit, for a tool that nobody has, for
-   a computer without chezmoi, for a file that holds a secret, and for a
-   tool that is not on this computer
+   a computer without chezmoi, for a file that holds a secret, for an
+   unusable `~/.bashrc` or `~/.gitconfig` when starting a setup (also in a
+   dry run), and for a tool that is not on this computer
    (`TestAPersonSetsUpInstallsSavesAndUndoes`,
    `TestAFileInTheWaySaysWhatToDo`, `TestAFailedInstallSaysHowToFinish`,
    `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`,
    `TestAToolOutsideTheCatalog`,
    `TestWithoutChezmoiLodgeSaysWhatToInstall`,
    `TestAPersonKeepsAFileOfTheirs`, `TestASecretStaysOutOfTheSetup`,
-   `TestAPersonKeepsAToolThatIsAlreadyHere`).
+   `TestAPersonKeepsAToolThatIsAlreadyHere`,
+   `TestSetupReportsAnUnusableEntryInARealAndDryRun`).
    A path of the wrong type is named in the error, including in `status`
    and dry runs. `setup --replace` cannot remove a blocking folder. If a
    folder blocks `setup <repo>`, the error says whether the repo is here
    and to retry with the same address after moving the path
-   (`TestReportsAFolderInTheWayAndResendsAMissingBranch`).
+   (`TestReportsAFolderInTheWayAndResendsAMissingBranch`,
+   `TestSetupDoesNotPublishAStagedRepoWithAFolderInTheWay`).
 7. **No test works on the real home directory.** Every run of the binary in
    `tests/e2e` sets `HOME` to a temporary directory.
 8. **`install` and `setup --tools` take any tool that Homebrew or mise
@@ -354,13 +361,16 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - The text lists the changes that came and the changes that went, says
       when Lodge put the changes of both sides together, and says after the
       first sync that anyone who can read the repo can read the files.
+    - `setup REPO` can bring a setup that `sync --to REPO` sent to an
+      empty bare repo whose default branch still does not exist
+      ([setup repo spec](setup-repo.md#rules), rules 1 and 37).
     - `--to` with a relative path names a repo from the working directory.
       A second address is refused.
     - When the remote has no branches, Sync sends the whole setup, even
       if the branch was there before. A dry run reports that resend but
       sends nothing. It adds no remote and checks incoming target paths in
       a temporary checkout, not the setup repo
-      ([ADR-0022](../adr/0022-check-folder-types-before-applying-a-setup.md);
+      ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
       `TestReportsAFolderInTheWayAndResendsAMissingBranch`).
     - `undo` refuses the change that put two computers together.
     - Each of these errors says the next step: a setup that syncs with no

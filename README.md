@@ -26,7 +26,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A release**: the command as a Homebrew cask, the window as a Debian package. [Design: releases](docs/design/overview.md#releases)
+- **A release**: a Homebrew cask for the command; an APT publication request for the window. [Design: releases](docs/design/overview.md#releases)
 
 ## Install
 
@@ -58,7 +58,7 @@ build/lodge sync --to git@example.org:you/dotfiles.git   # keep your setup in an
 build/lodge sync                   # later: bring the changes of your other computers, and send yours
 ```
 
-Lodge adds loaders to `~/.bashrc` and `~/.gitconfig`, backing up existing files. See `build/lodge --help` and the [command spec](docs/specs/lodge-command.md).
+Setup backs up `~/.bashrc` and `~/.gitconfig` before adding loaders after any UTF-8 byte order mark. It refuses linked startup files and blocking folders. If interrupted before the repo is in place, retry.
 
 ## Develop
 

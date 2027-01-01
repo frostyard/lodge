@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -303,6 +304,33 @@ func TestStartingASetupFromTheWindow(t *testing.T) {
 	sameSetup(t, p, q)
 	if len(p.status().Tools) == 0 {
 		t.Error("the starter setup has no tools")
+	}
+}
+
+func TestStartingASetupShowsTheUnusableEntryRefusal(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		name := "start"
+		if dry {
+			name = "dry run"
+		}
+		t.Run(name, func(t *testing.T) {
+			p := newPersonWith(t, Options{DryRun: dry})
+			path := filepath.Join(p.home, ".gitconfig")
+			if err := os.Symlink("dotfiles/gitconfig", path); err != nil {
+				t.Fatal(err)
+			}
+			p.look()
+			tt := p.window()
+			click(t, tt, "Start a setup")
+			p.done(tt)
+			want := fmt.Sprintf("%q cannot be used for a new Lodge setup: it is a symbolic link to %q. Nothing was changed. Move the link aside and put a regular file there, or leave the path unused, then try again.", path, "dotfiles/gitconfig")
+			if !tt.HasExactText(want) {
+				t.Errorf("the refusal is not shown as its own text: %q", tt.Texts())
+			}
+			if p.m.snap.HasSetup {
+				t.Error("a refused start left a setup")
+			}
+		})
 	}
 }
 

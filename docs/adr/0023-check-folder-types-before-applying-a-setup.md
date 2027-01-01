@@ -1,4 +1,4 @@
-# 0022 — Check folder types before applying a setup
+# 0023 — Check folder types before applying a setup
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

@@ -29,8 +29,8 @@ use another directory (rule 19).
 | In the setup repo | In the home directory | Owner | Holds |
 | --- | --- | --- | --- |
 | `.lodge.toml` | none | Lodge | The person's choices |
-| `dot_bashrc` | `~/.bashrc` | the person | Their Bash setup; its first line loads `shell.bash` |
-| `dot_gitconfig` | `~/.gitconfig` | the person | Their Git settings; its first entry includes Lodge's `gitconfig` |
+| `dot_bashrc` | `~/.bashrc` | the person | Their Bash setup, with Lodge's entry for `shell.bash` |
+| `dot_gitconfig` | `~/.gitconfig` | the person | Their Git settings, with Lodge's `[include]` entry |
 | `dot_config/exact_lodge/shell.bash` | `~/.config/lodge/shell.bash` | Lodge | Shell setup of the chosen tools |
 | `dot_config/exact_lodge/gitconfig` | `~/.config/lodge/gitconfig` | Lodge | Git settings: who the person is, the two sets and the tools' settings |
 | `dot_config/exact_lodge/<file>`, such as `starship.toml` | `~/.config/lodge/<file>` | Lodge | The settings file of a chosen tool that has one (rule 59) |
@@ -203,7 +203,7 @@ package: they read the catalog only.
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
-| `Entry(rel)` | Returns the entry that belongs at the top of the person's file `rel`, or nothing | none |
+| `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
 | `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for several keys, and for a key without Ctrl or Alt | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
@@ -370,15 +370,42 @@ has them (rule 50). The
 [command spec](lodge-command.md) has the rules of the `lodge` command.
 
 1. **One layout.** `Setup` refuses a source directory that holds files but no
-   `.lodge.toml`, and writes nothing. It refuses a repo cloned from `From`
-   that has no `.lodge.toml`, and removes the clone
-   ([ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md);
-   `TestSetupRefusesARepoThatLodgeDidNotCreate`).
+   `.lodge.toml`, and refuses a link in place of an empty source directory;
+   neither refusal writes anything. An ordinary empty source directory is
+   allowed ([ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md);
+   `TestSetupRefusesARepoThatLodgeDidNotCreate`,
+   `TestSetupWithAnEmptySourceOrALinkToOne`).
+
+   A new repo and a new clone are prepared in a fresh directory beside the
+   source. `Setup` renames that directory into place after the first commit,
+   or after checkout and the `.lodge.toml` check for a clone. In both cases
+   it checks for blocking folders against the staged repo before the rename
+   (rule 4). A failure before the rename removes only the call's own staging
+   directory. A kill can leave a staging directory; a retry does not use or
+   remove it. Entry
+   files already changed by a start, and their backups, stay in the home
+   (`TestSetupRetriesAfterBeingKilled`, `TestSetupRetriesAfterAddOrCommitFails`,
+   `TestSetupRetriesAfterCloneIsKilled` in `tests/e2e`).
+
+   When Git has no commit checked out after cloning, `Setup` checks out and
+   tracks the remote's `main` if present, without changing the remote. It
+   refuses an empty repo and a clone that has no `.lodge.toml`
+   (`TestSetupBringsMainWhenTheRemoteHeadWasNeverSet`,
+   `TestSetupRefusesAnEmptyRepo`, `TestSetupRefusesARepoThatLodgeDidNotCreate`).
 2. **A new setup keeps the person's files.** `Setup` puts its entry before the
-   content of an existing `~/.bashrc` and `~/.gitconfig`, after it copied the
-   file to the backup directory. It creates a file that is missing
+   content of an existing `~/.bashrc` and `~/.gitconfig`, after any initial
+   UTF-8 byte order mark. It copies a file to the backup directory before
+   changing it and creates a file that is missing
    (`TestSetupChangeSaveUndoAndSecondHome`,
-   `TestSetupOnAnEmptyHomeWritesLodgesEntries`).
+   `TestSetupOnAnEmptyHomeWritesLodgesEntries`,
+   `TestSetupKeepsTheEntryFilesByteOrderMarkFirst`).
+
+   Before it makes any change, including taking the lock, `Setup` checks
+   that both paths are missing or regular files it can read and write.
+   A refusal names the path, the link target or other problem, that nothing
+   changed, and what to do next. A dry run gives the same refusal.
+   `ReplaceExisting` does not bypass this check
+   (`TestSetupRefusesAnUnusableEntryBeforeWriting`).
 
    It takes one line out of `~/.bashrc`: the line that Snow Manager adds to
    load Snow's own shell setup, which sets up the same tools a second time.
@@ -387,10 +414,10 @@ has them (rule 50). The
    [ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/snow/shell/bash/load.bash # Snow shell setup
    ```
 
-   A line is that line when it holds this text from its first character,
-   with nothing but spaces and tabs after it. Each such line goes, also
-   from a file that has Lodge's entry already; a commented or indented copy
-   stays. The repo gets the file without the line, a dry run lists
+   A line is that line when it holds this text from its first character
+   after any initial UTF-8 byte order mark, with nothing but spaces and
+   tabs after it. Each such line goes, also from a file that has Lodge's
+   entry already; a commented or indented copy stays. The repo gets the file without the line, a dry run lists
    `.bashrc` in `Would`, and the copy in the backup directory holds the
    file as it was (`TestSetupTakesSnowsLineOutOfBashrc`).
 3. **The person's lines win.** In an interactive Bash, a line of `~/.bashrc`
@@ -405,18 +432,20 @@ has them (rule 50). The
    link target, an extra folder
    under `~/.config/lodge`, or a file at a directory target returns a
    `*PathTypeError`. The error names the path and asks the person to move
-   it. `Status` and a dry run report the same obstruction. `Setup` with
-   `From` checks for it before bringing the setup into the home
-   ([ADR-0022](../adr/0022-check-folder-types-before-applying-a-setup.md);
+   it. `Status` and a dry run report the same obstruction. Before staging an
+   import, `Setup` with `From` checks the targets of a temporary checkout.
+   It also checks the clone it stages before moving that clone into place
+   ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
    `TestApplyRefusesFolderCollisions`, `TestFreshSetupRefusesAPathInTheWay`,
    `TestImportRefusesAFolderAndCanBeRetried`,
+   `TestSetupDoesNotPublishAStagedRepoWithAFolderInTheWay` in `tests/e2e`,
    `TestChangesRefuseThePathsTheyWouldApply`,
    `TestUndoRefusesAFolderAtAFileItWouldBringBack`,
    `TestSyncRefusesAFolderAtAnIncomingFile`,
    `TestAFileApprovedForRepairCannotBecomeAFolder`).
 5. **No file is replaced without a question.** A file that chezmoi never
    wrote and that the setup would replace or remove stops the call with a
-   `*ConflictError`; no file of the person's has changed. With
+   `*ConflictError`; the blocking file is left alone. With
    `ReplaceExisting`, `Setup` copies the file to the backup directory, then
    replaces it (`TestSetupChangeSaveUndoAndSecondHome`,
    `TestAFileInLodgesFolderStopsAChange`).
@@ -592,14 +621,15 @@ has them (rule 50). The
     `TestAddFileTakesAPathThroughALinkToTheHome`).
 29. **Lodge puts no secret that it can find into the repo**
     ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)). Each
-    refusal is a `*SecretFileError`, and changes nothing.
+    refusal is a `*SecretFileError`, and does not change the repo or the
+    person's files.
     - By name: `AddFile` refuses a file whose path is in the table below.
       Nothing overrides the names.
     - By content: `AddFile`, `Save` and a new `Setup` run chezmoi's scan on
       each file whose content they would put into the repo (the named file,
       the files with an edit, and an existing `~/.bashrc` and
-      `~/.gitconfig`), before they change anything, and in a dry run as
-      well. The scan is `chezmoi add --dry-run --secrets=error` against an
+      `~/.gitconfig`), before they change the repo or the person's files,
+      and in a dry run as well. The scan is `chezmoi add --dry-run --secrets=error` against an
       empty source directory outside the home directory.
     - `Options.SkipSecretScan` skips the scan, not the names.
 
@@ -702,6 +732,10 @@ has them (rule 50). The
     remote `origin` of the setup repo, on the branch that the repo is on.
     `Setup` with `From` gives it. `Sync` with `To` gives it to a setup that
     has none, and returns `ErrNoRemote` for such a setup without `To`.
+    - The first `Sync` from a new setup sends `main`. A second computer
+      that brings it from a repo whose default branch does not exist
+      syncs on `main` too (rule 1;
+      `TestSetupBringsMainWhenTheRemoteHeadWasNeverSet`).
     - `Sync` refuses a `To` that is not the address the setup has. It
       refuses one that starts with a dash, has a control character, has a
       space at either end, or is a relative path.
@@ -747,7 +781,7 @@ has them (rule 50). The
     `TestMergeChoicesTakesEachSidesChange`).
 41. **`Sync` checks for unsaved edits and scans current files before
     sending** ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
-    ADR-0022). It returns `ErrUnsaved` while a file of the person's has
+    ADR-0023). It returns `ErrUnsaved` while a file of the person's has
     an edit that `Save` has not recorded. After asking the other repo for
     its branches, Sync scans the person's present files when it finds
     commits to send. `SkipSecretScan` skips the scan. This also applies to
@@ -767,7 +801,7 @@ has them (rule 50). The
       lists them, and the next `Sync` sends them
       (`TestSyncKeepsChangesThatTheRepoDoesNotTake`).
 43. **A dry run of `Sync` leaves the setup repo alone, and Git never asks**
-    (ADR-0012, ADR-0022). It asks for the remote branches and reports what
+    (ADR-0012, ADR-0023). It asks for the remote branches and reports what
     it would send. When the other repo's last commit is not in the history
     here, it sets `Sync.Behind` and checks for folders in the way in a
     temporary checkout. It adds no remote. Both the dry run and real `Sync`

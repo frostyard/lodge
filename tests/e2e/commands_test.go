@@ -750,6 +750,25 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	}
 }
 
+func TestSetupReportsAnUnusableEntryInARealAndDryRun(t *testing.T) {
+	p := newPerson(t)
+	const target = "dotfiles/gitconfig"
+	p.write(target, "# mine\n")
+	if err := os.Symlink(target, filepath.Join(p.home, ".gitconfig")); err != nil {
+		t.Fatal(err)
+	}
+	_, dry := p.fails("setup", "--dry-run")
+	_, live := p.fails("setup")
+	if dry != live {
+		t.Errorf("dry-run refusal %q differs from setup refusal %q", dry, live)
+	}
+	for _, text := range []string{".gitconfig", "symbolic link to", target, "Nothing was changed.", "try again"} {
+		if !strings.Contains(live, text) {
+			t.Errorf("the refusal %q does not contain %q", live, text)
+		}
+	}
+}
+
 func TestAPersonSyncsTwoComputers(t *testing.T) {
 	a := newPerson(t)
 	a.ok("setup", "--tools", "bat")
@@ -758,6 +777,7 @@ func TestAPersonSyncsTwoComputers(t *testing.T) {
 		"`lodge sync --to <address>` keeps it in a Git repo that you made for it")
 
 	repo := emptyRepo(t)
+	gitIn(t, repo, "symbolic-ref", "HEAD", "refs/heads/master")
 	stdout, _ := a.ok("sync", "--to", repo)
 	mustSay(t, "the first sync", stdout, "Your setup is now at "+repo+", with 1 change.\n",
 		"Anyone who can read that Git repo can read the files in your setup.\n")

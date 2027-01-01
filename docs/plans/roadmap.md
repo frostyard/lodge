@@ -148,9 +148,9 @@ that can be seen working. Sizes are relative.
   was made, and `release.yml` has not run. `mise.toml` has pinned svu 3.4.1
   since 2026-12-31, so `make svu-version-check` passes. Open, and each the
   owner's step: the secret `HOMEBREW_TAP_TOKEN` for this repository (it has
-  `GORELEASER_KEY`: that run used it); a public repository; private
-  vulnerability reporting; and the first tag, which opens the tap's first
-  pull request. Not built: the rolling `dev` prerelease, and release notes
+  `GORELEASER_KEY`: that run used it); private vulnerability reporting;
+  and the first tag. The repository is public (read from the GitHub API
+  on 2027-01-01). Not built: the rolling `dev` prerelease, and release notes
   from `changelog.d/`.
 - [ ] Move the owner's machine over: a new dotfiles repo, the table below, one
   installer for each of the 10 tools that Homebrew and mise both hold, and a
@@ -217,9 +217,10 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
   Shell and Git changes the Git settings and checks the shell; Your files
   keeps a file and takes one out; History lists the changes and undoes
   the newest. A release builds the package `frostyard-lodge-window` and
-  attaches it to the GitHub release. Not done: the publication in
-  Frostyard's APT repository, which needs a row for Lodge in
-  `frostyard/apt-publisher`; and a first release.
+  attaches it to the GitHub release. After attestation it asks
+  `frostyard/apt-publisher` to publish the package
+  ([ADR-0022](../adr/0022-request-apt-publication-for-the-window.md)).
+  Still needed: Lodge's producer row in apt-publisher and a first release.
 - **Done when:** everything in Phase 2 can be done without a terminal, and the
   same choices made in the window and the command produce the same files.
 
