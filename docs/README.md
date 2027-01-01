@@ -32,6 +32,7 @@ Docs are split by the question they answer:
 - [0017 — Leave the terminal's prompt marks as a new account has them](adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md)
 - [0018 — Release the command from v0.8.0, as a cask in the Homebrew tap](adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)
 - [0019 — Ask the installers whether they hold the setup's tools, and install a lost tool with apply](adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
+- [0020 — Build the window in one package on frostui, and run every call of the engine as a job](adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md)
 
 ### Org-wide decisions
 
@@ -57,6 +58,8 @@ Docs are split by the question they answer:
   each rule
 - [The lodge command](specs/lodge-command.md) — the subcommands, their
   flags, the exit status and the JSON documents of `--json`
+- [The Lodge window](specs/lodge-window.md) — the program's options, the
+  pages, the call that each action makes, and the test for each rule
 
 ### Plans
 

@@ -2,7 +2,8 @@
 #   make verify   credential-free, changes no file: what a reviewer runs
 #   make check    make fmt, then make verify
 #   make ci       what CI runs: verify, the corrections check against BASE,
-#                 the race detector and the linux amd64 and arm64 builds
+#                 the race detector and the linux amd64 and arm64 builds of
+#                 the command and the window
 #   make bump     the maintainer's release command: it tags main and pushes
 #                 the tag (core ADR-0012, ADR-0018). Agents never run it.
 #
@@ -15,7 +16,12 @@ NODE_MAJOR := $(shell node -p "process.versions.node.split('.')[0]" 2>/dev/null)
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo "none")
 BUILD_TIME := $(shell date -u '+%Y-%m-%dT%H:%M:%SZ')
-LDFLAGS := -ldflags "-X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(BUILD_TIME) -X main.builtBy=make"
+MAIN_VARS := -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(BUILD_TIME) -X main.builtBy=make
+LDFLAGS := -ldflags "$(MAIN_VARS)"
+# The window is MyGo's production build (ADR-0020): no inspector and no
+# automation plugin. MyGo loads GTK 4 at run time, so it needs no CGO either.
+WINDOW_TAGS := mygo_noinspector
+WINDOW_LDFLAGS := -ldflags "$(MAIN_VARS) -X github.com/egoist/mygo.production=1"
 
 GO := go
 GOFMT := gofmt
@@ -40,9 +46,10 @@ FIRST_VERSION := v0.8.0
 
 all: fmt build
 
-## build: Build build/lodge
+## build: Build build/lodge and build/lodge-window
 build:
 	CGO_ENABLED=0 $(GO) build $(LDFLAGS) -o build/lodge ./cmd/lodge-cli
+	CGO_ENABLED=0 $(GO) build -tags $(WINDOW_TAGS) $(WINDOW_LDFLAGS) -o build/lodge-window ./cmd/lodge-window
 
 ## clean: Remove build output
 clean:
@@ -117,6 +124,8 @@ ci: verify corrections-base
 	@echo "==> ci: linux amd64 and arm64 builds"
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build $(LDFLAGS) -o build/ci-linux-amd64/lodge ./cmd/lodge-cli
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build $(LDFLAGS) -o build/ci-linux-arm64/lodge ./cmd/lodge-cli
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -tags $(WINDOW_TAGS) $(WINDOW_LDFLAGS) -o build/ci-linux-amd64/lodge-window ./cmd/lodge-window
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -tags $(WINDOW_TAGS) $(WINDOW_LDFLAGS) -o build/ci-linux-arm64/lodge-window ./cmd/lodge-window
 	@echo "==> ci: gate passed"
 
 ## svu-version-check: Fail unless the installed svu is the mise.toml pin

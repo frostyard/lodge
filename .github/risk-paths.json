@@ -58,6 +58,11 @@
       "why": "destructive operations: the commands run the engine on the real home directory, and decide whether a run is a dry run"
     },
     {
+      "glob": "internal/window/**",
+      "level": "L2",
+      "why": "destructive operations: the window runs the engine on the real home directory, and decides which call a button makes"
+    },
+    {
       "glob": "mise.toml",
       "level": "L1",
       "why": "supply chain: the tool pins that CI installs"

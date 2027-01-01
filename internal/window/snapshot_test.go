@@ -1,0 +1,60 @@
+package window
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/frostyard/frostui"
+	"github.com/frostyard/lodge/internal/testhome"
+)
+
+// picture writes the window as a PNG, light and dark, into the directory
+// that LODGE_SNAPSHOT_DIR names. Without the variable it only draws.
+func picture(t *testing.T, p *person, name string) {
+	t.Helper()
+	// The icons come from Adwaita where it is installed, so a picture does
+	// not depend on the desktop it was taken on.
+	t.Setenv("FROSTUI_ICON_THEME", "Adwaita")
+	frostui.SetIcons(frostui.NewIcons(map[string][]byte{AppID + "-symbolic": logoSVG}))
+	t.Cleanup(func() { frostui.SetIcons(nil) })
+	dir := os.Getenv("LODGE_SNAPSHOT_DIR")
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTesterWith(p.m.View, 1200, 800, ui.TesterOptions{Dark: dark})
+		if dir == "" {
+			tt.Close()
+			continue
+		}
+		file := name + ".png"
+		if dark {
+			file = name + "-dark.png"
+		}
+		f, err := os.Create(filepath.Join(dir, file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		tt.Close()
+		t.Logf("wrote %s", f.Name())
+	}
+}
+
+// TestHomeSnapshot draws Home with differences, in both themes.
+func TestHomeSnapshot(t *testing.T) {
+	p := newPerson(t)
+	p.setup("bat", "ripgrep", "fzf")
+	p.write(".bashrc", p.read(".bashrc")+"\nalias ll='ls -l'\n")
+	if err := testhome.Lose(p.log, "brew", "bat"); err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	picture(t, p, "home")
+}

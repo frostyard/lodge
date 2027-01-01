@@ -25,7 +25,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A window**, for the same things without a terminal. [Design: the window](docs/design/overview.md#the-window)
+- **A window**, for the same things without a terminal. `lodge-window` opens today and shows how this computer differs from your setup; it changes nothing yet. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
 
@@ -35,7 +35,7 @@ There is no release yet. Build the command from source, with the Go release that
 make build
 ```
 
-The result is `build/lodge`. It needs [chezmoi](https://www.chezmoi.io/) and Git on your `PATH`, and Homebrew or mise to install tools.
+The results are `build/lodge` and `build/lodge-window`. Both need [chezmoi](https://www.chezmoi.io/) and Git on your `PATH`, and Homebrew or mise to install tools. The window also needs GTK 4 and Pango on the computer.
 
 ## Use
 

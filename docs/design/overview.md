@@ -6,12 +6,15 @@ Living document. Rationale:
 [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
 [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md),
 [ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md),
-[ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md).
-Contracts: the [setup repo spec](../specs/setup-repo.md) and the
-[command spec](../specs/lodge-command.md). Product: [vision](vision.md).
+[ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
+[ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md).
+Contracts: the [setup repo spec](../specs/setup-repo.md), the
+[command spec](../specs/lodge-command.md) and the
+[window spec](../specs/lodge-window.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2026-12-31:** the engine and 12 commands are built. The catalog
+**State on 2027-01-01:** the engine and 12 commands are built, and the
+window has its shell and a read-only Home page. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -40,12 +43,11 @@ lodge window ──┘        │             └─► install script ─► br
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
 | `cmd/lodge/` | built; 12 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
-| `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY`, every engine test names its home |
-| `internal/testhome/` | built | What the tests of the engine and of the command share: the real chezmoi, stand-ins for Homebrew and mise, and a snapshot of a temporary home |
-| `tests/e2e/` | built | Builds the real binary and runs each command in a temporary home |
-
-The window (Phase 3) adds a second entry point on
-[frostui](https://github.com/frostyard/frostui) that calls `lodge/`.
+| `internal/window/` | built: the shell and Home | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
+| `cmd/lodge-window/main.go` | built | The window's entry point: reads `--dry-run`, `--version` and `--help`, then runs `window.Run` |
+| `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY`, every engine test names its home, the window starts no program and builds without CGO |
+| `internal/testhome/` | built | What the tests of the engine, of the command and of the window share: the real chezmoi, stand-ins for Homebrew and mise, and a snapshot of a temporary home |
+| `tests/e2e/` | built | Builds the real binaries: runs each command in a temporary home, and the window's options that open no window |
 
 ## Design
 
@@ -453,15 +455,39 @@ It takes effect at the next login.
 ### The window
 
 The window uses frostui, the same kit as Snow Manager. It calls the same Go
-package as the command, so it can do nothing the command cannot.
+package as the command, so it can do nothing the command cannot
+([ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md);
+[spec](../specs/lodge-window.md)).
 
-| Page | What is there |
-| --- | --- |
-| Home | What is different on this computer, with a choice for each |
-| Tools | The catalog, with switches, and who installs each tool |
-| Shell and Git | Options, and a list of every key and alias with its owner |
-| Your files | Files the person owns, with edits waiting to be saved |
-| History | Each change, with undo for the latest |
+| Page | State | What is there |
+| --- | --- | --- |
+| Home | built, read-only | What is different on this computer, with a choice for each |
+| Tools | intent | The catalog, with switches, and who installs each tool |
+| Shell and Git | intent | Options, and a list of every key and alias with its owner |
+| Your files | intent | Files the person owns, with edits waiting to be saved |
+| History | intent | Each change, with undo for the latest |
+
+**Built:** the program `lodge-window`, frostui's command-center shell (top
+bar with a command palette, rail, console, status bar) and Home. Home shows
+each list of `Status` that has an entry, and changes nothing yet: it names
+the command that does each choice.
+
+**How it works.** `internal/window` keeps one state: the shell, a job
+queue, a console and a snapshot of what the engine last said. Every call of
+the engine is a job of that queue, one at a time, so a read never sees half
+of a change. A job runs off the UI thread and hands its result back to it;
+the pages then draw from the new snapshot. The window looks at the computer
+when it opens, when it gets the focus back, and on Ctrl+R.
+
+**The engine's `PATH`.** A window that starts from the desktop gets the
+session's `PATH` and reads no shell file. The window puts Homebrew's `bin`
+and `sbin` first on the `PATH` it gives the engine, and `~/.local/bin`
+last, when they exist and are not on it. On Snow the session's `PATH` holds
+Homebrew already (`/etc/profile.d/snosi-brew.sh`, observed on 2027-01-01).
+
+**The build.** MyGo loads GTK 4 at run time, so the window builds with
+`CGO_ENABLED=0`, as the command does. It needs GTK 4 and Pango with cairo
+at run time; its tests need Pango with cairo and one font.
 
 ### Working with Snow Manager
 
@@ -951,7 +977,9 @@ above).
 - The commands in a real terminal: the tests read their output through
   pipes.
 - Zsh and Fish for the clash reader. Debian trixie.
-- Anything in a window.
+- The window with a display, beyond one run under Xvfb that ADR-0020
+  records: a Wayland session, a start from the desktop's launcher, and a
+  session whose `PATH` has no Homebrew.
 
 ## References
 
@@ -966,9 +994,11 @@ above).
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
-  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
+  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md),
+  [ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
-  [command spec](../specs/lodge-command.md)
+  [command spec](../specs/lodge-command.md),
+  [window spec](../specs/lodge-window.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4
 - Product: [vision](vision.md)
 - Repository structure: [agent-ready repository](agent-ready-repository.md)
