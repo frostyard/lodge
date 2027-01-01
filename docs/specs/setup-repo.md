@@ -1075,11 +1075,11 @@ has them (rule 50). The
     give it. `Status.Outdated` lists those files, and `Status` is then not
     clean. `Apply`, and `Setup` before it applies, write them again and
     commit that as `Write Lodge's files again`, of kind `refresh`; the
-    result names the commit. They make no commit when nothing is outdated,
-    or when what differed is a file that Git does not track. They stop
-    before the repo changes when the repo has a change that is not
-    committed, and, without `ReplaceExisting`, when a file is in the way
-    (rules 5 and 6). A dry run reports the subject and the files, and
+    result names the commit. They make no commit when nothing is outdated.
+    They stop before the repo changes when the repo has a change that is
+    not committed, and, without `ReplaceExisting`, when a file is in the way
+    (rules 5 and 6). An ignored setup-repo file in the way also stops the
+    refresh (rule 73). A dry run reports the subject and the files, and
     `install script` when an install list is among them. `Undo` does not
     reverse the commit (rule 9). A setup that `Setup` brings from a repo
     gets this Lodge's files in the same way
@@ -1087,7 +1087,6 @@ has them (rule 50). The
     `TestSetupWritesLodgesFilesAgainToo`,
     `TestWritingAgainTakesAwayWhatTheChoicesDoNotGive`,
     `TestWritingAgainStopsBeforeTheRepoChanges`,
-    `TestAFileThatGitIgnoresIsWrittenAwayWithoutACommit`,
     `TestMergeWouldHasEachEntryOnceAndTheScriptLast`).
 62. **`CatalogTools` lists the catalog and changes nothing** (ADR-0015). It
     returns every catalog tool once, in the order of `Groups()` and then of
@@ -1249,7 +1248,27 @@ has them (rule 50). The
     `TestHistoryHasTheChangesOfAnotherComputer`,
     `TestChezmoiSettingsThatDoNotFitStopLodge`).
 
+73. **A change stops when an ignored path would be overwritten or removed
+    in the standard setup layout.** Before regenerating Lodge's files,
+    receiving changes, undoing, keeping a file, saving edits or forgetting
+    a file, Lodge checks for ignored paths in the way. A refusal names the
+    path relative to the setup repo and asks the person to move it out of
+    the repo and try again. The refusal comes before writing setup files,
+    commits or tracking refs. A dry run gives the same refusal.
+    `ReplaceExisting` is not an override.
+    Ignored files elsewhere in the repo do not block the change
+    (`TestApplyLeavesAnIgnoredBackupInTheRepo`,
+    `TestSyncLeavesAnIgnoredFileInTheRepo`,
+    `TestUndoLeavesAnIgnoredFileInTheRepo`,
+    `TestChoiceChangesAndSetupLeaveAnIgnoredBackupInTheRepo`,
+    `TestAddLeavesAnIgnoredRemoveEntryInTheRepo`,
+    `TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo`).
+
 ## Not covered yet
+
+- The ignored-path check does not follow a tracked symlink put in place of
+  a generated source file. A refresh can still write through such a link
+  to an ignored file.
 
 - `History` lists the commits in the order that `git log` gives them:
   by the time that each computer wrote. A computer with a wrong clock

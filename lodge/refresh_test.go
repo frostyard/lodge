@@ -230,32 +230,3 @@ func TestADryRunOfRemoveListsTheSettingsFileThatGoesAway(t *testing.T) {
 		t.Fatalf("a dry run of Remove would write %q (%v)", res.Would, err)
 	}
 }
-
-// TestAFileThatGitIgnoresIsWrittenAwayWithoutACommit: chezmoi applies a
-// file of Lodge's folder whether Git tracks it or not, so Lodge takes it
-// away, and has nothing to commit.
-func TestAFileThatGitIgnoresIsWrittenAwayWithoutACommit(t *testing.T) {
-	ctx := t.Context()
-	h := setUp(t, "bat")
-	exclude := filepath.Join(h.source, ".git", "info", "exclude")
-	if err := os.MkdirAll(filepath.Dir(exclude), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(exclude, []byte("*.bak\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	h.repoWrite(repoLodgeDir+"/shell.bash.bak", "an editor's copy\n")
-	head := h.head()
-	st, err := h.Status(ctx)
-	if err != nil || !slices.Equal(st.Outdated, []string{repoLodgeDir + "/shell.bash.bak"}) || len(st.Uncommitted) != 0 {
-		t.Fatalf("Status = %+v (%v), want the ignored file as outdated", st, err)
-	}
-	res, err := h.Apply(ctx)
-	if err != nil || res.Commit != "" || h.head() != head {
-		t.Fatalf("Apply returned %+v (%v), want no commit", res, err)
-	}
-	if h.exists(".local/share/chezmoi/"+repoLodgeDir+"/shell.bash.bak") || h.exists(".config/lodge/shell.bash.bak") {
-		t.Fatal("the ignored file is still there")
-	}
-	h.mustBeClean()
-}

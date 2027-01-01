@@ -173,11 +173,6 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(unsent) > 0 {
-		if err := c.scan(ctx, present(f)...); err != nil {
-			return nil, err
-		}
-	}
 	// Look at incoming targets outside the home before either a dry run
 	// or a real sync can accept a folder in their way.
 	var incoming *Client
@@ -196,6 +191,19 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		}
 		incoming = look
 		if _, _, _, err := look.sourceTargets(ctx); err != nil {
+			return nil, err
+		}
+		head, err := c.gitSource(ctx, nil, "rev-parse", "HEAD")
+		if err != nil {
+			return nil, err
+		}
+		here := strings.TrimSpace(head)
+		if err := c.checkIgnoredGit(ctx, look, !look.isAncestor(ctx, here), "--merge-base", here, there); err != nil {
+			return nil, err
+		}
+	}
+	if len(unsent) > 0 {
+		if err := c.scan(ctx, present(f)...); err != nil {
 			return nil, err
 		}
 	}
@@ -315,7 +323,7 @@ func (c *Client) receive(ctx context.Context, cat catalog, ours Choices, base, t
 		return err
 	}
 	if len(ahead) == 0 {
-		if _, err := c.gitSource(ctx, nil, "merge", "--quiet", "--ff-only", theirs); err != nil {
+		if _, err := c.gitSource(ctx, nil, "merge", "--quiet", "--ff-only", "--no-overwrite-ignore", theirs); err != nil {
 			return err
 		}
 	} else {
@@ -349,7 +357,7 @@ func (c *Client) receive(ctx context.Context, cat catalog, ours Choices, base, t
 func (c *Client) combine(ctx context.Context, cat catalog, merged Choices, theirs string, res *Result) error {
 	env := c.identityEnv(ctx)
 	_, mergeErr := c.gitSource(ctx, env, "-c", "commit.gpgsign=false",
-		"merge", "--quiet", "--no-ff", "--no-commit", theirs)
+		"merge", "--quiet", "--no-ff", "--no-commit", "--no-overwrite-ignore", theirs)
 	if _, err := c.gitSource(ctx, nil, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); err != nil {
 		// Git did not start a merge, so there is nothing to take back.
 		if mergeErr == nil {

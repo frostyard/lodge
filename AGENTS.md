@@ -314,8 +314,12 @@ design doc as intent.
   a test like `TestStarshipReadsLodgesSettingsUnlessYouHaveYourOwn`, which
   runs the lines in a real Bash with a stand-in, and one with the real
   program that skips without it.
-- **A release that writes a file differently changes every setup at its
-  next `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
+- **Protect ignored setup-repo files in the way.** Check Git's ignored
+  paths before regenerating Lodge's files, integrating incoming changes,
+  undoing, or keeping, saving or forgetting a file. The same check runs in
+  a dry run; `--replace` does not override it (setup repo spec, rule 73).
+- **A release that writes a file differently changes the setup on a
+  successful `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
   compare Lodge's files in the repo with what this code writes from the
   same choices, and commit the difference as `Write Lodge's files again`.
   So a change to a `.bash` file, a `.gitconfig` file, a settings file, the

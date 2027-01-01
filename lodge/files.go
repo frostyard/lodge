@@ -248,6 +248,9 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 	if managed {
 		return nil, fmt.Errorf("%w: ~/%s is already in your setup", ErrNoChange, rel)
 	}
+	if err := c.checkIgnoredTargets(ctx, rel); err != nil {
+		return nil, err
+	}
 	if kind := secretKind(rel); kind != "" {
 		return nil, &SecretFileError{Path: rel, Kind: kind}
 	}
@@ -382,6 +385,9 @@ func (c *Client) RemoveFile(ctx context.Context, path string) (*Result, error) {
 	}
 	if !managed {
 		return nil, fmt.Errorf("%w: ~/%s is not in your setup", ErrNoChange, rel)
+	}
+	if err := c.checkIgnoredTargets(ctx, rel); err != nil {
+		return nil, err
 	}
 	res := &Result{Subject: "Stop keeping ~/" + rel, File: &FileChange{Path: rel}}
 	if info, err := os.Lstat(c.abs(rel)); err == nil {

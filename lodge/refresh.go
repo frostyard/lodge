@@ -69,6 +69,9 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 	if err != nil || len(stale) == 0 {
 		return err
 	}
+	if err := c.checkIgnoredGenerated(ctx); err != nil {
+		return err
+	}
 	if c.dryRun {
 		res.Subject = refreshSubject
 		res.Would = mergeWould(res.Would, wouldFrom(stale))
@@ -91,7 +94,7 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 	}
 	commit, err := c.commit(ctx, refreshSubject, changeRefresh)
 	if errors.Is(err, ErrNoChange) {
-		// What differed was a file that Git does not track.
+		// A refresh need not result in a commit.
 		return nil
 	}
 	if err != nil {
