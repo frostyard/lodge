@@ -124,10 +124,13 @@ func TestHelpExplainsToolNamesAndSetupTrust(t *testing.T) {
 	for _, tc := range []struct {
 		command string
 		want    []string
-		absent  string
+		absent  []string
 	}{
-		{"install", []string{"Homebrew core formula", "name from the mise registry", "not take Homebrew casks, formulae from other taps, or mise backend names"}, "Any other tool that Homebrew or mise has"},
-		{"add", []string{"mise when ~/.config/mise/config.toml asks for it"}, "installs nothing new"},
+		{"install", []string{
+			"bare Homebrew formula name", "name from the mise registry",
+			"does not take Homebrew casks, formula names written with a tap (such as owner/tap/name), or mise backend names",
+		}, []string{"Any other tool that Homebrew or mise has", "formulae from other taps"}},
+		{"add", []string{"mise when ~/.config/mise/config.toml asks for it", "lists Homebrew formulae installed on request"}, []string{"installs nothing new"}},
 		{"setup", []string{
 			"Lodge can run code from a setup repo", "setup you wrote or got from someone you trust",
 			"It stops before making changes if either path is a link, even with --replace.",
@@ -135,8 +138,8 @@ func TestHelpExplainsToolNamesAndSetupTrust(t *testing.T) {
 			"removes the line in ~/.bashrc that loads Snow's terminal tools",
 			"A tool switched on only in Snow Manager no longer gets set up when Bash starts.",
 			"The backup still has the line.",
-		}, "everything else in those files stays yours"},
-		{"sync", []string{"If the remote has no branches, Lodge sends the whole setup, even if it had sent it there before."}, "a dry run does not fetch"},
+		}, []string{"everything else in those files stays yours"}},
+		{"sync", []string{"If the remote has no branches, Lodge sends the whole setup, even if it had sent it there before."}, []string{"a dry run does not fetch"}},
 	} {
 		stdout, stderr, err := run(t, tc.command, "--help")
 		if err != nil {
@@ -145,8 +148,8 @@ func TestHelpExplainsToolNamesAndSetupTrust(t *testing.T) {
 		what := "lodge " + tc.command + " --help"
 		help := strings.Join(strings.Fields(stdout), " ")
 		mustSay(t, what, help, tc.want...)
-		if tc.absent != "" {
-			mustNotSay(t, what, help, tc.absent)
+		for _, absent := range tc.absent {
+			mustNotSay(t, what, help, absent)
 		}
 	}
 }

@@ -15,9 +15,9 @@ Lodge keeps your terminal, command-line tools and Git the same across Linux mach
 - **Avoid two installers for one tool.** `brew install node` stops when Lodge installs `node` with mise. `mise use -g bat` stops when Lodge installs `bat` with Homebrew. Each tells you how to proceed. [Design: pointing brew and mise the right way](docs/design/overview.md#pointing-brew-and-mise-the-right-way)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
 - **Git set up with two switches.** `lodge git --aliases on --defaults on` adds 16 short Git commands, such as `git st` and `git lg`, and 7 common defaults. `gh` and `delta` bring their Git settings when you install them, and a line of your own in `~/.gitconfig` still wins. [Design: the catalog](docs/design/overview.md#the-catalog)
-- **Keep tools you already use.** `lodge status` lists formulae installed by Homebrew and tools requested by mise's own config that are not in your setup. `lodge add ripgrep` adds one of those tools to your setup without changing its installer. [Design: which installer](docs/design/overview.md#which-installer)
+- **Keep tools you already use.** For tools outside your setup, `lodge status` lists Homebrew formulae installed on request and tools requested by mise's own config. `lodge add ripgrep` adds one of those tools to your setup without changing its installer. [Design: which installer](docs/design/overview.md#which-installer)
 - **Keep your own settings files.** `lodge add ~/.config/starship.toml` puts a file of yours in your setup, and `lodge save` records your later edits. Lodge refuses a file that usually holds a secret, and scans what it records. [Spec: the command](docs/specs/lodge-command.md#rules)
-- **The same setup on every computer.** `lodge sync` exchanges changes through your Git repo and stops if changes conflict. If the remote has no branches, Lodge sends the whole setup. Only bring a setup you trust: Lodge can run code from it. [Spec: the command](docs/specs/lodge-command.md#rules)
+- **The same setup on every computer.** `lodge sync` exchanges changes through your Git repo and stops if changes conflict. If the remote has no branches, Lodge sends the whole setup. Even a sync dry run uses the setup repo's SSH command. Only bring a setup you trust: Lodge can run code from it. [Spec: the command](docs/specs/lodge-command.md#rules)
 - **Find shell clashes.** `lodge check` reports conflicts involving aliases, functions, keys and `PROMPT_COMMAND`. [Design: clash checks](docs/design/overview.md#clash-checks)
 - **Undo, and a look before you change.** `lodge history` lists changes in your chezmoi repo and says whether `lodge undo` can reverse the newest. `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
 - **A window for your setup.** Start or sync a setup, manage tools, check your shell, change Git settings, keep files or view History. [Design: the window](docs/design/overview.md#the-window)
@@ -51,13 +51,13 @@ Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew 
 
 A new setup stops if `~/.bashrc` or `~/.gitconfig` is a link or is not a regular file it can read and write. It backs up existing files before changing them and puts its entries after any UTF-8 byte order mark. It removes Snow's loader from `~/.bashrc`, so tools enabled only in Snow Manager stop loading in Bash. [Restore the line from the backup](docs/stopping-with-lodge.md).
 
-If a folder is in the way when Lodge applies a setup, move it and try again. `--replace` cannot override that refusal.
+Retry if setup was interrupted before the repo was in place. If a folder blocks an apply, move it and retry; `--replace` cannot override the refusal.
 
 ```sh
 lodge catalog                # the tools that Lodge knows, by group
 lodge setup --starter --dry-run   # see what a new setup would write
 lodge setup --starter        # start with the starter tools
-lodge setup --tools starship,fzf,zoxide   # or start one with the tools you name
+lodge setup --tools starship,fzf,zoxide   # start with these tools
 lodge install htop           # a Homebrew core formula outside the catalog
 lodge git --aliases on --defaults on   # short Git commands and common defaults
 lodge install node --version 22

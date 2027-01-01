@@ -521,6 +521,10 @@ baseline B17, rules R1 to R12).
   ([ADR-0022](docs/adr/0022-request-apt-publication-for-the-window.md)). A request
   is not a publication. There is no rolling `dev` prerelease and no
   release notes from `changelog.d/` yet.
+- **Release secrets:** As of 2027-01-01, availability of `HOMEBREW_TAP_TOKEN`
+  has not been confirmed. The release-config run of pull request 15 used
+  `GORELEASER_KEY`. The maintainer confirmed sharing `APT_PUBLISH_TOKEN`
+  with Lodge; its rights have not been tested in the release workflow.
 - **The release configuration is checked by a workflow, not by `make ci`.**
   `.github/workflows/release-config.yml` runs `goreleaser check` and builds
   a snapshot when a pull request changes `.goreleaser.yaml` or one of the

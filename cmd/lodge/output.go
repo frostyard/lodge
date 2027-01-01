@@ -579,7 +579,7 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	section("On this computer and not in your setup:", keepable,
 		"`lodge add <tool>` keeps one in your setup.")
 	section("Lodge does not take these yet, so they stay outside your setup:", others,
-		"They are formulae from a tap, or mise tools that are named by their backend.")
+		"Lodge does not keep tools by names written with a Homebrew tap or a mise backend.")
 	_, err := io.WriteString(w, b.String())
 	return err
 }

@@ -34,8 +34,8 @@ type InstalledTool struct {
 	// for Homebrew, and for an entry of mise's config that is not one
 	// version.
 	Version string
-	// Keepable is false for a name that AddTool does not take: a formula
-	// from a tap, or a mise tool that is named by its backend.
+	// Keepable is false for names that AddTool does not take, such as
+	// formula names written with a tap and tool names with a mise backend.
 	Keepable bool
 }
 
@@ -299,7 +299,7 @@ func (c *Client) AddTool(ctx context.Context, name string, opts AddOptions) (*Re
 		case opts.With != "" && opts.With != Brew && opts.With != Mise:
 			return "", none, fmt.Errorf("%q is not an installer: use %q or %q", opts.With, Brew, Mise)
 		case strings.ContainsAny(name, ":/") && !strings.ContainsAny(name, " \t"):
-			return "", none, fmt.Errorf("%s is a formula from a tap or a mise tool that is named by its backend, and Lodge does not take those yet", name)
+			return "", none, fmt.Errorf("%q is not a bare tool name; Lodge does not take names written that way", name)
 		case !toolName.MatchString(name):
 			return "", none, fmt.Errorf("%q is not a tool name", name)
 		}

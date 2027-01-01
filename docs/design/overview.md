@@ -155,9 +155,10 @@ Steps 3 to 5 are for a tool outside the catalog, and are built
 ([ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md)): Lodge asks
 `mise registry <name>` and `brew info --json=v2 --formula <name>` when the
 tool is installed, and writes the answer into `[installer]`. A language is a
-tool that mise builds in: its first backend is `core`. The tool keeps the
-formula's own name, so `lodge install nvim` puts `neovim` in the setup. A
-catalog entry that Homebrew installs has the formula's own name too, so
+tool that mise builds in: its first backend is `core`. Lodge rejects formula
+names written with a tap, such as `owner/tap/name`, but does not check the tap
+of a formula Homebrew returns for a bare name. The tool keeps the formula's
+own name, so `lodge install nvim` puts `neovim` in the setup. A catalog entry that Homebrew installs has the formula's own name too, so
 `lodge install rg` and `lodge install delta` give the catalog's `ripgrep`
 and `git-delta`. A
 second computer reads the answer and asks nobody

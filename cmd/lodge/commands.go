@@ -132,8 +132,9 @@ func newInstallCmd() *cobra.Command {
 		Long: `Put a tool in your setup, and install it.
 
 A tool from Lodge's catalog comes with its settings. Outside the catalog,
-use a Homebrew core formula or a name from the mise registry. Lodge does
-not take Homebrew casks, formulae from other taps, or mise backend names.
+use a bare Homebrew formula name or a name from the mise registry. Lodge
+does not take Homebrew casks, formula names written with a tap (such as
+owner/tap/name), or mise backend names.
 Lodge does not supply settings for tools outside the catalog.
 
 With --with you name the installer yourself, and Lodge remembers it. For a
@@ -201,8 +202,8 @@ func newAddCmd() *cobra.Command {
 A tool stays with the installer that holds it: Homebrew when it installed
 the tool, mise when ~/.config/mise/config.toml asks for it, at the version
 that file asks for. When both hold it, Homebrew keeps an everyday tool and
-mise a language; --with chooses. "lodge status" lists installed Homebrew
-formulae and tools requested by mise's config that are not in your setup.
+mise a language; --with chooses. For tools outside your setup, "lodge status"
+lists Homebrew formulae installed on request and tools requested by mise's config.
 
 A name with a "/", or one that starts with "." or "~", is a settings file
 of yours, such as ~/.config/starship.toml. Afterwards "lodge save" records
@@ -238,7 +239,7 @@ For a tool that neither installer holds, use "lodge install".`,
 				return failure(err, nil)
 			}
 			if _, statErr := os.Lstat(file); statErr != nil && isQualifiedTool(asked) {
-				return failure(fmt.Errorf("there is no file at %s, and Lodge does not yet take a formula from a tap or a mise tool that is named by its backend", asked), nil)
+				return failure(fmt.Errorf("there is no file at %s, and Lodge does not take formula names written with a tap or tool names written with a mise backend", asked), nil)
 			}
 			res, err := c.AddFile(cmd.Context(), file)
 			return finish(cmd, c, res, err, addHeadline)

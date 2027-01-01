@@ -686,7 +686,7 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 		"`lodge add htop` keeps the copy that is here")
 	_, stderr = p.fails("add", "aqua:openai/codex")
 	mustSay(t, "add of a mise tool named by its backend", stderr,
-		"there is no file at aqua:openai/codex, and Lodge does not yet take a formula from a tap or a mise tool that is named by its backend")
+		"there is no file at aqua:openai/codex, and Lodge does not take formula names written with a tap or tool names written with a mise backend")
 	if got := p.read(".config/mise/config.toml"); got != config {
 		t.Fatalf("lodge add changed mise's own config:\n%s", got)
 	}
