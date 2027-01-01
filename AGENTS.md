@@ -115,7 +115,11 @@ design doc as intent.
   from the file's name in the repo and the umask, so a file of mode 0644
   becomes 0664 under umask 0002. `AddFile` reports the change
   (`Result.File`), and a test that compares permissions asks the umask
-  (`TestAddFileSaysWhenThePermissionsChange`).
+  (`TestAddFileSaysWhenThePermissionsChange`). The name of the repo's copy
+  follows too: `dot_bashrc` becomes `private_dot_bashrc` under umask 0077,
+  so a test reads the copy under either name (`repoBashrc`). Run a new
+  engine test under umask 0077, 0022 and 0002 before its pull request: CI
+  runs one umask.
 - **A new setup takes one line out of `~/.bashrc`: Snow Manager's.**
   `snowLine` in `lodge/setup.go` is a copy of the line that
   frostyard/chairlift's `internal/shellsetup` writes (snosi ADR-0064). A
