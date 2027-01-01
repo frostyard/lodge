@@ -51,7 +51,7 @@ Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew 
 
 A new setup stops if `~/.bashrc` or `~/.gitconfig` is a link or is not a regular file it can read and write. It backs up existing files before changing them and puts its entries after any UTF-8 byte order mark. It removes Snow's loader from `~/.bashrc`, so tools enabled only in Snow Manager stop loading in Bash. [Restore the line from the backup](docs/stopping-with-lodge.md).
 
-Retry if setup was interrupted before the repo was in place. If a folder blocks an apply, move it and retry; `--replace` cannot override the refusal.
+If setup was interrupted, run the same command again. If a folder blocks an apply, move it and retry; `--replace` cannot override the refusal.
 
 ```sh
 lodge catalog                # the tools that Lodge knows, by group

@@ -102,7 +102,7 @@ func TestSetupWithoutTheStarterHasOnlyTheToolsItIsGiven(t *testing.T) {
 	}
 }
 
-func TestTheStarterIsForANewSetupOnly(t *testing.T) {
+func TestTheStarterRefusesADifferentSetupOrARepo(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t, "bat")
 	before := h.everything()
@@ -119,6 +119,34 @@ func TestTheStarterIsForANewSetupOnly(t *testing.T) {
 	}
 	if other.exists(".local/share/chezmoi") {
 		t.Fatal("the refused setup left a setup repo")
+	}
+}
+
+func TestSetupRefusesTheStarterWhenAGitSetIsOff(t *testing.T) {
+	for _, set := range []string{"aliases", "defaults"} {
+		t.Run(set, func(t *testing.T) {
+			ctx := t.Context()
+			h := newHome(t)
+			opts := lodge.SetupOptions{Starter: true}
+			if _, err := h.Setup(ctx, opts); err != nil {
+				t.Fatal(err)
+			}
+			off := false
+			git := lodge.GitOptions{Aliases: &off}
+			if set == "defaults" {
+				git = lodge.GitOptions{Defaults: &off}
+			}
+			if _, err := h.SetGit(ctx, git); err != nil {
+				t.Fatal(err)
+			}
+			before := h.everything()
+			if _, err := h.Setup(ctx, opts); !errors.Is(err, lodge.ErrHasSetup) {
+				t.Fatalf("Setup with the starter and Git %s off: %v, want ErrHasSetup", set, err)
+			}
+			if h.everything() != before {
+				t.Fatal("the refused setup changed something")
+			}
+		})
 	}
 }
 

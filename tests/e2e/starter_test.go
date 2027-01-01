@@ -94,10 +94,9 @@ func TestAPersonStartsWithTheStarter(t *testing.T) {
 		}
 	}
 
-	// The starter is a way to start: a setup that exists takes tools one
-	// by one.
+	// Without the extra tool, the starter does not match this setup.
 	_, stderr := p.fails("setup", "--starter")
-	mustSay(t, "a second starter setup", stderr, "`lodge install <tool>` adds a tool to it")
+	mustSay(t, "a starter retry with fewer tools", stderr, "`lodge install <tool>` adds a tool to it")
 
 	p.ok("remove", "starship")
 	if p.exists(".config/lodge/starship.toml") {

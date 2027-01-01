@@ -283,6 +283,12 @@ names five there, for the same reason, and rules 18 and 20 name one each.
    before it puts the new repo in place, the same command can be run again
    ([setup repo spec](setup-repo.md#rules), rule 1;
    `TestSetupRetriesAfterBeingKilled`, `TestSetupRetriesAfterCloneIsKilled`).
+   If it is killed during installation, repeating `setup --tools` or
+   `setup --starter` applies the setup it already saved, as long as the
+   requested choices match (setup repo spec, rule 21). A request for
+   different tools or another repo is still refused with advice, and a
+   matching dry run reports without applying
+   (`TestSetupRetriesAfterInstallIsKilled`).
 2. **`--dry-run` changes nothing.** With it, every command leaves the home
    directory, the setup repo and the installers' record as they were, makes
    no commit and prints what it would do
@@ -439,8 +445,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - `setup --starter` starts a setup with the catalog's starter tools and
       both Git sets on, and names the tools it has. `--tools` adds to them.
       `--dry-run` names the tools it would have, and changes nothing
-      (rule 2). On a computer that has a setup, and with a repo, it is an
-      error that changes nothing.
+      (rule 2). With a repo it is an error that changes nothing. On a
+      computer that has a setup, the choices must match (rule 1).
     - A new setup of `setup` or `setup --tools` names its tools in the same
       way. The result document has them in `tools`.
     - `catalog` lists every catalog tool under its group's title, with a
@@ -528,8 +534,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 
 ## Not covered yet
 
-- `setup --starter` is for a new setup. No command adds the starter's tools
-  to a setup that exists, and `catalog` takes no group or tool to show.
+- No command adds the starter's tools as a set to a setup that exists, and
+  `catalog` takes no group or tool to show.
 - `catalog` lists the catalog only: not the other tools that Homebrew or
   mise has, and not a tool of the setup that is outside the catalog.
 - `apply` does not ask before it writes Lodge's files again, and `undo`
