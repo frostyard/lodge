@@ -1,4 +1,4 @@
-# What a release of Lodge builds and publishes (ADR-0018). A tag push runs it
+# What a release of Lodge builds and publishes (ADR-0018, ADR-0021). A tag push runs it
 # through .github/workflows/release.yml; the maintainer pushes the tag with
 # `make bump`. GoReleaser Pro: `pro: true` needs the GORELEASER_KEY secret.
 #
@@ -49,10 +49,39 @@ builds:
       - -X main.date={{ .CommitDate }}
       - -X main.builtBy=goreleaser
 
+  # The window (ADR-0021): MyGo's production build without the inspector,
+  # as `make build` makes it. It loads GTK 4 at run time, so CGO stays off.
+  - id: lodge-window
+    binary: lodge-window
+    main: ./cmd/lodge-window
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+      - -tags=mygo_noinspector
+    # The four variables of cmd/lodge-window/main.go, and MyGo's switch.
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .ShortCommit }}
+      - -X main.date={{ .CommitDate }}
+      - -X main.builtBy=goreleaser
+      - -X github.com/egoist/mygo.production=1
+
 archives:
+  # The command only: the cask installs from this archive, and the window
+  # comes as a package (ADR-0021).
   # No version in the name, so a releases/latest/download/ address always
   # reaches the newest release.
-  - name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+  - ids:
+      - lodge
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
     formats:
       - tar.gz
     files:
@@ -94,6 +123,44 @@ changelog:
 
 release:
   mode: replace
+
+# The window comes as a Debian package that holds the window only
+# (ADR-0021). The command has none (ADR-0018). A release attaches the
+# package to the GitHub release; nothing here asks frostyard/apt-publisher
+# to publish it.
+nfpms:
+  - id: lodge-window
+    ids:
+      - lodge-window
+    package_name: frostyard-lodge-window
+    file_name_template: "{{ .ConventionalFileName }}"
+    bindir: /usr/bin
+    section: utils
+    # No person's name or address: the repository holds none.
+    maintainer: Frostyard
+    description: |-
+      Lodge's window: your terminal setup without a terminal.
+      Choose command-line tools, Git settings and the files to keep, and bring the same setup to every computer. Lodge keeps the setup in a chezmoi repo and installs tools with Homebrew and mise.
+    license: MIT
+    # The libraries that MyGo loads at run time: GTK 4 (4.14 or later) and
+    # Pango with cairo. The program itself links the C library, and the
+    # engine runs Git. chezmoi, Homebrew and mise have no dependency here:
+    # the window finds them on the PATH, with Homebrew's folders added, and
+    # names a program that is missing.
+    dependencies:
+      - libc6
+      - libgtk-4-1 (>= 4.14)
+      - libpangocairo-1.0-0
+      - git
+    contents:
+      - src: ./data/org.frostyard.Lodge.desktop
+        dst: /usr/share/applications/org.frostyard.Lodge.desktop
+      - src: ./data/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg
+        dst: /usr/share/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg
+      - src: ./data/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg
+        dst: /usr/share/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg
+    formats:
+      - deb
 
 # The command reaches people as a cask in frostyard/homebrew-tap (ADR-0018).
 # The tap's main branch takes changes only through a reviewed pull request,

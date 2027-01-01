@@ -209,13 +209,17 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
   frostui, starting with Home
   ([ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md);
   [window spec](../specs/lodge-window.md)).
-- Package the window as a `.deb`, published like Snow Manager's.
+- Package the window as a `.deb`, published like Snow Manager's
+  ([ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)).
 - **State on 2027-01-01:** the program `lodge-window`, the shell and the
   five pages are built: Home starts or brings a setup,
   saves, applies and syncs; Tools installs, removes and keeps a tool;
   Shell and Git changes the Git settings and checks the shell; Your files
   keeps a file and takes one out; History lists the changes and undoes
-  the newest. The package is not built.
+  the newest. A release builds the package `frostyard-lodge-window` and
+  attaches it to the GitHub release. Not done: the publication in
+  Frostyard's APT repository, which needs a row for Lodge in
+  `frostyard/apt-publisher`; and a first release.
 - **Done when:** everything in Phase 2 can be done without a terminal, and the
   same choices made in the window and the command produce the same files.
 

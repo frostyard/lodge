@@ -465,17 +465,17 @@ func TestGoreleaserBuildsTheCommandWithItsFourVariables(t *testing.T) {
 	}
 }
 
-func TestGoreleaserPublishesTheArchivesAndTheCaskOnly(t *testing.T) {
+func TestGoreleaserPublishesTheArchivesTheCaskAndTheWindowsPackage(t *testing.T) {
 	config := readRepoFile(t, ".goreleaser.yaml")
 	var keys []string
 	for _, m := range topLevelKey.FindAllStringSubmatch(config, -1) {
 		keys = append(keys, m[1])
 	}
-	// A new section publishes something more, such as a package or an
-	// image: that is a decision, and it gets an ADR first.
-	want := []string{"version", "pro", "project_name", "metadata", "git", "snapshot", "gomod", "builds", "archives", "checksum", "changelog", "release", "homebrew_casks"}
+	// A new section publishes something more, such as another package or
+	// an image: that is a decision, and it gets an ADR first.
+	want := []string{"version", "pro", "project_name", "metadata", "git", "snapshot", "gomod", "builds", "archives", "checksum", "changelog", "release", "nfpms", "homebrew_casks"}
 	if !slices.Equal(keys, want) {
-		t.Errorf(".goreleaser.yaml has the sections %v, want %v (ADR-0018)", keys, want)
+		t.Errorf(".goreleaser.yaml has the sections %v, want %v (ADR-0018, ADR-0021)", keys, want)
 	}
 	// No one's address is in what a release publishes.
 	if found := emailAddress.FindString(config); found != "" {
@@ -490,8 +490,9 @@ func TestGoreleaserPublishesTheArchivesAndTheCaskOnly(t *testing.T) {
 		"      owner: frostyard\n      name: homebrew-tap\n",
 		"      token: \"{{ .Env.HOMEBREW_TAP_TOKEN }}\"\n",
 		"      pull_request:\n        enabled: true\n",
-		// No version in the archive's name.
-		"  - name_template: \"{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}\"\n",
+		// The archive holds the command only, with no version in its name.
+		"archives:\n",
+		"  - ids:\n      - lodge\n    name_template: \"{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}\"\n",
 		"  name_template: checksums.txt\n",
 	} {
 		if !strings.Contains(config, line) {
@@ -512,7 +513,7 @@ func TestReleaseWorkflowChecksTheTagAndTheSourceBeforeItPublishes(t *testing.T) 
 		"\npermissions: {}\n",
 		"          persist-credentials: false\n",
 		"          args: release --clean\n",
-		"            dist/checksums.txt\n            dist/*.tar.gz\n",
+		"            dist/checksums.txt\n            dist/*.tar.gz\n            dist/*.deb\n",
 	} {
 		if !strings.Contains(workflow, text) {
 			t.Errorf("release.yml has no %q", text)
@@ -549,7 +550,13 @@ func TestReleaseWorkflowChecksTheTagAndTheSourceBeforeItPublishes(t *testing.T) 
 		}
 	}
 	slices.Sort(secrets)
-	// No Debian package, so no APT publication (ADR-0018).
+	// The window's package goes to the GitHub release only: nothing asks
+	// frostyard/apt-publisher to publish it (ADR-0021).
+	for _, never := range []string{"repository-dispatch", "publish-deb", "APT_PUBLISH_TOKEN"} {
+		if strings.Contains(workflow, never) {
+			t.Errorf("release.yml holds %q; publication in APT is a decision of its own (ADR-0021)", never)
+		}
+	}
 	if want := []string{"GITHUB_TOKEN", "GORELEASER_KEY", "HOMEBREW_TAP_TOKEN"}; !slices.Equal(secrets, want) {
 		t.Errorf("release.yml reads the secrets %v, want %v", secrets, want)
 	}

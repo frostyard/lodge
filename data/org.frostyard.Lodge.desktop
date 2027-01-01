@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Lodge
+GenericName=Terminal Setup
+Comment=Set up your terminal, tools and Git, the same on every computer
+Exec=lodge-window
+Icon=org.frostyard.Lodge
+Terminal=false
+Categories=Utility;GTK;
+StartupNotify=true
+StartupWMClass=org.frostyard.Lodge
+Keywords=terminal;shell;dotfiles;chezmoi;homebrew;mise;git;bash;setup;tools;

@@ -80,12 +80,17 @@
     {
       "glob": ".goreleaser.yaml",
       "level": "L1",
-      "why": "publication: what a release builds, and the cask it proposes to the Homebrew tap"
+      "why": "publication: what a release builds, the cask it proposes to the Homebrew tap, and the window's Debian package"
     },
     {
       "glob": ".github/workflows/release.yml",
       "level": "L1",
       "why": "publication: the workflow that publishes a release with write access and the release secrets"
+    },
+    {
+      "glob": "data/**",
+      "level": "L2",
+      "why": "publication: the desktop entry and the icons that the window's package installs on a person's computer"
     }
   ]
 }
