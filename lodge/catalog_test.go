@@ -1,9 +1,11 @@
 package lodge
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -164,5 +166,23 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 				t.Fatalf("readCatalog: %v, want an error with %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestLodgesShellLinesDoNotSetThePrompt: no lines of Lodge's name the
+// prompt variables. Starship sets the prompt, and Lodge puts nothing around
+// it (ADR-0017).
+func TestLodgesShellLinesDoNotSetThePrompt(t *testing.T) {
+	cat := mustCatalog(t)
+	choices := Choices{Tools: slices.Sorted(maps.Keys(cat))}
+	steps := shellSteps(choices, cat)
+	if len(steps) < 3 {
+		t.Fatalf("the catalog has %d parts with shell lines", len(steps))
+	}
+	prompt := regexp.MustCompile(`\bPS[0-4]\b`)
+	for _, step := range steps {
+		if found := prompt.FindString(step.lines); found != "" {
+			t.Errorf("the lines of %s name %s", step.name, found)
+		}
 	}
 }

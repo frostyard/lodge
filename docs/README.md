@@ -29,6 +29,7 @@ Docs are split by the question they answer:
 - [0014 — Write Git settings from two switches and the catalog, and make a tool's settings do nothing without the tool](adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
 - [0015 — Start a setup from a starter, ship a tool's settings file in Lodge's folder, and write Lodge's files again after a new release](adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
 - [0016 — Stop `brew install` and `mise use -g` in the shell for a tool that Lodge installs with the other installer](adr/0016-stop-the-other-installer-in-the-shell.md)
+- [0017 — Leave the terminal's prompt marks as a new account has them](adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md)
 
 ### Org-wide decisions
 

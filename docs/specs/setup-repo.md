@@ -836,6 +836,15 @@ has them (rule 50). The
       (`/etc/profile.d/vte*.sh`) and then Lodge's lines sends the terminal
       as many window titles, and the same exit statuses, as it does
       without Lodge's lines (`TestTerminalStillGetsItsTitleAndTheExitStatus`).
+    - That Bash sends the terminal no fewer prompt marks (`OSC 133` `A` and
+      `B`) than a Bash that loads the terminal's script and then a new
+      account's `/etc/skel/.bashrc`
+      ([ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md);
+      the same test, which leaves this part out on a computer without that
+      file).
+    - No shell lines of Lodge's name a prompt variable, `PS0` to `PS4`:
+      not a catalog tool's lines and not Lodge's own (ADR-0017,
+      `TestLodgesShellLinesDoNotSetThePrompt`, which needs no program).
 
     These tests and `TestCatalogToolsBindTheKeysTheyState` skip on a
     computer where a program, the terminal's script or util-linux's
@@ -1154,7 +1163,8 @@ has them (rule 50). The
 - `keys` states the `emacs` keymap only. No call tells a person before an
   install that a tool takes a key from another.
 - Lodge does not put the terminal's prompt marks (`OSC 133` A and B) back
-  after Starship. Rule 50 does not require them.
+  after Starship (ADR-0017). Rule 50 requires only as many as a new account
+  sends, which is none on Debian forky with `libvte-2.91-common` 0.84.3.
 - Not checked: rules 49 and 50 with other releases of the five programs
   than the ones in [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
   with a Bash older than 5.3, and with another terminal script than the one
@@ -1224,7 +1234,8 @@ has them (rule 50). The
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
   [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md),
-  [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)
+  [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md),
+  [ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)
