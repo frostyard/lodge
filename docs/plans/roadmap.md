@@ -173,6 +173,16 @@ that can be seen working. Sizes are relative.
   `lodge status` says that the computer matches the setup. Left: the new
   dotfiles repo at a Git host and the first `lodge sync --to`, which wait
   for the owner's choice of address.
+- [x] Take Snow Manager's shell line out of `~/.bashrc` in a new setup,
+  so that nothing loads twice
+  ([spec](../specs/setup-repo.md#rules), rule 2). The owner reported on
+  2026-12-31 that `lodge setup` left it.
+- [x] Say in `lodge status` when an installer does not hold a tool of the
+  setup, and install it again with `lodge apply`
+  ([ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md);
+  [spec](../specs/setup-repo.md#rules), rules 70 and 71). The owner
+  reported on 2026-12-31 that `lodge status` said "matches" after Homebrew
+  lost a tool. Checked with stand-ins; not with a real uninstall.
 - [ ] Say in `lodge status` when mise still holds a copy of a tool that the
   setup takes from Homebrew, after its line left mise's config. Where the
   shims come before Homebrew on the `PATH`, that copy is the one that

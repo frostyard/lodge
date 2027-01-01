@@ -115,7 +115,11 @@ design doc as intent.
   from the file's name in the repo and the umask, so a file of mode 0644
   becomes 0664 under umask 0002. `AddFile` reports the change
   (`Result.File`), and a test that compares permissions asks the umask
-  (`TestAddFileSaysWhenThePermissionsChange`).
+  (`TestAddFileSaysWhenThePermissionsChange`). The name of the repo's copy
+  follows too: `dot_bashrc` becomes `private_dot_bashrc` under umask 0077,
+  so a test reads the copy under either name (`repoBashrc`). Run a new
+  engine test under umask 0077, 0022 and 0002 before its pull request: CI
+  runs one umask.
 - **A new setup takes one line out of `~/.bashrc`: Snow Manager's.**
   `snowLine` in `lodge/setup.go` is a copy of the line that
   frostyard/chairlift's `internal/shellsetup` writes (snosi ADR-0064). A
@@ -135,6 +139,19 @@ design doc as intent.
   computer may have tools of its own. `AddTool` keeps a tool with the
   installer that holds it, and its commit has the kind `install <tool>`, so
   `Undo` needs no new case.
+- **A tool of the setup that its installer lost is a difference, and an
+  apply installs it again**
+  ([ADR-0019](docs/adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)).
+  `Client.notInstalled` asks Homebrew for every formula and mise for what
+  it has installed, each only when the setup takes a tool from it.
+  `miseQuestion` sets `MISE_OFFLINE=1`: without it mise asks the network.
+  `Status.NotInstalled` counts for `Clean`. `Client.apply` calls
+  `forgetScript` when a tool is not installed: the only code that changes
+  chezmoi's record, and it deletes the install script's key and no other.
+  Never install from the engine: the script stays the one place. The
+  stand-ins in `internal/testhome` remember what they installed, and
+  `testhome.Lose` takes a tool away as an uninstall does; a new stand-in
+  command keeps that record true.
 - **Only `Sync` talks to another repo, and it never forces**
   ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). It works
   with the remote `origin` and the repo's branch. Every Git call that

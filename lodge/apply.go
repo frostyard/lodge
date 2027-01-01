@@ -256,6 +256,10 @@ func (f findings) conflict() error {
 // --less-interactive, chezmoi also refuses to run a changed run_onchange
 // script, so the script runs in a second step without it.
 //
+// The script also runs when an installer does not hold a tool of the
+// setup, although the two lists did not change: someone uninstalled the
+// tool. res.NotInstalled then has the tools that are still not installed.
+//
 // The person's own files with edits that are not saved stay as they are.
 // A file that is in the way stops the apply with a *ConflictError, unless
 // replace is set: then Lodge copies it to the backup directory and writes
@@ -310,10 +314,59 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 			return fmt.Errorf("apply the files: %w", err)
 		}
 	}
+	missing, err := c.missingTools(ctx)
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		if err := c.forgetScript(ctx); err != nil {
+			return err
+		}
+	}
 	out, err := c.czScript(ctx, "apply", "--include=scripts", "--error-on-conflict")
 	res.ScriptOutput = out
 	if err != nil {
 		return fmt.Errorf("run the install script: %w", err)
+	}
+	if len(missing) > 0 {
+		if res.NotInstalled, err = c.missingTools(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// scriptTarget is the install script as chezmoi names it in its record:
+// where the script would be in the home directory.
+const scriptTarget = ".chezmoiscripts/lodge-install.sh"
+
+// forgetScript takes the install script out of chezmoi's record, so that
+// the next apply runs it. chezmoi runs a run_onchange script when its text
+// differs from the text in that record, and the text changes only with one
+// of the two lists.
+//
+// It reads the key from the record itself: chezmoi writes the home
+// directory there by the name it knows it by.
+func (c *Client) forgetScript(ctx context.Context) error {
+	out, err := c.cz(ctx, "state", "dump", "--format=json")
+	if err != nil {
+		return fmt.Errorf("read chezmoi's record: %w", err)
+	}
+	var record struct {
+		Entries map[string]struct {
+			Type string `json:"type"`
+		} `json:"entryState"`
+	}
+	if err := json.Unmarshal([]byte(out), &record); err != nil {
+		return fmt.Errorf("read chezmoi's record: %w", err)
+	}
+	for key, entry := range record.Entries {
+		if entry.Type != "script" || !strings.HasSuffix(filepath.ToSlash(key), "/"+scriptTarget) {
+			continue
+		}
+		if _, err := c.cz(ctx, "state", "delete", "--bucket=entryState", "--key="+key); err != nil {
+			return fmt.Errorf("make chezmoi run the install script again: %w", err)
+		}
 	}
 	return nil
 }
@@ -339,6 +392,14 @@ func (c *Client) previewApply(ctx context.Context, replace bool, res *Result) er
 	script, err := c.scriptPending(ctx)
 	if err != nil {
 		return err
+	}
+	if !script {
+		// The script also runs for a tool that its installer lost.
+		missing, err := c.missingTools(ctx)
+		if err != nil {
+			return err
+		}
+		script = len(missing) > 0
 	}
 	if script {
 		would = append(would, InstallScript)

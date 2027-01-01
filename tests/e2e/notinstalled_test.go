@@ -1,0 +1,117 @@
+package e2e
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/frostyard/lodge/internal/testhome"
+)
+
+// lose makes the stand-in for installer forget a tool, as an uninstall
+// with that installer does.
+func (p *person) lose(installer, tool string) {
+	p.t.Helper()
+	if err := testhome.Lose(p.log, installer, tool); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// notInstalled returns what `lodge status --json` lists under
+// not_installed, as "name installer version", and whether it says clean.
+func (p *person) notInstalled() (tools []string, clean bool) {
+	p.t.Helper()
+	stdout, _ := p.ok("status", "--json")
+	var st struct {
+		Clean        bool `json:"clean"`
+		NotInstalled []struct {
+			Name      string `json:"name"`
+			Installer string `json:"installer"`
+			Version   string `json:"version"`
+		} `json:"not_installed"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &st); err != nil {
+		p.t.Fatalf("lodge status --json: %v\n%s", err, stdout)
+	}
+	if st.NotInstalled == nil {
+		p.t.Fatalf("lodge status --json has no list not_installed:\n%s", stdout)
+	}
+	tools = []string{}
+	for _, t := range st.NotInstalled {
+		tools = append(tools, strings.TrimSpace(t.Name+" "+t.Installer+" "+t.Version))
+	}
+	return tools, st.Clean
+}
+
+// TestAPersonUninstallsAToolOfTheirSetup: a tool of the setup is
+// uninstalled with its installer, behind Lodge's back. `lodge status` says
+// so, and `lodge apply` installs the tool again.
+func TestAPersonUninstallsAToolOfTheirSetup(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup", "--tools", "bat,ripgrep,node")
+	if tools, clean := p.notInstalled(); len(tools) != 0 || !clean {
+		t.Fatalf("after the setup, not_installed = %v and clean = %v", tools, clean)
+	}
+
+	p.lose("brew", "bat")
+	p.lose("mise", "node")
+	stdout, _ := p.ok("status")
+	mustSay(t, "status", stdout,
+		"These tools of your setup are not installed on this computer:\n  bat (Homebrew)\n  node lts (mise)\n`lodge apply` installs them.\n")
+	mustNotSay(t, "status", stdout, "This computer matches your setup.", "install script")
+	if tools, clean := p.notInstalled(); !slices.Equal(tools, []string{"bat brew", "node mise lts"}) || clean {
+		t.Fatalf("not_installed = %v and clean = %v, want bat and node, and not clean", tools, clean)
+	}
+
+	before := p.snapshot()
+	stdout, _ = p.ok("apply", "--dry-run")
+	mustSay(t, "apply --dry-run", stdout, "Dry run: nothing was changed.",
+		"Would bring this computer in line with your setup.",
+		"Would run the install script, which calls Homebrew and mise.")
+	if p.snapshot() != before {
+		t.Fatal("apply --dry-run changed something")
+	}
+
+	p.installs()
+	stdout, _ = p.ok("apply")
+	mustSay(t, "apply", stdout, "This computer is in line with your setup.")
+	mustNotSay(t, "apply", stdout, "Still not installed")
+	if calls := p.installs(); !strings.Contains(calls, "brew bundle") || !strings.Contains(calls, "mise install") {
+		t.Fatalf("apply called %q, want both installers", calls)
+	}
+	stdout, _ = p.ok("status")
+	mustSay(t, "status after the apply", stdout, "This computer matches your setup.")
+
+	// One tool, and a computer that has no Homebrew any more: the install
+	// script skips Homebrew's tools, and apply says what is still missing.
+	p.lose("brew", "ripgrep")
+	stdout, _ = p.ok("status")
+	mustSay(t, "status", stdout, "  ripgrep (Homebrew)\n`lodge apply` installs it.\n")
+	for _, kv := range p.env {
+		if path, ok := strings.CutPrefix(kv, "PATH="); ok {
+			bin, _, _ := strings.Cut(path, ":")
+			if err := os.Remove(filepath.Join(bin, "brew")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	stdout, _ = p.ok("apply")
+	mustSay(t, "apply without Homebrew", stdout,
+		"This computer has the files of your setup, but not all of its tools.",
+		"Still not installed: bat (Homebrew), ripgrep (Homebrew). The install script ran and did not install them; what it printed says why. `lodge apply` tries again.")
+	mustNotSay(t, "apply without Homebrew", stdout, "is in line with your setup")
+	stdout, _ = p.ok("apply", "--json")
+	var res struct {
+		NotInstalled []struct {
+			Name      string `json:"name"`
+			Installer string `json:"installer"`
+		} `json:"not_installed"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &res); err != nil || len(res.NotInstalled) != 2 ||
+		res.NotInstalled[0].Name != "bat" || res.NotInstalled[1].Name != "ripgrep" || res.NotInstalled[1].Installer != "brew" {
+		t.Fatalf("apply --json = %+v (%v), want bat and ripgrep under not_installed\n%s", res, err, stdout)
+	}
+}

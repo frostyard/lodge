@@ -445,6 +445,11 @@ type Status struct {
 	// install: one that the other installer holds, and one that mise's own
 	// config asks for. They do not count for Clean.
 	Copies []SecondCopy
+	// NotInstalled are the tools of the setup that their installer does
+	// not hold on this computer, in the setup's order: a formula that
+	// Homebrew does not have, and a tool whose version mise has not
+	// installed. Apply runs the install script again for them.
+	NotInstalled []SetupTool
 	// Remote is the address of the Git repo that the setup syncs with, or
 	// empty when it is only on this computer.
 	Remote string
@@ -462,7 +467,8 @@ const InstallScript = "install script"
 // to be saved.
 func (s *Status) Clean() bool {
 	return len(s.Unsaved)+len(s.Missing)+len(s.Edited)+len(s.Existing)+
-		len(s.Pending)+len(s.NotLoaded)+len(s.Uncommitted)+len(s.Outdated) == 0
+		len(s.Pending)+len(s.NotLoaded)+len(s.Uncommitted)+len(s.Outdated)+
+		len(s.NotInstalled) == 0
 }
 
 // Status compares this computer with the setup. It changes nothing.
@@ -514,6 +520,9 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		}
 	}
 	if st.Uncommitted, err = c.uncommitted(ctx); err != nil {
+		return nil, err
+	}
+	if st.NotInstalled, err = c.notInstalled(ctx, choices, cat); err != nil {
 		return nil, err
 	}
 	if st.NotInSetup, st.Copies, err = c.inventory(ctx, choices, cat); err != nil {

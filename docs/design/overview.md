@@ -168,6 +168,15 @@ does: `brew uninstall`, or deleting the tool's line in mise's config. None of
 this makes a computer differ from its setup: a computer may have tools of its
 own.
 
+A tool of the setup that its installer does not hold is a difference: a
+person ran `brew uninstall`, or mise lost the version. `lodge status` asks
+Homebrew for every formula and mise for the tools it has installed, and
+lists such a tool as not installed. `lodge apply`, and every other call
+that applies, then runs the install script again and says what is still not
+installed
+([ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md);
+[spec](../specs/setup-repo.md#rules), rules 70 and 71).
+
 For a language already in the setup, `mise use -g` edits Lodge's own
 `conf.d/lodge.toml`, which Lodge writes again at its next change. In a
 terminal with Lodge's lines, that call stops and names `lodge install <tool>
@@ -405,6 +414,9 @@ and a switch in `.lodge.toml`.
    `--include=scripts --error-on-conflict`. In one step, `--less-interactive`
    refuses to re-run the script after the tool list changes. When the script
    fails, the change stays in the repo and a later apply finishes it.
+   chezmoi runs the script only when one of the two lists changed. When an
+   installer lost a tool of the setup, Lodge takes the script out of
+   chezmoi's record first, so that chezmoi runs it (ADR-0019).
 5. **Show a change before making it.** A dry run makes the same checks as
    the real call, then lists the files it would write and says whether the
    install script would run. It writes nothing and takes no lock. Later:
@@ -514,7 +526,9 @@ Each of these cost a failed prototype run:
 - **The install script can succeed without installing.** An installer that
   is not on `PATH` is skipped with a line on standard error, so that a
   machine without Homebrew still gets its files. The command shows the
-  script's output, and its wording does not claim an install.
+  script's output, and its wording does not claim an install. The call
+  asks the installers afterwards and lists the tools that are still not
+  installed, and so does `lodge status` (ADR-0019).
 - **chezmoi creates `~/.config` for its own record, then stops on it.** On
   a home with no `~/.config`, `chezmoi apply` first made
   `~/.config/chezmoi` (mode 0700 for both), then met `.config` among its
@@ -549,7 +563,18 @@ Each of these cost a failed prototype run:
   the named file only. Lodge prints neither: it says to delete the line
   (ADR-0011).
 - **`mise ls` writes.** In a home without mise's state it created
-  `~/.local/state/mise/`. `lodge status` reads `config.toml` itself.
+  `~/.local/state/mise/`. `lodge status` reads `config.toml` itself for
+  the tools outside the setup. It does ask mise whether it holds the
+  setup's tools, when the setup takes one from mise (ADR-0019): in a home
+  where mise never ran, that question creates the folder, once.
+- **`mise ls` asks the network about a tool that is not installed.** It
+  took 5 seconds for 3 such tools. With `MISE_OFFLINE=1` it took 0.02
+  seconds, and left out a tool at `latest` that is not installed. Lodge
+  sets the variable, and counts a tool that is left out as not installed.
+- **chezmoi keeps the install script's last text in its record**, under
+  the script's path in the bucket `entryState`. Deleting that key made
+  chezmoi run the script again. Lodge deletes only that key: the bucket
+  also holds the record of every file.
 - **`brew leaves` leaves out a formula that another one depends on**, also
   when the person installed it on request. Lodge asks
   `brew list --formula --installed-on-request` (ADR-0011).
@@ -836,6 +861,18 @@ on 2026-12-31 on that computer (Debian forky, Homebrew 7.0.25, mise 2026.12.23),
 | `lodge check` printed that the shell has everything the tools set up, and no clash, before and after the owner's shortcuts were added to `~/.bashrc`. A new interactive Bash had `mkcd`, `gcom`, `extract`, the alias `..`, and Lodge's `brew` and `mise` | `lodge check` 2 runs; `bash -i` under `script`, 1 run |
 | `lodge add ~/.gitignore_global` and `lodge save` made 2 commits. Without the lines that Lodge's Git file already holds, `~/.gitconfig` changed 2 settings that Git reads: `merge.conflictStyle` from `diff3` to `zdiff3`, and the GitHub login helper lost the line that clears earlier helpers | `git config --includes --list` on the file before and after, 1 run each |
 
+After the move, the owner reported 2 bugs on 2026-12-31, and both are
+fixed. Observed on 2026-12-31 and 2027-01-01 on the owner's computer, by
+its own clock:
+
+| Observed | How |
+| --- | --- |
+| `lodge setup` left Snow Manager's line in `~/.bashrc`: no code under `lodge/` named the line. `TestSetupTakesSnowsLineOutOfBashrc` failed in 5 of its 7 cases before the fix and passes after it | `git grep` at `8364876`; the test before and after the change, 1 run each |
+| With the `lodge` built from `dfe4662`, in a throwaway home with a stand-in for Homebrew that remembers what it installed: after the stand-in lost `bat`, `lodge status` printed "This computer matches your setup.", and `lodge apply` made 0 calls to Homebrew | 1 run |
+| The same run with the `lodge` of the fix: `lodge status` listed `bat (Homebrew)` as not installed, `lodge apply --dry-run` said that the install script would run, `lodge apply` called Homebrew once, and `lodge status` then said that the computer matches | 1 run |
+| On the owner's home, with the real Homebrew and mise, the `lodge status` of the fix listed none of the 24 tools (22 from Homebrew, 2 from mise) as not installed, and took 0.78 seconds | 1 run, read-only |
+| `brew list --formula --full-name -1` printed 134 formulae in 0.27 seconds. `mise ls --current --json` with `MISE_OFFLINE=1` took 0.02 seconds. The first such question in a home without mise's record created `~/.local/state/mise/`; the second changed none of the home's 12 entries | 1 run each; the mise runs in throwaway homes |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -892,6 +929,11 @@ above).
   Lodge's file still asks for.
 - `lodge add <tool>` with the real Homebrew and mise, and on the owner's
   real home. The tests use stand-ins.
+- `lodge apply` after a real `brew uninstall` or `mise uninstall` of a
+  tool of the setup: the tests use stand-ins that remember what they
+  installed. A `lodge` process without Homebrew or mise on its `PATH`,
+  such as a window started from the desktop: each of that installer's
+  tools then counts as not installed.
 - The name that `brew list --full-name` prints for a formula from a tap:
   the owner's machine has none.
 - OpenSSH's own check of `~/.ssh/config`: rule 30 rests on its documented

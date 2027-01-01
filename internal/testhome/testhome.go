@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -57,9 +58,25 @@ var Chezmoi = sync.OnceValues(func() (string, error) {
 //
 // brew also says what it installed: "brew list --formula
 // --installed-on-request" prints the formulae in LODGE_TEST_BREW_INSTALLED,
-// and "brew info" knows each of them and reports it as installed. No
-// formula is installed when the variable is unset. LODGE_TEST_LIST_FAIL
-// makes "brew list" fail.
+// and "brew info" knows each of them and reports it as installed.
+// LODGE_TEST_LIST_FAIL makes "brew list" fail.
+//
+// Both remember what they installed, as the real ones do. "brew bundle"
+// that does not fail adds the formulae of its file to
+// "$LODGE_TEST_LOG.brew", and "mise install" adds the tools of Lodge's
+// list to "$LODGE_TEST_LOG.mise": one name on each line. Lose takes a name
+// out again.
+//
+//   - "brew list --formula" prints the formulae in
+//     LODGE_TEST_BREW_INSTALLED and in "$LODGE_TEST_LOG.brew". Without
+//     --installed-on-request it also prints the formulae in
+//     LODGE_TEST_BREW_DEPENDENCIES: those that Homebrew installed for
+//     another formula.
+//   - "mise ls --current --json" prints each tool of Lodge's list, with
+//     "installed" true for a tool in "$LODGE_TEST_LOG.mise". It records
+//     the value of MISE_OFFLINE with the question, and "in home" when it
+//     was asked in the home directory. LODGE_TEST_LS_FAIL makes it fail,
+//     and LODGE_TEST_LS_ANSWER is printed in place of the answer.
 //
 // "mise activate bash" prints a prompt hook and a function `mise` for Bash,
 // as the real one does, and records nothing.
@@ -96,6 +113,11 @@ if [ "$1" = list ]; then
     exit 1
   fi
   for have in ${LODGE_TEST_BREW_INSTALLED-}; do printf '%s\n' "$have"; done
+  case " $* " in
+    *" --installed-on-request "*) ;;
+    *) for have in ${LODGE_TEST_BREW_DEPENDENCIES-}; do printf '%s\n' "$have"; done ;;
+  esac
+  cat "$LODGE_TEST_LOG.brew" 2>/dev/null
   exit 0
 fi
 {
@@ -107,6 +129,12 @@ fi
 if [ -n "${LODGE_TEST_FAIL:-}" ]; then
   echo "brew: stand-in failure" >&2
   exit 1
+fi
+if [ "$1" = bundle ]; then
+  for arg in "$@"; do
+    case $arg in --file=*) sed -n 's/^brew "\(.*\)"$/\1/p' "${arg#--file=}" ;; esac
+  done | cat - "$LODGE_TEST_LOG.brew" 2>/dev/null | sort -u > "$LODGE_TEST_LOG.brew.new"
+  mv "$LODGE_TEST_LOG.brew.new" "$LODGE_TEST_LOG.brew"
 fi
 echo "brew stand-in: on standard output"
 echo "brew stand-in: on standard error" >&2
@@ -128,12 +156,65 @@ if [ "$1" = registry ]; then
   echo "mise ERROR tool not found in registry: $2" >&2
   exit 1
 fi
+list="$HOME/.config/mise/conf.d/lodge.toml"
+tools() {
+  sed -n 's/^"\{0,1\}\([^"= ]*\)"\{0,1\} = "\(.*\)"$/\1 \2/p' "$list" 2>/dev/null
+}
+if [ "$1" = ls ]; then
+  where=$(pwd -P)
+  [ "$where" != "$(cd "$HOME" && pwd -P)" ] || where=home
+  printf 'mise %s (MISE_OFFLINE=%s, in %s)\n' "$*" "${MISE_OFFLINE-}" "$where" >> "$LODGE_TEST_LOG.asked"
+  if [ -n "${LODGE_TEST_LS_FAIL:-}" ]; then
+    echo "mise ERROR stand-in failure of mise ls" >&2
+    exit 1
+  fi
+  if [ -n "${LODGE_TEST_LS_ANSWER:-}" ]; then
+    printf '%s\n' "$LODGE_TEST_LS_ANSWER"
+    exit 0
+  fi
+  printf '{'
+  tools | while read -r name version; do
+    installed=false
+    ! grep -qxF "$name" "$LODGE_TEST_LOG.mise" 2>/dev/null || installed=true
+    printf '%s"%s":[{"version":"%s","requested_version":"%s","installed":%s,"active":%s}]' \
+      "${sep-}" "$name" "$version" "$version" "$installed" "$installed"
+    sep=,
+  done
+  printf '}\n'
+  exit 0
+fi
 {
   printf 'mise %s\n' "$*"
-  sed 's/^/  /' "$HOME/.config/mise/conf.d/lodge.toml"
+  sed 's/^/  /' "$list"
 } >> "$LODGE_TEST_LOG"
+if [ "$1" = install ]; then
+  tools | cut -d' ' -f1 | cat - "$LODGE_TEST_LOG.mise" 2>/dev/null | sort -u > "$LODGE_TEST_LOG.mise.new"
+  mv "$LODGE_TEST_LOG.mise.new" "$LODGE_TEST_LOG.mise"
+fi
 `
 )
+
+// Lose makes the stand-in for installer forget that it installed tool, as
+// "brew uninstall" and "mise uninstall" do. log is the file that
+// LODGE_TEST_LOG names. It fails when the stand-in did not install the tool.
+func Lose(log, installer, tool string) error {
+	path := log + "." + installer
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	names := strings.Fields(string(data))
+	i := slices.Index(names, tool)
+	if i < 0 {
+		return fmt.Errorf("the stand-in for %s did not install %s: it holds %v", installer, tool, names)
+	}
+	names = slices.Delete(names, i, i+1)
+	text := ""
+	for _, name := range names {
+		text += name + "\n"
+	}
+	return os.WriteFile(path, []byte(text), 0o644)
+}
 
 // WriteStandIns writes the stand-ins for Homebrew and mise into dir.
 func WriteStandIns(dir string) error {

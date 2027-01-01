@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "tests",
+  "correction": "Run a new engine test under umask 0077, 0022 and 0002 before its pull request. A test that reads the setup repo's copy of a person's file by one name fails under umask 0077, where chezmoi names the copy private_dot_bashrc.",
+  "evidence": "Observed on 2027-01-01 at fc2b7e2: TestSetupTakesSnowsLineOutOfBashrc, merged with frostyard/lodge#19 at 0dec548, failed under umask 0077 with 'dot_bashrc: no such file or directory' and passed under 0022 and 0002. CI and the local gate ran it under one umask each.",
+  "promoted_to": "AGENTS.md"
+}

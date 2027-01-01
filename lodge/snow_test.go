@@ -1,7 +1,10 @@
 package lodge_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -13,6 +16,24 @@ import (
 // ADR-0064). It is written out here, so that a change to Lodge's copy of
 // it fails a test.
 const snowsLine = "[ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/snow/shell/bash/load.bash # Snow shell setup"
+
+// repoBashrc returns the setup repo's copy of ~/.bashrc. chezmoi names the
+// copy after the file's permissions, which follow the umask: dot_bashrc,
+// or private_dot_bashrc for a file that only its owner can read.
+func (h *home) repoBashrc() string {
+	h.t.Helper()
+	for _, name := range []string{"dot_bashrc", "private_dot_bashrc"} {
+		data, err := os.ReadFile(filepath.Join(h.source, name))
+		if err == nil {
+			return string(data)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			h.t.Fatal(err)
+		}
+	}
+	h.t.Fatal("the setup repo has no copy of ~/.bashrc")
+	return ""
+}
 
 // TestSetupTakesSnowsLineOutOfBashrc starts a setup on a home whose
 // ~/.bashrc loads Snow's shell setup. Snow's snippets set up the same tools
@@ -69,8 +90,8 @@ func TestSetupTakesSnowsLineOutOfBashrc(t *testing.T) {
 			if got := h.read(".bashrc"); got != tc.want {
 				t.Errorf("~/.bashrc is\n%q\nwant\n%q", got, tc.want)
 			}
-			if got := h.repoRead("dot_bashrc"); got != tc.want {
-				t.Errorf("the repo's dot_bashrc is\n%q\nwant\n%q", got, tc.want)
+			if got := h.repoBashrc(); got != tc.want {
+				t.Errorf("the repo's copy of ~/.bashrc is\n%q\nwant\n%q", got, tc.want)
 			}
 			var copies []string
 			for _, b := range res.Backups {

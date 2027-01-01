@@ -163,6 +163,27 @@ func inHomeList(rels []string) string {
 }
 
 // installerName is the installer's name as a person knows it.
+// withInstaller names each tool with its installer, as "bat (Homebrew)",
+// and with the version that mise installs, as "node lts (mise)".
+func withInstaller(tools []sdk.SetupTool) []string {
+	out := make([]string, len(tools))
+	for i, t := range tools {
+		name := t.Name
+		if t.Version != "" {
+			name += " " + t.Version
+		}
+		out[i] = fmt.Sprintf("%s (%s)", name, installerName(t.Installer))
+	}
+	return out
+}
+
+func itOrThem(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}
+
 func installerName(installer string) string {
 	if installer == sdk.Brew {
 		return "Homebrew"
@@ -194,6 +215,8 @@ func setupHeadline(res *sdk.Result, had bool, from, source string) string {
 
 func applyHeadline(res *sdk.Result) string {
 	switch {
+	case len(res.NotInstalled) > 0:
+		return "This computer has the files of your setup, but not all of its tools."
 	case res.DryRun && len(res.Would) == 0:
 		return "This computer is already in line with your setup."
 	case res.DryRun:
@@ -393,6 +416,10 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 	if len(res.Missing) > 0 {
 		fmt.Fprintf(&b, "Not brought back, because it is gone from this computer: %s. `lodge setup --replace` brings it back.\n", inHomeList(res.Missing))
 	}
+	if len(res.NotInstalled) > 0 {
+		fmt.Fprintf(&b, "Still not installed: %s. The install script ran and did not install %s; what it printed says why. `lodge apply` tries again.\n",
+			strings.Join(withInstaller(res.NotInstalled), ", "), itOrThem(len(res.NotInstalled)))
+	}
 	if res.Commit != "" && (res.Tool != nil || res.File != nil || res.Git != nil) {
 		b.WriteString("`lodge undo` takes this back.\n")
 	}
@@ -474,6 +501,8 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	}
 	section("Your setup has changes that this computer does not have yet:", pending,
 		"`lodge apply` brings this computer in line.")
+	section("These tools of your setup are not installed on this computer:", withInstaller(st.NotInstalled),
+		fmt.Sprintf("`lodge apply` installs %s.", itOrThem(len(st.NotInstalled))))
 	var notLoaded []string
 	for _, rel := range st.NotLoaded {
 		item := inHome(rel) + " needs this at its top:"
@@ -639,6 +668,7 @@ type resultDocument struct {
 	Unsaved         []string         `json:"unsaved,omitzero"`
 	Missing         []string         `json:"missing,omitzero"`
 	ScriptOutput    string           `json:"script_output,omitzero"`
+	NotInstalled    []toolDocument   `json:"not_installed,omitzero"`
 	Sync            *syncDocument    `json:"sync,omitzero"`
 	Git             *gitDocument     `json:"git,omitzero"`
 }
@@ -698,6 +728,9 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	for _, b := range res.Backups {
 		doc.Backups = append(doc.Backups, backupDocument{Path: b.Path, Copy: b.Copy})
 	}
+	for _, t := range res.NotInstalled {
+		doc.NotInstalled = append(doc.NotInstalled, newToolDocument(t))
+	}
 	if res.Git != nil {
 		g := newGitDocument(res.Git)
 		doc.Git = &g
@@ -724,6 +757,9 @@ type statusDoc struct {
 	NotLoaded   []string       `json:"not_loaded"`
 	Uncommitted []string       `json:"uncommitted"`
 	Outdated    []string       `json:"outdated"`
+	// NotInstalled are the tools of the setup that their installer does
+	// not hold on this computer.
+	NotInstalled []toolDocument `json:"not_installed"`
 	// The two lists below do not count for Clean.
 	NotInSetup []installedDocument `json:"not_in_setup"`
 	Copies     []copyDocument      `json:"copies"`
@@ -742,28 +778,32 @@ func statusDocument(st *sdk.Status, source string) statusDoc {
 		return s
 	}
 	doc := statusDoc{
-		Clean:       st.Clean(),
-		Source:      source,
-		Tools:       []toolDocument{},
-		Files:       list(st.Files),
-		Unsaved:     list(st.Unsaved),
-		Missing:     list(st.Missing),
-		Edited:      list(st.Edited),
-		Existing:    list(st.Existing),
-		Pending:     list(st.Pending),
-		NotLoaded:   list(st.NotLoaded),
-		Uncommitted: list(st.Uncommitted),
-		Outdated:    list(st.Outdated),
-		NotInSetup:  []installedDocument{},
-		Copies:      copyDocuments(st.Copies),
-		Remote:      st.Remote,
-		Unsent:      changeDocuments(st.Unsent),
+		Clean:        st.Clean(),
+		Source:       source,
+		Tools:        []toolDocument{},
+		Files:        list(st.Files),
+		Unsaved:      list(st.Unsaved),
+		Missing:      list(st.Missing),
+		Edited:       list(st.Edited),
+		Existing:     list(st.Existing),
+		Pending:      list(st.Pending),
+		NotLoaded:    list(st.NotLoaded),
+		Uncommitted:  list(st.Uncommitted),
+		Outdated:     list(st.Outdated),
+		NotInstalled: []toolDocument{},
+		NotInSetup:   []installedDocument{},
+		Copies:       copyDocuments(st.Copies),
+		Remote:       st.Remote,
+		Unsent:       changeDocuments(st.Unsent),
 	}
 	for _, t := range st.NotInSetup {
 		doc.NotInSetup = append(doc.NotInSetup, installedDocument{Name: t.Name, Installer: t.Installer, Version: t.Version, Keepable: t.Keepable})
 	}
 	for _, t := range st.Tools {
 		doc.Tools = append(doc.Tools, newToolDocument(t))
+	}
+	for _, t := range st.NotInstalled {
+		doc.NotInstalled = append(doc.NotInstalled, newToolDocument(t))
 	}
 	return doc
 }
