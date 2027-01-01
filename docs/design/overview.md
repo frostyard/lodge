@@ -710,7 +710,8 @@ No release exists. The tooling for one does
   after the gate. `make bump-version` prints the version and changes
   nothing.
 - **The release** comes from `.github/workflows/release.yml` on a pushed
-  `v*` tag: the version check, `make ci`, then GoReleaser Pro. It publishes
+  `v*` tag: the version check, `make ci` with the Pango and the font that
+  the window's tests draw with, then GoReleaser Pro. It publishes
   the command for linux amd64 and arm64 as archives with `checksums.txt`
   and build provenance.
 - **The install** of the command is a cask, `Casks/lodge.rb`, that

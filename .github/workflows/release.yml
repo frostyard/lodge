@@ -55,6 +55,13 @@ jobs:
           install: true
           install_args: node golangci-lint chezmoi
           cache: false
+      # The window's view tests draw text without a display: they need
+      # Pango with cairo and one font (ADR-0020), as the job `verify` of
+      # ci.yml installs them. No GTK, no X server.
+      - name: Install the text runtime of the window's tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fonts-dejavu-core libpangocairo-1.0-0
       - name: Verify the tagged source
         run: make ci
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0

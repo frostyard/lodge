@@ -529,6 +529,7 @@ func TestReleaseWorkflowChecksTheTagAndTheSourceBeforeItPublishes(t *testing.T) 
 	for _, step := range []string{
 		`run: TAG="$GITHUB_REF_NAME" make tag-check` + "\n",
 		"Require the Homebrew tap token",
+		textRuntime,
 		"run: make ci\n",
 		"goreleaser/goreleaser-action@",
 		"actions/attest-build-provenance@",
@@ -559,6 +560,51 @@ func TestReleaseWorkflowChecksTheTagAndTheSourceBeforeItPublishes(t *testing.T) 
 	}
 	if want := []string{"GITHUB_TOKEN", "GORELEASER_KEY", "HOMEBREW_TAP_TOKEN"}; !slices.Equal(secrets, want) {
 		t.Errorf("release.yml reads the secrets %v, want %v", secrets, want)
+	}
+}
+
+// runsTheGate finds a step of a workflow that runs the tests: `make ci`,
+// `make verify`, `make check` or `make test`, alone or with variables.
+var runsTheGate = regexp.MustCompile(`(?m)^\s+(?:- )?run: (?:\S+=\S+ )*make (?:ci|verify|check|test)\b`)
+
+// textRuntime is the step that installs what the window's tests draw
+// text with: Pango with cairo, and one font (ADR-0020).
+const textRuntime = "sudo apt-get install --yes --no-install-recommends fonts-dejavu-core libpangocairo-1.0-0\n"
+
+// TestEveryWorkflowThatRunsTheTestsInstallsTheirTextRuntime holds the
+// gate of a release to what the gate of a pull request has: the tests of
+// internal/window draw text without a display, and a runner without Pango
+// or without a font fails them. A release would stop at its own gate.
+func TestEveryWorkflowThatRunsTheTestsInstallsTheirTextRuntime(t *testing.T) {
+	dir := filepath.Join(repoRoot(t), ".github", "workflows")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, e := range entries {
+		rel := filepath.Join(".github", "workflows", e.Name())
+		workflow := readRepoFile(t, rel)
+		gate := runsTheGate.FindStringIndex(workflow)
+		if gate == nil {
+			continue
+		}
+		found = append(found, e.Name())
+		install := strings.Index(workflow, textRuntime)
+		switch {
+		case install < 0:
+			t.Errorf("%s runs the tests and does not install their text runtime: no %q", rel, strings.TrimSpace(textRuntime))
+		case install > gate[0]:
+			t.Errorf("%s installs the text runtime of the tests after it runs them", rel)
+		}
+		if update := strings.Index(workflow, "sudo apt-get update\n"); update < 0 || update > install {
+			t.Errorf("%s does not run `apt-get update` before it installs the text runtime", rel)
+		}
+	}
+	// The two workflows that run the tests today. A third one joins the
+	// list here, so that a change of the pattern above cannot lose one.
+	if want := []string{"ci.yml", "release.yml"}; !slices.Equal(found, want) {
+		t.Errorf("the workflows that run the tests are %v, want %v", found, want)
 	}
 }
 
