@@ -39,12 +39,13 @@ lodge window ──┘        │             └─► install script ─► br
 
 | Path | State | What it is |
 | --- | --- | --- |
-| `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
+| `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
 | `cmd/lodge/` | built; 13 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
-| `internal/window/` | built: the shell and Home | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
+| `internal/window/` | built: the shell and five pages | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
 | `cmd/lodge-window/main.go` | built | The window's entry point: reads `--dry-run`, `--version` and `--help`, then runs `window.Run` |
+| `data/` | built | The desktop entry and the icons that the window's package installs ([ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)) |
 | `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY`, every engine test names its home, the window starts no program and builds without CGO |
 | `internal/testhome/` | built | What the tests of the engine, of the command and of the window share: the real chezmoi, stand-ins for Homebrew and mise, and a snapshot of a temporary home |
 | `tests/e2e/` | built | Builds the real binaries: runs each command in a temporary home, and the window's options that open no window |
