@@ -712,7 +712,10 @@ Each of these cost a failed prototype run:
 
 No release exists. The tooling for one does
 ([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md),
-[ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)):
+[ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md),
+[ADR-0022](../adr/0022-request-apt-publication-for-the-window.md);
+[window package spec](../specs/lodge-window.md#the-package),
+[roadmap, Phase 3](../plans/roadmap.md#phase-3--the-window-medium)):
 
 - **The version** comes from svu over the Conventional Commit messages
   (`.svu.yml`). The first version is v0.8.0, because Go's module index holds
@@ -722,8 +725,8 @@ No release exists. The tooling for one does
   after the gate. `make bump-version` prints the version and changes
   nothing.
 - **The release** comes from `.github/workflows/release.yml` on a pushed
-  `v*` tag: the version check, `make ci` with the Pango and the font that
-  the window's tests draw with, then GoReleaser Pro. It publishes
+  `v*` tag: the version and token checks, `make ci` with the Pango and the
+  font that the window's tests draw with, then GoReleaser Pro. It publishes
   the command for linux amd64 and arm64 as archives with `checksums.txt`
   and build provenance.
 - **The install** of the command is a cask, `Casks/lodge.rb`, that
@@ -732,14 +735,13 @@ No release exists. The tooling for one does
 - **The window** comes as a Debian package, `frostyard-lodge-window`, for
   amd64 and arm64. It holds the program, a desktop entry and an icon, and
   not the command. It depends on GTK 4, Pango with cairo and Git. The
-  release attaches it to the GitHub release, with build provenance.
+  release attaches it to the GitHub release. After attestation, the
+  workflow asks `frostyard/apt-publisher` to publish it. The publisher
+  needs Lodge's producer row before it can accept the request.
 
-Not there yet: the secret `HOMEBREW_TAP_TOKEN`, which is not known to be
-in the repository; a public repository; a first run of `make bump`, which
-`mise.toml`'s svu pin now allows; the rolling `dev`
-prerelease of core ADR-0012; release notes from `changelog.d/`; and the
-publication of the window's package in Frostyard's APT repository, which
-needs a row for Lodge in `frostyard/apt-publisher` (ADR-0021).
+Not checked: whether `HOMEBREW_TAP_TOKEN` is available to Lodge. Still to
+come: the first release, the rolling `dev` prerelease of core ADR-0012,
+and release notes from `changelog.d/`.
 
 ## What the prototypes showed
 

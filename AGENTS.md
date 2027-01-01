@@ -496,21 +496,22 @@ baseline B17, rules R1 to R12).
   `make bump` yet, so its last two steps, the tag and the push, are checked
   only as text.
 - **What a tag does:** `.github/workflows/release.yml` runs on a pushed `v*`
-  tag: `make tag-check` on the tag's name, `make ci` on the tagged source,
+  tag: `make tag-check` on the tag's name, checks that `HOMEBREW_TAP_TOKEN`
+  and `APT_PUBLISH_TOKEN` are nonempty, `make ci` on the tagged source,
   then GoReleaser Pro (`.goreleaser.yaml`: the linux amd64 and arm64 archives
   of the command, the window's Debian package `frostyard-lodge-window` for
   both, and `checksums.txt`), build-provenance attestation, and a pull
   request with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask
   depends on the formulae `chezmoi` and `mise`. The command has no Debian
-  package, and the window's is an asset of the GitHub release only:
-  nothing asks `frostyard/apt-publisher` to publish it (ADR-0021). There
-  is no rolling `dev` prerelease and no release notes from `changelog.d/`
-  yet.
-- **What a release needs first, and does not have:** a public repository
-  (the cask names the archives by their GitHub address), and the secret
-  `HOMEBREW_TAP_TOKEN`, which is not known to be there. The
-  repository has `GORELEASER_KEY`: the release-config run of pull request
-  15 used it.
+  package. After attestation, the workflow asks `frostyard/apt-publisher`
+  to publish the window's package
+  ([ADR-0022](docs/adr/0022-request-apt-publication-for-the-window.md)). A request
+  is not a publication. There is no rolling `dev` prerelease and no
+  release notes from `changelog.d/` yet.
+- **Release secrets:** `HOMEBREW_TAP_TOKEN` is not known to be available.
+  The release-config run of pull request 15 used `GORELEASER_KEY`. The
+  maintainer confirmed sharing `APT_PUBLISH_TOKEN` with Lodge; its rights
+  have not been tested.
 - **The release configuration is checked by a workflow, not by `make ci`.**
   `.github/workflows/release-config.yml` runs `goreleaser check` and builds
   a snapshot when a pull request changes `.goreleaser.yaml` or one of the

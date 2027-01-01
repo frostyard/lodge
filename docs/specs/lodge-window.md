@@ -39,6 +39,11 @@ is `Lodge`.
 A release builds the Debian package `frostyard-lodge-window` for amd64 and
 arm64
 ([ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)).
+After attestation the release workflow requests APT publication for the
+repository and tag, without overriding the configured suites
+([ADR-0022](../adr/0022-request-apt-publication-for-the-window.md);
+[TestReleaseWorkflowRequestsAPTPublicationAfterAttestation](../../internal/repocheck/release_test.go)).
+See [design: releases](../design/overview.md#releases).
 
 | Path | Holds |
 | --- | --- |
@@ -396,9 +401,9 @@ Homebrew and mise.
 
 ## Not covered yet
 
-- The package is not in an APT repository: a release attaches it to the
-  GitHub release (ADR-0021). Not checked: an install of the built package,
-  and the entry and the icon in a desktop's launcher.
+- No release exists. An APT publication request is not proof that the
+  package is available. Not checked here: installation from Frostyard's
+  APT repository, and the entry and icon in a desktop's launcher.
 - History undoes the newest change only, as the engine does: it takes
   back no older change, and it shows no change's content.
 - A file chooser: the path of a file to keep is typed.

@@ -26,7 +26,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A release**: the command as a Homebrew cask, the window as a Debian package. [Design: releases](docs/design/overview.md#releases)
+- **A release**: a Homebrew cask for the command; an APT publication request for the window. [Design: releases](docs/design/overview.md#releases)
 
 ## Install
 
