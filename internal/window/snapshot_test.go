@@ -140,3 +140,21 @@ func TestFilesSnapshot(t *testing.T) {
 	p.m.shell.Select("files")
 	picture(t, p, "files")
 }
+
+// TestHistorySnapshot draws History with a change that is not sent.
+func TestHistorySnapshot(t *testing.T) {
+	p := newPerson(t)
+	p.setup("bat")
+	ctx := t.Context()
+	if _, err := p.client(false).Sync(ctx, lodge.SyncOptions{To: emptyRepo(t)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"fzf", "ripgrep"} {
+		if _, err := p.client(false).Install(ctx, tool, lodge.InstallOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.look()
+	p.m.shell.Select("history")
+	picture(t, p, "history")
+}

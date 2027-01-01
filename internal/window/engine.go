@@ -16,6 +16,7 @@ type Engine interface {
 	Status(ctx context.Context) (*lodge.Status, error)
 	CatalogTools(ctx context.Context) ([]lodge.CatalogTool, error)
 	Git(ctx context.Context) (*lodge.GitSettings, error)
+	History(ctx context.Context, limit int) (*lodge.History, error)
 	// Check starts two shells, so the window calls it only when the
 	// person asks (ADR-0013).
 	Check(ctx context.Context) (*lodge.ShellReport, error)
@@ -30,6 +31,7 @@ type Engine interface {
 	SetGit(ctx context.Context, opts lodge.GitOptions) (*lodge.Result, error)
 	AddFile(ctx context.Context, path string) (*lodge.Result, error)
 	RemoveFile(ctx context.Context, path string) (*lodge.Result, error)
+	Undo(ctx context.Context) (*lodge.Result, error)
 }
 
 var _ Engine = (*lodge.Client)(nil)
@@ -51,13 +53,21 @@ type snapshot struct {
 	// Git is what the setup says about Git; nil without a setup, and when
 	// Err is set.
 	Git *lodge.GitSettings
+	// History are the setup's changes, the newest first; nil without a
+	// setup, and when Err is set.
+	History *lodge.History
 	// Err is why the engine gave no answer.
 	Err error
 }
 
-// load asks the engine about this computer. It runs on a job's goroutine
-// and changes nothing.
-func load(ctx context.Context, eng Engine) snapshot {
+// historyPage is how many changes the window lists until the person asks
+// for all of them.
+const historyPage = 50
+
+// load asks the engine about this computer, and for at most changes of
+// the setup's changes: 0 asks for all. It runs on a job's goroutine and
+// changes nothing.
+func load(ctx context.Context, eng Engine, changes int) snapshot {
 	snap := snapshot{Loaded: true}
 	has, err := eng.HasSetup()
 	if err != nil {
@@ -83,6 +93,11 @@ func load(ctx context.Context, eng Engine) snapshot {
 		snap.Err = err
 		return snap
 	}
-	snap.Status, snap.Catalog, snap.Git = st, tools, git
+	hist, err := eng.History(ctx, changes)
+	if err != nil {
+		snap.Err = err
+		return snap
+	}
+	snap.Status, snap.Catalog, snap.Git, snap.History = st, tools, git, hist
 	return snap
 }

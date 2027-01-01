@@ -13,8 +13,8 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 [window spec](../specs/lodge-window.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2027-01-01:** the engine and 12 commands are built, and the
-window has its shell and four of its five pages. The catalog
+**State on 2027-01-01:** the engine and 13 commands are built, and the
+window has its shell and its five pages. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -41,7 +41,7 @@ lodge window ──┘        │             └─► install script ─► br
 | --- | --- | --- |
 | `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
-| `cmd/lodge/` | built; 12 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
+| `cmd/lodge/` | built; 13 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
 | `internal/window/` | built: the shell and Home | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
 | `cmd/lodge-window/main.go` | built | The window's entry point: reads `--dry-run`, `--version` and `--help`, then runs `window.Run` |
@@ -310,10 +310,11 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
 | `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
 | `lodge undo` | Reverse the last change |
+| `lodge history` | List the changes of the setup, the newest first, and say whether `lodge undo` reverses the newest |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All twelve are built; the [command spec](../specs/lodge-command.md) is their
+All thirteen are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
@@ -465,7 +466,7 @@ package as the command, so it can do nothing the command cannot
 | Tools | built | The catalog, with switches, and who installs each tool |
 | Shell and Git | built | Options, and a list of every key and alias with its owner |
 | Your files | built | Files the person owns, with edits waiting to be saved |
-| History | intent | Each change, with undo for the latest |
+| History | built | Each change, with undo for the latest |
 
 **Built:** the program `lodge-window`, frostui's command-center shell (top
 bar with a command palette, rail, console, status bar) and Home. Home shows
@@ -492,6 +493,12 @@ it.
 and says which has edits that are not saved, which is gone and which lost
 Lodge's entry. It keeps another file by its path, and takes one out; the
 file stays on the computer.
+
+**History** lists the changes of the setup, the newest first, with the
+time and the commit of each. The changes of another computer that a sync
+brought are among them, and a change that is not sent says so. A button
+undoes the newest change, when it is one that the engine reverses;
+otherwise the page says why not.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the
