@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "docs",
+  "correction": "A design sentence that says what Lodge does needs a spec rule with a test before it merges: the design said that lodge setup removes Snow Manager's line from ~/.bashrc, and no code did.",
+  "evidence": "Reported by the owner on 2026-12-31. Read at 8364876: nothing under lodge/, cmd/, internal/ or tests/ names Snow's shell line (git grep -i 'snow shell\\|load\\.bash' matches nothing). Observed on 2026-12-31: TestSetupTakesSnowsLineOutOfBashrc failed in 5 of its 7 cases before the change to lodge/setup.go, and passes after it.",
+  "promoted_to": "docs/specs/setup-repo.md"
+}
