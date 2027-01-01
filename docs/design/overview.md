@@ -169,8 +169,10 @@ this makes a computer differ from its setup: a computer may have tools of its
 own.
 
 For a language already in the setup, `mise use -g` edits Lodge's own
-`conf.d/lodge.toml`. Lodge is to offer to keep the new version; that is not
-built.
+`conf.d/lodge.toml`, which Lodge writes again at its next change. In a
+terminal with Lodge's lines, that call stops and names `lodge install <tool>
+--version <version>`, which records the version in the setup
+([below](#pointing-brew-and-mise-the-right-way)).
 
 ### The catalog
 
@@ -267,6 +269,7 @@ can keep ([spec](../specs/setup-repo.md#the-git-settings), rules 51 to 55).
   is information, not an error, because the person's line wins. It also
   reports a tool that the person's lines switched off by accident, such as
   a line that replaces `PROMPT_COMMAND`, and a tool whose lines do nothing.
+  Lodge's own `brew` and `mise` are part of the comparison.
 
 All three are built
 ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)). The
@@ -334,10 +337,47 @@ runs it again. `lodge status` lists the changes that are not sent, and
 
 ### Pointing `brew` and `mise` the right way
 
-Lodge's `shell.bash` wraps `brew install` and `mise use -g` in small shell
-functions. For a tool Lodge knows, the wrong installer stops and prints the
-command to run, plus `command mise …` to go ahead anyway. Unknown tools,
-project installs, every other subcommand and all scripts go straight through.
+Lodge's `shell.bash` ends with two small shell functions, `brew` and `mise`
+([ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md);
+[spec](../specs/setup-repo.md#rules), rules 63 to 69). This is built.
+
+- **`brew install <tool>` stops** for a tool that Lodge installs with mise:
+  the catalog's languages, and a tool that the setup gives to mise.
+- **`mise use -g <tool>` stops** for a tool that Lodge installs with
+  Homebrew, and for a tool of the setup that mise installs, whose version
+  Lodge writes. `mise use` in the home directory counts, because mise
+  writes its global config there.
+- **A stop prints what to run:** `lodge install <tool>`, and the call as
+  typed after `command`, which goes past Lodge. It ends with status 1, and
+  the installer is not called.
+- **Everything else goes on as before:** a tool that Lodge does not know, a
+  folder's tools (`mise use` in a project), a cask, every other subcommand,
+  and every script, because a shell that is not interactive has no
+  function of Lodge's.
+
+```
+$ brew install node@22
+lodge: Lodge installs node with mise, so that one installer holds each tool. To install it:
+  lodge install node --version 22
+To go on with Homebrew:
+  command brew install node@22
+```
+
+The lines hold the names as fixed lists, written with the file, so the
+shell starts no program to decide. The lists follow the setup: a tool that
+the setup gives to the other installer moves with it, and a new terminal
+has the new lists.
+
+The functions come last in `shell.bash`, so that they wrap the function
+that `mise activate` sets up: `mise deactivate` and `mise shell` still
+change the shell they run in. `lodge check` compares them like a tool's
+lines, under the name `lodge`. A person who does not want them writes
+`unset -f brew mise` after Lodge's line in `~/.bashrc`, and `lodge check`
+then lists both.
+
+Not built: a stop for Homebrew's other names of a formula (`brew install
+nodejs` goes on), a note after the right installer that names `lodge add`,
+and a switch in `.lodge.toml`.
 
 ### Changing files safely
 
@@ -707,6 +747,21 @@ Git 2.53.0, chezmoi 2.75.1, Homebrew 7.0.25, Bash 5.3.15 and Starship
 | The 4 tests with the real programs of the sixth and seventh slices passed with Starship's new shell lines: the keys, no clash between the tools, the title and the exit status, and the installers' names. The prompt marks came 6 times without Lodge's lines and 0 times with them, as before | `go test` with `LODGE_TEST_REAL_TOOLS=require`, 1 run |
 | Each of 104 rules, broken on purpose in a copy of the code, made a test fail: 62 in the engine's code (the checks of a catalog entry's group and settings file, the starter's tools and Git sets and its refusals, which files are outdated, when the files are written again and when that stops, the dry run's list, undo, the list of the catalog), 19 in the files that ship (which tools are starter tools, a tool's group, what Starship's settings hold, each branch of Starship's shell lines) and 23 in the command (the notes of `lodge catalog`, its text with and without a setup, both documents, `--starter`, the tools a new setup names) | Scratch copies of `cmd`, `lodge`, `internal` and `tests`, `go test` on the tests of this slice, 1 run each; 8 of them a second time after a change to the break itself, which had not compiled |
 
+The ninth slice added Lodge's own lines for `brew` and `mise`. Observed on
+2026-12-31, same machine, on the branch `phase-2-wrappers` from commit
+`c08ed92`, in throwaway homes, with the system's Bash 5.3.15, and mise
+2026.12.23 and Homebrew 7.0.25 from Homebrew:
+
+| Observed | How |
+| --- | --- |
+| `mise activate bash` defined a function `mise` that runs the program's output in the shell for `deactivate`, `shell` and `sh`, and the program by its full path otherwise. The output of `mise deactivate` ended the function with `unset -f mise` | `declare -f mise` and `command mise deactivate` in a scratch home with `env -i`, 1 run each |
+| With mise's lines and then Lodge's in one real Bash: `__lodge_mise` held mise's function; `mise use -g bat` and `mise use -g node@22` stopped with status 1 and wrote no config; `mise deactivate` ended with status 0, emptied `PROMPT_COMMAND`, and left `mise` as the program | `TestLodgesOwnLinesWrapTheRealMise` with only Homebrew's folder, `/usr/bin` and `/bin` on the `PATH` and `LODGE_TEST_REAL_TOOLS=require`, and once by hand |
+| With `lodge setup --tools bat,zoxide` and the real Homebrew and mise, a `bash -i` that read `~/.bashrc` stopped `brew install node@22` and `mise use -g bat` with status 1, and ran `brew --version` and `mise --version`. `mise use -g go`, for a language that the setup does not hold, went on to mise, which installed Go 1.27.5 into the throwaway home and wrote its global config there. `lodge check` found nothing | The built binary of the working tree, 1 run each. The run of `mise use -g go` was a slip of the hand run, which was meant to install nothing; the home was deleted afterwards |
+| `brew info --json=v2 --formula nodejs golang python3` named the formulae `node`, `go` and `python@3.15`: Homebrew has other names for a formula that Lodge's lines do not know | 1 run against the real Homebrew, which changes nothing |
+| The 5 tests with the real programs of the earlier slices passed with Lodge's lines as the last part: the keys, no clash between the parts, the title and the exit status, the installers' names, and Starship's settings. The prompt marks came 6 times without Lodge's lines and 0 times with them, as before | `go test` with `LODGE_TEST_REAL_TOOLS=require`, 1 run |
+| In a person's interactive Bash with stand-ins for both installers, each of 6 calls stopped and reached no installer, each of 10 went on, a script reached both programs, and the lists followed `lodge install` and `lodge remove` | `TestBrewAndMiseSayWhichInstallerHoldsATool`, the built binary in a temporary home |
+| Each of 112 rules, broken on purpose in a copy of the code, made a test fail: 78 in the lines that ship (each flag that `mise use` reads, which of `--global`, `--path` and `--env` wins, the home directory, a version and options in a name, `--cask`, what the message says and where it goes, what a name was before), 22 in the engine's code (the three lists, the part's place and name, a setup with only Lodge's lines in `Check`) and 12 in the command (how the text names the part) | Scratch copies of `cmd`, `lodge`, `internal` and `tests`, `go test` on the tests of this slice, 1 run each. A first run caught 103 of 107: two of the four were lines that changed nothing, which are removed, and two were a missing test case and a break that did not compile |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -716,6 +771,11 @@ above).
 
 **Not checked:**
 
+- `brew install` and `mise use -g` with Lodge's lines in a real terminal
+  window, and on the owner's real home: the next `lodge apply` there writes
+  the lines. `mise shell` through Lodge's function. Other releases of mise
+  than 2026.12.23, whose flags rule 66 follows. The real `brew` behind the
+  function: the tests call a stand-in.
 - Lodge's prompt in a real terminal window, and with another release of
   Starship than 1.28.1. `lodge setup --starter`, `lodge catalog` and the
   refresh on the owner's real home: the next `lodge apply` there makes the

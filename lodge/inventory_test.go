@@ -390,7 +390,7 @@ func TestADryRunOfAToolKeptChangesNothing(t *testing.T) {
 	dry := h.clientWith(func(o *lodge.Options) { o.DryRun = true }, brewInstalled("sk"))
 
 	res, err := dry.AddTool(t.Context(), "skim", lodge.AddOptions{})
-	mustBeDry(t, "AddTool", res, err, "Keep sk with brew", ".config/lodge/Brewfile", lodge.InstallScript)
+	mustBeDry(t, "AddTool", res, err, "Keep sk with brew", ".config/lodge/Brewfile", ".config/lodge/shell.bash", lodge.InstallScript)
 	if want := (lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew}); res.Tool == nil || *res.Tool != want {
 		t.Fatalf("Tool = %+v, want %+v", res.Tool, want)
 	}

@@ -26,7 +26,9 @@ that your shell does not run, and each tool whose lines do nothing. Your own
 lines come after Lodge's and win, so a difference is not an error: it shows
 where a line of yours replaced something, on purpose or not.
 
-It also lists the keys that the tools of your setup bind.
+It also lists the keys that the tools of your setup bind. Lodge's own lines
+are part of the comparison: they make "brew install" and "mise use -g" stop
+for a tool that Lodge installs with the other installer.
 
 It changes nothing. It does run your startup files, as opening a terminal
 does. With --dry-run it starts no shell.`,
@@ -70,22 +72,52 @@ func binding(value string) string {
 	return value
 }
 
+// ownLines is how the text names Lodge's own lines in a list of tools.
+const ownLines = "Lodge's own lines for `brew` and `mise`"
+
+// whose names the part of Lodge's shell lines that set a thing up: the
+// tool, or Lodge for its own lines.
+func whose(part string) string {
+	if part == sdk.OwnLines {
+		return "Lodge"
+	}
+	return part
+}
+
+// partNames names parts of Lodge's shell lines for a sentence.
+func partNames(parts []string) []string {
+	names := make([]string, len(parts))
+	for i, part := range parts {
+		names[i] = part
+		if part == sdk.OwnLines {
+			names[i] = ownLines
+		}
+	}
+	return names
+}
+
+// toolsOf returns the parts that are tools: all but Lodge's own lines.
+func toolsOf(parts []string) []string {
+	return slices.DeleteFunc(slices.Clone(parts), func(part string) bool { return part == sdk.OwnLines })
+}
+
 // clashLine says what the person's shell has in place of a tool's thing.
 func clashLine(c sdk.Clash) (name, line string) {
 	name = c.Name
-	theirs := c.Tool + "'s " + c.Kind
+	tool := whose(c.Tool)
+	theirs := tool + "'s " + c.Kind
 	if c.Kind == sdk.KindKey {
 		name = c.Key
 		if c.Keymap != "emacs" {
 			name += " (" + c.Keymap + ")"
 		}
-		theirs = c.Tool + "'s binding"
+		theirs = tool + "'s binding"
 	}
 	switch c.YoursKind {
 	case "":
-		line = "nothing, where " + c.Tool + " set up " + article(c.Kind) + " " + c.Kind
+		line = "nothing, where " + tool + " set up " + article(c.Kind) + " " + c.Kind
 		if c.Kind == sdk.KindKey {
-			line = "not bound, where " + c.Tool + " bound it"
+			line = "not bound, where " + tool + " bound it"
 		}
 	case sdk.KindKey:
 		line = binding(c.Yours) + ", not " + theirs
@@ -138,11 +170,8 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		return table(rows)
 	}
 
+	tools := toolsOf(rep.Tools)
 	switch {
-	case len(rep.Tools) == 0:
-		b.WriteString("No tool of your setup adds lines to your shell, so there is nothing to compare.\n")
-		_, err := io.WriteString(w, b.String())
-		return err
 	case rep.NotLoaded:
 		b.WriteString("~/.bashrc does not load Lodge's part, so your shell has nothing of your setup's tools.\n")
 		b.WriteString("It needs this at its top:\n")
@@ -153,9 +182,19 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 	case rep.DryRun:
 		b.WriteString("Dry run: no shell was started.\n")
 		b.WriteString("Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n")
-		fmt.Fprintf(&b, "The tools with lines for your shell: %s.\n", and(rep.Tools))
+		if len(tools) > 0 {
+			fmt.Fprintf(&b, "The tools with lines for your shell: %s.\n", and(tools))
+		} else {
+			b.WriteString("No tool of your setup adds lines to your shell.\n")
+		}
+		b.WriteString("Lodge's own lines for `brew` and `mise` are part of the comparison.\n")
 	case rep.Clean():
-		fmt.Fprintf(&b, "Your shell has everything that the tools of your setup set up: %s.\n", and(rep.Tools))
+		if len(tools) > 0 {
+			fmt.Fprintf(&b, "Your shell has everything that the tools of your setup set up: %s.\n", and(tools))
+		} else {
+			b.WriteString("No tool of your setup adds lines to your shell.\n")
+		}
+		b.WriteString("It has Lodge's `brew` and `mise`, which stop an install that belongs to the other installer.\n")
 	default:
 		b.WriteString("Lodge compared a Bash that has only the lines of your setup's tools with one that reads your startup files.\n")
 	}
@@ -176,7 +215,7 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		b.WriteString("\nThese tools run a command at every prompt, and your shell does not run it:\n")
 		var rows [][2]string
 		for _, h := range rep.LostHooks {
-			rows = append(rows, [2]string{h.Tool, h.Command + " (" + h.Variable + ")"})
+			rows = append(rows, [2]string{whose(h.Tool), h.Command + " (" + h.Variable + ")"})
 		}
 		if err := table(rows); err != nil {
 			return err
@@ -185,11 +224,11 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		b.WriteString("`PROMPT_COMMAND+=('your command')` adds to it.\n")
 	}
 	if len(rep.Dropped) > 0 {
-		fmt.Fprintf(&b, "\nYour shell has nothing of %s.\n", and(rep.Dropped))
+		fmt.Fprintf(&b, "\nYour shell has nothing of %s.\n", and(partNames(rep.Dropped)))
 		b.WriteString("A line of yours takes away what Lodge's lines set up, or your startup files do not get to Lodge's line.\n")
 	}
 	if len(rep.Inactive) > 0 {
-		fmt.Fprintf(&b, "\nThe lines of %s add nothing to a new shell.\n", and(rep.Inactive))
+		fmt.Fprintf(&b, "\nThe lines of %s add nothing to a new shell.\n", and(partNames(rep.Inactive)))
 		b.WriteString("Either the shell does not find the program, or something before Lodge's lines sets the tool up already.\n")
 		b.WriteString("`lodge status` shows whether an install is waiting.\n")
 	}
@@ -202,8 +241,8 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 
 type checkDoc struct {
 	DryRun bool `json:"dry_run"`
-	// Compared is false when Lodge started no shell: a dry run, a setup
-	// without shell lines, and a ~/.bashrc without Lodge's line.
+	// Compared is false when Lodge started no shell: a dry run, and a
+	// ~/.bashrc without Lodge's line.
 	Compared  bool            `json:"compared"`
 	Clean     bool            `json:"clean"`
 	Tools     []string        `json:"tools"`

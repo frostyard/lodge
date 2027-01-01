@@ -88,8 +88,9 @@ func TestCheckFindsNothingInAShellThatOnlyLoadsLodge(t *testing.T) {
 	before := h.everything()
 	rep := h.check()
 
-	// The tools with shell lines, in the order they load.
-	if want := []string{"fzf", "atuin", "zoxide"}; !slices.Equal(rep.Tools, want) {
+	// The tools with shell lines, in the order they load, then Lodge's
+	// own lines.
+	if want := []string{"fzf", "atuin", "zoxide", lodge.OwnLines}; !slices.Equal(rep.Tools, want) {
 		t.Fatalf("Tools = %v, want %v", rep.Tools, want)
 	}
 	if !rep.Clean() || !rep.Compared || rep.NotLoaded || rep.DryRun ||
@@ -241,7 +242,7 @@ func TestCheckReportsAToolWhoseLinesAddNothing(t *testing.T) {
 	h.installs()
 	rep := h.check()
 	// mise loads first, because it installs a tool of the setup.
-	if want := []string{"mise", "fzf", "zoxide"}; !slices.Equal(rep.Tools, want) {
+	if want := []string{"mise", "fzf", "zoxide", lodge.OwnLines}; !slices.Equal(rep.Tools, want) {
 		t.Fatalf("Tools = %v, want %v", rep.Tools, want)
 	}
 	if !slices.Equal(rep.Inactive, []string{"fzf"}) || len(rep.Dropped)+len(rep.Clashes)+len(rep.LostHooks) != 0 || rep.Clean() {
@@ -271,8 +272,8 @@ func TestCheckReportsAToolThatYourShellDoesNotHave(t *testing.T) {
 	// Bash does not run it.
 	h.write(".bashrc", "# "+h.entry())
 	rep := h.check()
-	if rep.NotLoaded || !slices.Equal(rep.Dropped, []string{"fzf", "zoxide"}) || len(rep.Clashes)+len(rep.LostHooks) != 0 || rep.Clean() {
-		t.Fatalf("the report is %+v, want both tools under Dropped and no clash", *rep)
+	if rep.NotLoaded || !slices.Equal(rep.Dropped, []string{"fzf", "zoxide", lodge.OwnLines}) || len(rep.Clashes)+len(rep.LostHooks) != 0 || rep.Clean() {
+		t.Fatalf("the report is %+v, want both tools and Lodge's own lines under Dropped and no clash", *rep)
 	}
 
 	// One tool taken away whole, and the other as it was.
@@ -293,8 +294,8 @@ func TestCheckReportsAToolThatYourShellDoesNotHave(t *testing.T) {
 	h.SetShellForTest(system, 30*time.Second)
 	h.write(".bashrc", "# "+h.entry())
 	rep = h.check()
-	if !slices.Equal(rep.Dropped, []string{"fzf"}) || len(rep.Clashes)+len(rep.LostHooks) != 0 {
-		t.Fatalf("the report is %+v, want fzf under Dropped and no clash", *rep)
+	if !slices.Equal(rep.Dropped, []string{"fzf", lodge.OwnLines}) || len(rep.Clashes)+len(rep.LostHooks) != 0 {
+		t.Fatalf("the report is %+v, want fzf and Lodge's own lines under Dropped and no clash", *rep)
 	}
 }
 
@@ -302,19 +303,20 @@ func TestCheckStartsNoShellWithoutLodgesLine(t *testing.T) {
 	h := shellHome(t, "zoxide")
 	h.write(".bashrc", "touch ~/a-shell-ran\n")
 	rep := h.check()
-	if !rep.NotLoaded || rep.Compared || rep.Clean() || !slices.Equal(rep.Tools, []string{"zoxide"}) {
+	if !rep.NotLoaded || rep.Compared || rep.Clean() || !slices.Equal(rep.Tools, []string{"zoxide", lodge.OwnLines}) {
 		t.Fatalf("the report is %+v, want NotLoaded and no comparison", *rep)
 	}
 	if h.exists("a-shell-ran") {
 		t.Fatal("Check started a shell for a ~/.bashrc that does not load Lodge's lines")
 	}
 
-	// A setup without shell lines has nothing to compare.
+	// A setup whose tools have no shell lines still has Lodge's own lines
+	// to compare.
 	h = shellHome(t, "bat")
 	h.appendTo(".bashrc", "touch ~/a-shell-ran\n")
 	rep = h.check()
-	if len(rep.Tools) != 0 || rep.Compared || !rep.Clean() || h.exists("a-shell-ran") {
-		t.Fatalf("the report is %+v (a shell ran: %v), want nothing and no shell", *rep, h.exists("a-shell-ran"))
+	if !slices.Equal(rep.Tools, []string{lodge.OwnLines}) || !rep.Compared || !rep.Clean() || !h.exists("a-shell-ran") {
+		t.Fatalf("the report is %+v (a shell ran: %v), want a comparison of Lodge's own lines that found nothing", *rep, h.exists("a-shell-ran"))
 	}
 }
 
@@ -328,7 +330,7 @@ func TestCheckDryRunStartsNoShell(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	if !rep.DryRun || rep.Compared || !slices.Equal(rep.Tools, []string{"fzf", "atuin"}) || len(rep.Keys) != 3 {
+	if !rep.DryRun || rep.Compared || !slices.Equal(rep.Tools, []string{"fzf", "atuin", lodge.OwnLines}) || len(rep.Keys) != 3 {
 		t.Fatalf("the report is %+v, want the tools and their keys from a dry run", *rep)
 	}
 	if h.exists("a-shell-ran") || h.everything() != before {
@@ -469,5 +471,43 @@ echo two'
 	if len(rep.Clashes) != 1 || z.YoursKind != lodge.KindAlias || z.Yours != "echo mine" ||
 		len(rep.Dropped)+len(rep.Inactive)+len(rep.LostHooks) != 0 {
 		t.Fatalf("the report is %+v, want the clash for z only", *rep)
+	}
+}
+
+// TestCheckComparesLodgesOwnLines: the functions that stop `brew install`
+// and `mise use -g` are part of the comparison, under the name OwnLines.
+func TestCheckComparesLodgesOwnLines(t *testing.T) {
+	// mise installs a tool of this setup, so `mise activate` sets up a
+	// function that Lodge's own lines then wrap.
+	h := shellHome(t, "zoxide", "node")
+	rep := h.check()
+	if want := []string{"mise", "zoxide", lodge.OwnLines}; !slices.Equal(rep.Tools, want) || !rep.Clean() || !rep.Compared {
+		t.Fatalf("the report is %+v, want the parts %v and nothing found", *rep, want)
+	}
+
+	// A second `mise activate` in the person's file puts mise's own
+	// function back.
+	h.appendTo(".bashrc", `eval "$(mise activate bash)"`+"\n")
+	rep = h.check()
+	mise := clash(t, rep, lodge.KindFunction, "mise")
+	if len(rep.Clashes) != 1 || mise.Tool != lodge.OwnLines || mise.YoursKind != lodge.KindFunction ||
+		!strings.Contains(mise.Lodge, "__lodge_mise") || strings.Contains(mise.Yours, "__lodge_mise") {
+		t.Fatalf("the report is %+v, want one clash for the function mise, of Lodge's own lines", *rep)
+	}
+	if len(rep.Dropped)+len(rep.Inactive)+len(rep.LostHooks) != 0 {
+		t.Fatalf("the report is %+v, want the clash only", *rep)
+	}
+
+	// The person takes Lodge's functions away.
+	h.write(".bashrc", h.entry()+"unset -f brew mise __lodge_brew __lodge_mise __lodge_stop\n")
+	rep = h.check()
+	if !slices.Equal(rep.Dropped, []string{lodge.OwnLines}) || len(rep.Clashes)+len(rep.Inactive)+len(rep.LostHooks) != 0 {
+		t.Fatalf("the report is %+v, want Lodge's own lines under Dropped and nothing else", *rep)
+	}
+	// One of them only.
+	h.write(".bashrc", h.entry()+"unset -f brew\n")
+	rep = h.check()
+	if brew := clash(t, rep, lodge.KindFunction, "brew"); len(rep.Clashes) != 1 || brew.Tool != lodge.OwnLines || brew.YoursKind != "" || len(rep.Dropped) != 0 {
+		t.Fatalf("the report is %+v, want one clash for the function brew", *rep)
 	}
 }

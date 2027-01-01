@@ -16,6 +16,13 @@ import (
 //go:embed files/install.sh.tmpl
 var installScript string
 
+// installerLines are Lodge's own shell lines: functions that stop `brew
+// install` and `mise use -g` for a tool that Lodge installs another way
+// (ADR-0016). The three marks take the lists of tools.
+//
+//go:embed files/installers.bash
+var installerLines string
+
 // The entries that load Lodge's files from the person's own. Each sits at
 // the top of its file, so every later line of the person's wins (ADR-0004).
 const (
@@ -100,9 +107,49 @@ type shellStep struct {
 // miseStep is the name of the step that activates mise.
 const miseStep = "mise"
 
+// OwnLines is the name of the part of shell.bash that belongs to no tool:
+// Lodge's own lines for `brew` and `mise`. It is in ShellReport.Tools, and
+// it is the Tool of what Check finds about those lines.
+const OwnLines = "lodge"
+
+// installerStep returns Lodge's own lines for choices. They know each tool
+// that Lodge installs one way: the catalog's tools, and the tools of the
+// setup with the installer that the setup has for them.
+func installerStep(choices Choices, cat catalog) shellStep {
+	var brews, mises, kept []string
+	add := func(name, installer string) {
+		if installer == Mise {
+			mises = append(mises, name)
+		} else {
+			brews = append(brews, name)
+		}
+	}
+	for name, t := range cat {
+		if !slices.Contains(choices.Tools, name) {
+			add(name, t.Installer)
+		}
+	}
+	for _, name := range choices.Tools {
+		installer := choices.installerFor(choices.tool(cat, name))
+		add(name, installer)
+		if installer == Mise {
+			kept = append(kept, name)
+		}
+	}
+	slices.Sort(brews)
+	slices.Sort(mises)
+	slices.Sort(kept)
+	lines := strings.NewReplacer(
+		"@BREW@", strings.Join(brews, " "),
+		"@MISE@", strings.Join(mises, " "),
+		"@SETUP@", strings.Join(kept, " "),
+	).Replace(installerLines)
+	return shellStep{name: OwnLines, lines: lines}
+}
+
 // shellSteps returns the parts of shell.bash for choices, in the order
 // they load: mise first, when it installs a chosen tool, then each chosen
-// tool that has shell lines.
+// tool that has shell lines, then Lodge's own lines.
 func shellSteps(choices Choices, cat catalog) []shellStep {
 	var steps []shellStep
 	var shells []Tool
@@ -125,7 +172,9 @@ func shellSteps(choices Choices, cat catalog) []shellStep {
 	for _, t := range shells {
 		steps = append(steps, shellStep{name: t.Name, lines: ensureNewline(t.Shell), keys: t.Keys})
 	}
-	return steps
+	// Last, so that it wraps the `mise` that `mise activate` set up, and
+	// so that no tool's lines run through it.
+	return append(steps, installerStep(choices, cat))
 }
 
 // srcBrewfile is the Brewfile's path in the source directory.

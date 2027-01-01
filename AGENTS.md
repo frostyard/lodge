@@ -236,6 +236,20 @@ design doc as intent.
   error: `lodge check` exits 0 with one. A test of `Check` sets the system
   file and the limit with `SetShellForTest`, so it does not read
   `/etc/bash.bashrc` of the computer it runs on.
+- **`shell.bash` ends with Lodge's own lines, in every setup** (ADR-0016).
+  They are `lodge/files/installers.bash`, with the marks `@BREW@`, `@MISE@`
+  and `@SETUP@` filled by `installerStep` in `lodge/render.go`, and their
+  part has the name `OwnLines` (`lodge`) in `Check`. They come last, so
+  that they wrap the function of `mise activate`; a part that must load
+  after a tool's lines goes before them. The file is Bash that a person's
+  interactive shell runs at every start: it starts no program, works under
+  `set -u`, loads twice, and hands each call that it does not stop to
+  `__lodge_brew` or `__lodge_mise` with the words unchanged. A flag that
+  `mise use` gains goes into rule 66 of the setup repo spec and into the
+  table of `TestBrewAndMiseStopForAToolThatLodgeInstallsAnotherWay`. The
+  lists change with a tool outside the catalog, a tool that mise installs
+  and a tool with another installer than the catalog's, so a dry run of
+  such an install or removal lists `shell.bash`.
 - **Lodge finds a program with `Client.find`, never `exec.LookPath`.** The
   programs Lodge runs get `Options.Env`; `exec.LookPath` reads this
   process's `PATH`, and in a test that is the developer's. The stand-ins for

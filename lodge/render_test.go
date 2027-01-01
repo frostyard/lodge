@@ -59,7 +59,7 @@ func TestRenderWithNoToolsStillWritesEveryFile(t *testing.T) {
 	if session := files[srcSessionFile]; strings.Contains(session, "PATH") {
 		t.Fatalf("the session file sets PATH although no tool needs it:\n%s", session)
 	}
-	if shell := files["dot_config/exact_lodge/shell.bash"]; strings.Contains(shell, "mise") {
+	if shell := files["dot_config/exact_lodge/shell.bash"]; strings.Contains(shell, "mise activate bash") {
 		t.Fatalf("shell.bash sets up mise although no tool needs it:\n%s", shell)
 	}
 	if brewfile := files["dot_config/exact_lodge/Brewfile"]; strings.Contains(brewfile, "\nbrew ") {

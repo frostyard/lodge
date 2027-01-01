@@ -233,7 +233,7 @@ func TestSyncBringsAChangeToTheOtherComputer(t *testing.T) {
 	mustBe(t, "Sent", b.mustSync().Sent, undo, save)
 	mustBe(t, "Received", a.mustSync().Received, undo, save)
 	mustContain(t, "the first computer's .bashrc", a.read(".bashrc"), "alias gs='git status'\n")
-	mustNotContain(t, "the first computer's shell.bash", a.read(".config/lodge/shell.bash"), "zoxide")
+	mustNotContain(t, "the first computer's shell.bash", a.read(".config/lodge/shell.bash"), "zoxide init")
 	mustMatch(t, a, b)
 }
 

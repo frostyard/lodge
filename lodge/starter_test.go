@@ -100,7 +100,7 @@ func TestRenderWritesASettingsFileOnlyWhileItsToolIsThere(t *testing.T) {
 	if _, ok := without[src]; ok {
 		t.Fatal("a setup without starship has its settings file")
 	}
-	if strings.Contains(without[srcLodgeDir+"/shell.bash"], "starship") {
+	if strings.Contains(without[srcLodgeDir+"/shell.bash"], "starship init") {
 		t.Fatal("a setup without starship has its shell lines")
 	}
 }

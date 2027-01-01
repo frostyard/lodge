@@ -130,9 +130,9 @@ a setting. A key with no value is left out, except `dry_run`.
 | Key | Type | Holds |
 | --- | --- | --- |
 | `dry_run` | boolean | `true` when the run was a dry run |
-| `compared` | boolean | `true` when Lodge started the two shells and compared them: not in a dry run, not for a setup without shell lines, and not with `not_loaded` |
+| `compared` | boolean | `true` when Lodge started the two shells and compared them: not in a dry run, and not with `not_loaded` |
 | `clean` | boolean | `true` when `not_loaded` is `false` and `inactive`, `dropped`, `clashes` and `lost_hooks` are empty. Read it with `compared` |
-| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines |
+| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for `brew` and `mise` (rule 18). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
 | `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools of the setup that bind it |
 | `not_loaded` | boolean | `true` when `~/.bashrc` does not hold Lodge's line |
 | `inactive` | array of strings | The tools whose lines add nothing to a new shell |
@@ -415,6 +415,29 @@ names five there, for the same reason.
     `TestCatalogTextSaysHowToStartWithoutASetup`,
     `TestCatalogDocumentHasEveryGroupAndList`,
     `TestANewSetupNamesItsTools`, `TestStatusNamesTheFilesOfAnotherRelease`).
+18. **In a person's terminal, `brew install` and `mise use -g` stop for a
+    tool that Lodge installs with the other installer, and `check` counts
+    the lines that do it**
+    ([ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)).
+    The lines are part of `~/.config/lodge/shell.bash`, not of the `lodge`
+    program; the [setup repo spec](setup-repo.md#rules), rules 63 to 68,
+    has what they stop and what they print.
+    - After `lodge setup`, a new terminal has them. `lodge install` of a
+      tool, also one outside the catalog, and `lodge remove` change what
+      the next terminal stops.
+    - The text of `check` names the part as Lodge's: "Lodge's function",
+      "where Lodge set up a function", and "Lodge's own lines for `brew`
+      and `mise`" in the sentences about a part of which the shell has
+      nothing or whose lines add nothing. The sentence that names the
+      tools with shell lines leaves the part out.
+    - A report that found nothing says that the shell has Lodge's `brew`
+      and `mise`. A setup whose tools have no shell lines gets "No tool of
+      your setup adds lines to your shell." before it.
+    - A dry run says that Lodge's own lines are part of the comparison.
+    - The check document names the part `lodge`.
+
+    (`TestBrewAndMiseSayWhichInstallerHoldsATool`,
+    `TestAPersonChecksTheirShell`, `TestCheckTextNamesLodgesOwnLines`).
 
 ## Not covered yet
 
@@ -424,6 +447,9 @@ names five there, for the same reason.
   mise has, and not a tool of the setup that is outside the catalog.
 - `apply` does not ask before it writes Lodge's files again, and `undo`
   does not take that change back.
+- No command shows or changes what `brew install` and `mise use -g` stop:
+  the lists follow from the setup and the catalog, and the person's own
+  line after Lodge's turns the two functions off (rule 18).
 - `check` reads Bash only, and the files of a terminal window's Bash: not
   what a login shell reads. It does not say which line of the person's made
   a difference, and does not turn a tool's alias, function or key off.
@@ -462,7 +488,8 @@ names five there, for the same reason.
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
-  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
+  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md),
+  [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - Context: [design overview](../design/overview.md#commands)
 - Plan: [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)

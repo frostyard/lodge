@@ -118,7 +118,7 @@ func TestSetupChangeSaveUndoAndSecondHome(t *testing.T) {
 	if res.Subject != "Undo: Install zoxide" {
 		t.Fatalf("Undo made the commit %q", res.Subject)
 	}
-	mustNotContain(t, "shell.bash", a.read(".config/lodge/shell.bash"), "zoxide")
+	mustNotContain(t, "shell.bash", a.read(".config/lodge/shell.bash"), "zoxide init")
 	mustNotContain(t, "the Brewfile", a.read(".config/lodge/Brewfile"), "zoxide")
 	mustContain(t, ".lodge.toml", a.read(".local/share/chezmoi/.lodge.toml"), `tools = ["bat", "node"]`)
 	installs = a.installs()

@@ -138,7 +138,7 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). |
+| `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
@@ -290,9 +290,9 @@ any other error this computer is not in line with them yet (rule 42).
 
 | `ShellReport` field | Holds |
 | --- | --- |
-| `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines |
+| `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines, then `lodge` (`OwnLines`), Lodge's own lines (rule 69) |
 | `Keys` | The keys that the catalog states for those tools, in that order: each with its `Key`, the `Tool` that has it, and the tools that `Also` bind it (rule 49) |
-| `Compared` | `true` when `Check` started the two shells and compared them |
+| `Compared` | `true` when `Check` started the two shells and compared them: not in a dry run, and not with `NotLoaded` |
 | `NotLoaded` | `true` when `~/.bashrc` does not hold Lodge's entry; `Check` then starts no shell (rule 47) |
 | `Inactive` | The entries of `Tools` whose lines add nothing to a shell (rule 46) |
 | `Dropped` | The entries of `Tools` of which the person's shell has nothing (rule 46) |
@@ -535,6 +535,7 @@ has them (rule 50). The
 25. **The catalog orders the shell lines.** `shell.bash` loads mise first,
     then each tool's lines by its entry's `order`. Atuin's lines come after
     fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's, and zoxide's come last
+    of the tools'. Lodge's own lines come after them (rule 63)
     (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
     `TestReadCatalogRejectsABadEntry`).
 26. **Lodge says which program is missing.** A call on a computer without
@@ -773,16 +774,17 @@ has them (rule 50). The
     find its program, or something before Lodge's lines set it up. A tool
     of which the person's shell has nothing is in `Dropped`, and none of its
     things is in `Clashes` or `LostHooks`. A `~/.bashrc` whose line for
-    Lodge is a comment puts every tool in `Dropped`
+    Lodge is a comment puts every tool, and Lodge's own lines (rule 69), in
+    `Dropped`
     (`TestCheckReportsAToolWhoseLinesAddNothing`,
     `TestCheckReportsAToolThatYourShellDoesNotHave`).
 47. **`Check` starts a shell only when it has two things to compare**
     (ADR-0013). It returns `ErrNotApplied` when `~/.config/lodge/shell.bash`
     is missing or is not the file that the setup writes. It sets
     `NotLoaded`, and starts no shell, when `~/.bashrc` does not hold
-    Lodge's entry. It starts none for a setup without shell lines, and none
-    in a dry run, which makes the same checks and reports `Tools` and
-    `Keys`
+    Lodge's entry. It starts none in a dry run, which makes the same
+    checks and reports `Tools` and `Keys`. A setup whose tools have no
+    shell lines still has Lodge's own (rule 63), so `Check` compares it
     (`TestCheckRefusesWhenLodgesLinesAreNotTheSetups`,
     `TestCheckStartsNoShellWithoutLodgesLine`,
     `TestCheckDryRunStartsNoShell`).
@@ -1008,8 +1010,112 @@ has them (rule 50). The
     tool of the setup that is outside the catalog is not in the list
     (`TestCatalogToolsListsTheCatalogByGroup`,
     `TestCatalogToolsMarksTheToolsOfTheSetup`).
+63. **`shell.bash` ends with Lodge's own lines**
+    ([ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)).
+    Every setup has them, also one without a tool, as the last part of the
+    file, after `# lodge`. The lines are `lodge/files/installers.bash` with
+    the lists of rule 64. They leave five functions in a shell: `brew`,
+    `mise`, `__lodge_brew`, `__lodge_mise` and `__lodge_stop`. They export
+    nothing, and set no alias, trap or prompt command
+    (`TestLodgesOwnLinesAreTheLastPartOfTheShellFile`,
+    `TestLodgesOwnLinesAddFiveFunctionsAndExportNothing`).
+64. **The lines name the installer of each tool that Lodge knows**
+    (ADR-0016), as three lists of names, each sorted: the tools that Lodge
+    installs with Homebrew, the tools that it installs with mise, and the
+    tools of the setup that mise installs. A tool of the setup has the
+    installer of `[installer]`, else the catalog's; a catalog tool outside
+    the setup has the catalog's. A tool that is in neither is in no list
+    (`TestLodgesOwnLinesKnowEachToolsInstaller`).
+65. **`brew install` stops for a tool that Lodge installs with mise**
+    (ADR-0016). Each word after `install` is a name, without a leading
+    `homebrew/core/` and without an `@version`. The call goes on when a
+    word is `--cask` or `--casks`, and for a name with its version that is
+    in the Homebrew list, such as `python@3.13`. No other subcommand is
+    looked at
+    (`TestBrewAndMiseStopForAToolThatLodgeInstallsAnotherWay`).
+66. **`mise use` that writes mise's global config stops for a tool that
+    Lodge installs with Homebrew, and for a tool of the setup that mise
+    installs** (ADR-0016). `u` is `use`. The call writes the global config:
+    - with `-g` or `--global` as the last of `--global`, `-p`, `--path`,
+      `-e` and `--env`. `-g` counts also in one word with `-f`, `-n`, `-q`,
+      `-v` or `-y`, such as `-gy`;
+    - with `--override`;
+    - in the home directory, with none of those flags and without `-C` or
+      `--cd`.
+
+    Each other word is a name, without `[options]` and without an
+    `@version`, except the word after a flag that takes a value: `-e`,
+    `--env`, `-E`, `-j`, `--jobs`, `-p`, `--path`, `-C`, `--cd`,
+    `--postinstall`, `--tool-option`, `--minimum-release-age` and
+    `--remove`. No other subcommand is looked at
+    (`TestBrewAndMiseStopForAToolThatLodgeInstallsAnotherWay`,
+    `TestMiseUseTakesAFlagsValueForNoTool`).
+67. **A stop prints what to run, and the installer is not called**
+    (ADR-0016). The function writes to standard error and returns 1. For a
+    tool of the other installer:
+
+    ```
+    lodge: Lodge installs node with mise, so that one installer holds each tool. To install it:
+      lodge install node --version 22
+    To go on with Homebrew:
+      command brew install node@22
+    ```
+
+    `--version` is there when the call named a version and the tool is
+    mise's. The last line is the call as typed, quoted for the shell. For a
+    tool of the setup that mise installs:
+
+    ```
+    lodge: node is in your setup, and Lodge writes the version that mise installs. To change it:
+      lodge install node --version 22
+    To go on with mise:
+      command mise use -g node@22
+    ```
+
+    with `<version>` when the call named none
+    (`TestBrewAndMiseStopForAToolThatLodgeInstallsAnotherWay`,
+    `TestBrewAndMiseSayWhichInstallerHoldsATool` in `tests/e2e`).
+68. **Every other call goes on as before** (ADR-0016).
+    - It reaches what the name was before Lodge's lines, with its words
+      unchanged, and has its status: the program, or an earlier function.
+      The function that `mise activate` sets up still runs in the shell,
+      so `mise deactivate` and `mise shell` work.
+    - The lines can load a second time.
+    - They work under `set -u`.
+    - `command brew` and `command mise` go past them.
+    - A shell that is not interactive has none of the functions, and
+      neither has a program that the shell starts
+
+    (`TestBrewAndMiseGoOnAsBefore`,
+    `TestLodgesOwnLinesKeepWhatBrewAndMiseWere`,
+    `TestAShellThatIsNotInteractiveHasNoFunctionOfLodges`,
+    `TestLodgesOwnLinesWrapTheRealMise`, which needs the real mise).
+69. **`Check` compares Lodge's own lines as a part** (ADR-0016). `Tools`
+    ends with `lodge`. A function of rule 63 that the person's shell has
+    another way, or not at all, is a `Clash` with the tool `lodge`; a shell
+    with none of the five has `lodge` in `Dropped`
+    (`TestCheckComparesLodgesOwnLines`).
 
 ## Not covered yet
+
+- Lodge's own lines know the catalog and the setup. They do not stop a
+  tool outside both, a cask, a formula of another tap, a mise tool named by
+  its backend such as `aqua:owner/repo`, or another name that Homebrew has
+  for a formula: `brew install nodejs` goes on. Observed on 2026-12-31 with
+  Homebrew 7.0.25: `nodejs`, `golang` and `python3` are aliases of `node`,
+  `go` and `python@3.15`.
+- The lines stop `brew install` and `mise use` only. `brew reinstall`,
+  `brew bundle`, `mise install` and `mise unuse -g` go on. After a call of
+  the right installer for a tool outside the setup, nothing says `lodge
+  add`.
+- `mise deactivate` takes the function `mise` away for that shell
+  (rule 68 runs mise's own lines), and a later `mise activate` in the
+  person's file replaces it. No key of `.lodge.toml` turns the lines off:
+  a line `unset -f brew mise` of the person's does.
+- Rule 66 reads the flags that `mise use --help` of mise 2026.12.23 lists.
+  It does not read `-g` in one word with a flag that takes a value, such
+  as `-gj4`, and it stops a dry run of mise (`-n`) like any other call.
+- A shell that is open keeps the lists it loaded.
 
 - Lodge does not record which release wrote the files of a setup. Two
   computers with different releases of Lodge each write them their own way
@@ -1117,7 +1223,8 @@ has them (rule 50). The
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
-  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
+  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md),
+  [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

@@ -215,7 +215,7 @@ func TestRemoveTakesAToolOutOfTheSetup(t *testing.T) {
 		t.Fatalf("Remove: %+v, %v", res, err)
 	}
 	mustNotContain(t, "the Brewfile", h.read(".config/lodge/Brewfile"), "zoxide")
-	mustNotContain(t, "shell.bash", h.read(".config/lodge/shell.bash"), "zoxide")
+	mustNotContain(t, "shell.bash", h.read(".config/lodge/shell.bash"), "zoxide init")
 	h.mustBeClean()
 
 	head := h.head()

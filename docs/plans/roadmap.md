@@ -120,8 +120,17 @@ that can be seen working. Sizes are relative.
   in the workflow, or pins in `mise.toml`); and decide whether `shell.bash`
   restores the terminal's prompt marks after Starship, which sent 6 marks
   without Lodge's lines and 0 with them.
-- [ ] Add the
+- [x] Add the
   [`brew` and `mise` wrappers](../design/overview.md#pointing-brew-and-mise-the-right-way).
+  Built: `shell.bash` ends with two functions that stop `brew install` and
+  `mise use -g` for a tool that Lodge installs with the other installer,
+  and `lodge check` compares them
+  ([ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md);
+  [spec](../specs/setup-repo.md#rules), rules 63 to 69), checked on
+  2026-12-31 in a real Bash with stand-ins for both installers, and once
+  over the real `mise activate`; not in a terminal window and not on the
+  owner's real home. Not built: a stop for Homebrew's other names of a
+  formula, and a note that names `lodge add` after the right installer.
 - [ ] Add the release tooling: `.svu.yml`, a `bump` target that refuses a version
   below v0.8.0, GoReleaser, and an entry in `frostyard/homebrew-tap` with
   chezmoi and mise as dependencies. Make the repository public and turn on

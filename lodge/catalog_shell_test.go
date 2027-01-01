@@ -423,3 +423,54 @@ func TestStarshipTakesLodgesPromptSettings(t *testing.T) {
 		}
 	}
 }
+
+// TestLodgesOwnLinesWrapTheRealMise loads the lines of a setup whose tool
+// mise installs: `mise activate`, then Lodge's own lines. The function that
+// mise set up still runs in this shell, and `mise use -g` stops for a tool
+// that Homebrew installs.
+func TestLodgesOwnLinesWrapTheRealMise(t *testing.T) {
+	mise, err := exec.LookPath("mise")
+	if err != nil {
+		cannotRun(t, "not on PATH: mise")
+	}
+	t.Logf("mise is %s", mise)
+	cat := mustCatalog(t)
+	steps := shellSteps(Choices{Version: choicesVersion, Tools: []string{"node"}}, cat)
+	if len(steps) != 2 || steps[0].name != "mise" || steps[1].name != OwnLines {
+		t.Fatalf("the setup has %d parts, want mise's lines and Lodge's own", len(steps))
+	}
+	home := t.TempDir()
+	script := steps[0].lines + `
+declare -f mise | grep -c 'deactivate | shell | sh'
+` + steps[1].lines + `
+declare -f __lodge_mise | grep -c 'deactivate | shell | sh'
+declare -f mise | grep -c '__lodge_mise "\$@"'
+mise use -g bat; echo "bat $?"
+mise use -g node@22 2>/dev/null; echo "node $?"
+echo "hook ${PROMPT_COMMAND-none}"
+# mise's own function runs what the program prints in this shell.
+mise deactivate; echo "deactivate $?"
+echo "hook ${PROMPT_COMMAND-none} $(type -t _mise_hook_prompt_command)"
+# The deactivation takes the function mise away, and with it Lodge's.
+echo "mise is a $(type -t mise)"
+`
+	cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-c", script)
+	cmd.Dir = home
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LC_ALL=C.UTF-8", "USER=lodge"}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("bash: %v\n%s", err, stderr.String())
+	}
+	const want = "1\n1\n1\nbat 1\nnode 1\nhook _mise_hook_prompt_command\ndeactivate 0\nhook  \nmise is a file\n"
+	if stdout.String() != want {
+		t.Errorf("the shell printed\n%s\nwant\n%s", stdout.String(), want)
+	}
+	const stop = "lodge: Lodge installs bat with Homebrew, so that one installer holds each tool. To install it:\n  lodge install bat\nTo go on with mise:\n  command mise use -g bat\n"
+	if stderr.String() != stop {
+		t.Errorf("the shell said\n%s\nwant\n%s", stderr.String(), stop)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config", "mise")); err == nil {
+		t.Error("mise wrote its global config: a call that Lodge stops reached the program")
+	}
+}

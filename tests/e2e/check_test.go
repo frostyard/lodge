@@ -96,7 +96,7 @@ bind -m emacs -x '"\C-t": fzf-file-widget'`)
 	if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
 		t.Fatalf("check --json printed something that is not one JSON document: %v\n%s", err, stdout)
 	}
-	if doc.DryRun || !doc.Compared || doc.Clean || doc.NotLoaded || !slices.Equal(doc.Tools, []string{"fzf", "zoxide"}) ||
+	if doc.DryRun || !doc.Compared || doc.Clean || doc.NotLoaded || !slices.Equal(doc.Tools, []string{"fzf", "zoxide", "lodge"}) ||
 		len(doc.Keys) != 3 || len(doc.Clashes) != 2 || len(doc.LostHooks) != 1 {
 		t.Fatalf("check --json = %+v, want two clashes and one lost hook\n%s", doc, stdout)
 	}
