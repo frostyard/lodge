@@ -196,7 +196,7 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err != nil || !strings.Contains(string(data), f.mark) {
+		if err != nil || f.adopted(string(data)) != string(data) {
 			would = append(would, f.rel)
 		}
 	}
@@ -278,7 +278,7 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	// conflict.
 	var own []string
 	for _, f := range entryFiles {
-		b, err := c.adopt(f.rel, f.entry, f.mark)
+		b, err := c.adopt(f)
 		if err != nil {
 			return err
 		}
@@ -330,20 +330,60 @@ func Entry(rel string) string {
 	return ""
 }
 
-// entryFiles are the person's own files that load Lodge's files.
-var entryFiles = []struct{ rel, entry, mark string }{
-	{".bashrc", bashEntry, bashEntryMark},
-	{".gitconfig", gitEntry, gitEntryMark},
+// entryFile is one of the person's own files that load Lodge's files.
+type entryFile struct {
+	// rel is the file, relative to the home directory.
+	rel string
+	// entry is what loads Lodge's file, and mark is what a file holds
+	// when it has the entry.
+	entry, mark string
+	// drop is a line that a new setup takes out of the file, or empty.
+	drop string
 }
 
-// adopt puts entry at the top of the person's file at rel, unless the file
-// already holds mark. It copies an existing file to the backup directory
-// before it changes it.
-func (c *Client) adopt(rel, entry, mark string) (*Backup, error) {
-	path := c.abs(rel)
+// entryFiles are the person's own files that load Lodge's files.
+var entryFiles = []entryFile{
+	{rel: ".bashrc", entry: bashEntry, mark: bashEntryMark, drop: snowLine},
+	{rel: ".gitconfig", entry: gitEntry, mark: gitEntryMark},
+}
+
+// snowLine is the line that Snow Manager adds to ~/.bashrc
+// (frostyard/chairlift, internal/shellsetup; snosi ADR-0064). It loads
+// Snow's own shell setup, which sets up the same tools as Lodge's shell
+// lines: with both lines each tool would load twice. Snow Manager does not
+// change the startup file of a home that has a chezmoi repo, so it cannot
+// take the line out after a setup.
+const snowLine = "[ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/snow/shell/bash/load.bash # Snow shell setup"
+
+// adopted returns the content of the person's file as a new setup keeps
+// it: without the lines that are f.drop, and with f.entry at the top
+// unless the file holds f.mark. A line is f.drop when it is that text from
+// its first character, with nothing but spaces and tabs after it.
+func (f entryFile) adopted(old string) string {
+	text := old
+	if f.drop != "" {
+		var kept strings.Builder
+		for line := range strings.Lines(old) {
+			if strings.TrimRight(line, " \t\r\n") != f.drop {
+				kept.WriteString(line)
+			}
+		}
+		text = kept.String()
+	}
+	if !strings.Contains(text, f.mark) {
+		text = f.entry + text
+	}
+	return text
+}
+
+// adopt makes the person's file what f.adopted returns. It copies an
+// existing file to the backup directory before it changes it, and leaves a
+// file alone that is already so.
+func (c *Client) adopt(f entryFile) (*Backup, error) {
+	path := c.abs(f.rel)
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, os.WriteFile(path, []byte(entry), 0o644)
+		return nil, os.WriteFile(path, []byte(f.entry), 0o644)
 	}
 	if err != nil {
 		return nil, err
@@ -355,12 +395,13 @@ func (c *Client) adopt(rel, entry, mark string) (*Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.Contains(string(old), mark) {
+	text := f.adopted(string(old))
+	if text == string(old) {
 		return nil, nil
 	}
-	b, err := c.backup(rel)
+	b, err := c.backup(f.rel)
 	if err != nil {
 		return nil, err
 	}
-	return &b, os.WriteFile(path, append([]byte(entry), old...), info.Mode().Perm())
+	return &b, os.WriteFile(path, []byte(text), info.Mode().Perm())
 }

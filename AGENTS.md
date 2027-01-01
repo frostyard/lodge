@@ -116,6 +116,14 @@ design doc as intent.
   becomes 0664 under umask 0002. `AddFile` reports the change
   (`Result.File`), and a test that compares permissions asks the umask
   (`TestAddFileSaysWhenThePermissionsChange`).
+- **A new setup takes one line out of `~/.bashrc`: Snow Manager's.**
+  `snowLine` in `lodge/setup.go` is a copy of the line that
+  frostyard/chairlift's `internal/shellsetup` writes (snosi ADR-0064). A
+  change of that line there needs the same change here and in
+  `TestSetupTakesSnowsLineOutOfBashrc`, which writes the line out again.
+  `entryFile.adopted` alone decides what a new setup makes of a person's
+  file: the write and the dry run both call it. No other call takes a line
+  out of a file of the person's.
 - **Lodge reads what the installers hold, and changes none of it**
   ([ADR-0011](docs/adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
   `Client.inventory` asks Homebrew one question and reads

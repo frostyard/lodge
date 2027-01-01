@@ -375,6 +375,20 @@ has them (rule 50). The
    file to the backup directory. It creates a file that is missing
    (`TestSetupChangeSaveUndoAndSecondHome`,
    `TestSetupOnAnEmptyHomeWritesLodgesEntries`).
+
+   It takes one line out of `~/.bashrc`: the line that Snow Manager adds to
+   load Snow's own shell setup, which sets up the same tools a second time.
+
+   ```text
+   [ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/snow/shell/bash/load.bash # Snow shell setup
+   ```
+
+   A line is that line when it holds this text from its first character,
+   with nothing but spaces and tabs after it. Each such line goes, also
+   from a file that has Lodge's entry already; a commented or indented copy
+   stays. The repo gets the file without the line, a dry run lists
+   `.bashrc` in `Would`, and the copy in the backup directory holds the
+   file as it was (`TestSetupTakesSnowsLineOutOfBashrc`).
 3. **The person's lines win.** In an interactive Bash, a line of `~/.bashrc`
    replaces what a tool's lines set. A Bash that is not interactive gets
    nothing from `shell.bash` (`TestYourOwnLinesWinOverLodges`).
