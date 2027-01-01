@@ -1,0 +1,4 @@
+name = "shellcheck"
+about = "Find mistakes in shell scripts"
+package = "shellcheck"
+installer = "brew"

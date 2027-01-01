@@ -21,6 +21,7 @@ const (
 	changeUndo    = "undo"
 	changeAdd     = "add"
 	changeForget  = "forget"
+	changeGit     = "git"
 )
 
 // ErrCannotUndo means the last commit in the setup repo is not one that
@@ -182,6 +183,21 @@ func (c *Client) Remove(ctx context.Context, tool string) (*Result, error) {
 // commit, apply. edit returns the commit's subject and the tool as the
 // setup holds it: after an install, before a removal.
 func (c *Client) changeTools(ctx context.Context, kind string, edit func(*Choices, catalog) (string, SetupTool, error)) (*Result, error) {
+	return c.changeChoices(ctx, func(choices *Choices, cat catalog, res *Result) (string, error) {
+		subject, tool, err := edit(choices, cat)
+		if err != nil {
+			return "", err
+		}
+		res.Subject, res.Tool = subject, &tool
+		return kind + " " + tool.Name, nil
+	})
+}
+
+// changeChoices runs one change to the choices: edit, write Lodge's files,
+// commit, apply. edit changes the choices, fills in the result's subject
+// and what the change is about, and returns the change for the commit's
+// trailer.
+func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog, *Result) (string, error)) (*Result, error) {
 	unlock, _, err := c.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -196,14 +212,14 @@ func (c *Client) changeTools(ctx context.Context, kind string, edit func(*Choice
 	if err != nil {
 		return nil, err
 	}
-	subject, tool, err := edit(&choices, cat)
+	res := &Result{}
+	change, err := edit(&choices, cat, res)
 	if err != nil {
 		return nil, err
 	}
 	if err := choices.validate(cat); err != nil {
 		return nil, err
 	}
-	res := &Result{Subject: subject, Tool: &tool}
 	if c.dryRun {
 		res.DryRun = true
 		res.Would, err = c.wouldWrite(choices, cat)
@@ -212,7 +228,7 @@ func (c *Client) changeTools(ctx context.Context, kind string, edit func(*Choice
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return nil, err
 	}
-	if res.Commit, err = c.commit(ctx, subject, kind+" "+tool.Name); err != nil {
+	if res.Commit, err = c.commit(ctx, res.Subject, change); err != nil {
 		return nil, err
 	}
 	return res, c.apply(ctx, false, res)
@@ -286,8 +302,8 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	return res, nil
 }
 
-// Undo reverses the last change that Install, Remove, AddFile, RemoveFile
-// or Undo made, commits the reversal and applies it. It does not uninstall
+// Undo reverses the last change that Install, Remove, AddFile, RemoveFile,
+// SetGit or Undo made, commits the reversal and applies it. It does not uninstall
 // a tool, and it leaves a file of the person's on this computer as it is.
 //
 // It returns ErrCannotUndo when the last commit is the start of the setup,
@@ -312,7 +328,7 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	short, last, change := parts[0], parts[1], strings.TrimSpace(parts[2])
 	kind, _, _ := strings.Cut(change, " ")
 	switch kind {
-	case changeInstall, changeRemove, changeUndo, changeAdd, changeForget:
+	case changeInstall, changeRemove, changeUndo, changeAdd, changeForget, changeGit:
 	case changeSetup:
 		return nil, fmt.Errorf("%w: the setup has no change yet", ErrCannotUndo)
 	case changeSave:

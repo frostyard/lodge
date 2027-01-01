@@ -48,19 +48,6 @@ func render(choices Choices, cat catalog) map[string]string {
 		fmt.Fprintf(&shell, "\n# %s\n%s", step.name, step.lines)
 	}
 
-	var git strings.Builder
-	git.WriteString("# Lodge wrote this file from .lodge.toml. Your own settings go in\n")
-	git.WriteString("# ~/.gitconfig, after the line that includes this file, so they win.\n")
-	if choices.Git.Name != "" || choices.Git.Email != "" {
-		git.WriteString("[user]\n")
-		if choices.Git.Name != "" {
-			fmt.Fprintf(&git, "\tname = %s\n", gitValue(choices.Git.Name))
-		}
-		if choices.Git.Email != "" {
-			fmt.Fprintf(&git, "\temail = %s\n", gitValue(choices.Git.Email))
-		}
-	}
-
 	var brewfile strings.Builder
 	brewfile.WriteString("# Lodge wrote this file from .lodge.toml.\n")
 	for _, t := range brews {
@@ -85,7 +72,7 @@ func render(choices Choices, cat catalog) map[string]string {
 	return map[string]string{
 		choicesFile:                 string(choices.encode()),
 		srcLodgeDir + "/shell.bash": shell.String(),
-		srcLodgeDir + "/gitconfig":  git.String(),
+		srcLodgeDir + "/gitconfig":  gitConfig(choices, cat),
 		srcBrewfile:                 brewfile.String(),
 		srcMiseFile:                 mise.String(),
 		srcSessionFile:              session.String(),
@@ -156,13 +143,6 @@ func ensureNewline(s string) string {
 		return s
 	}
 	return s + "\n"
-}
-
-// gitValue quotes a value for a Git configuration file.
-func gitValue(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `"`, `\"`)
-	return `"` + s + `"`
 }
 
 // writeGenerated writes Lodge's files for choices into the source

@@ -377,7 +377,7 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 	if len(res.Missing) > 0 {
 		fmt.Fprintf(&b, "Not brought back, because it is gone from this computer: %s. `lodge setup --replace` brings it back.\n", inHomeList(res.Missing))
 	}
-	if res.Commit != "" && (res.Tool != nil || res.File != nil) {
+	if res.Commit != "" && (res.Tool != nil || res.File != nil || res.Git != nil) {
 		b.WriteString("`lodge undo` takes this back.\n")
 	}
 	_, err := io.WriteString(w, b.String())
@@ -621,6 +621,7 @@ type resultDocument struct {
 	Missing         []string         `json:"missing,omitzero"`
 	ScriptOutput    string           `json:"script_output,omitzero"`
 	Sync            *syncDocument    `json:"sync,omitzero"`
+	Git             *gitDocument     `json:"git,omitzero"`
 }
 
 type changeDocument struct {
@@ -674,6 +675,10 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	}
 	for _, b := range res.Backups {
 		doc.Backups = append(doc.Backups, backupDocument{Path: b.Path, Copy: b.Copy})
+	}
+	if res.Git != nil {
+		g := newGitDocument(res.Git)
+		doc.Git = &g
 	}
 	if rep := res.Sync; rep != nil {
 		doc.Sync = &syncDocument{

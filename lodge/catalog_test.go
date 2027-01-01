@@ -36,7 +36,12 @@ func TestEveryCatalogEntryIsValid(t *testing.T) {
 	}
 	// A new entry goes into this list, and into the design's table of what
 	// was observed in a real Bash.
-	if want := []string{"atuin", "bat", "direnv", "fzf", "node", "starship", "zoxide"}; !slices.Equal(names, want) {
+	want := []string{
+		"atuin", "bat", "btop", "direnv", "dust", "dysk", "eza", "fd", "fzf", "gh", "git-delta", "glab", "go",
+		"jq", "just", "lazygit", "node", "python", "ripgrep", "shellcheck", "shfmt", "starship", "tealdeer",
+		"tmux", "yq", "zoxide",
+	}
+	if !slices.Equal(names, want) {
 		t.Fatalf("the catalog holds %v, want %v", names, want)
 	}
 	// Two entries with one order would load in the order of their names,
@@ -65,6 +70,8 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 			map[string]string{"bat.toml": strings.Replace(good, "Show a file", "", 1)}, "about is empty"},
 		"no package": {
 			map[string]string{"bat.toml": strings.Replace(good, `package = "bat"`, `package = ""`, 1)}, "package is empty"},
+		"a Homebrew entry under another name than the formula's": {
+			map[string]string{"bat.toml": strings.Replace(good, `package = "bat"`, `package = "bat-cat"`, 1)}, `package is "bat-cat", want the entry's name`},
 		"an installer Lodge does not know": {
 			map[string]string{"bat.toml": strings.Replace(good, `"brew"`, `"apt"`, 1)}, `installer is "apt"`},
 		"a language that Homebrew installs": {
@@ -89,6 +96,25 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"R\"]\n", "bat.bash": "true\n"}, "is not a key"},
 		"a key that is there twice": {
 			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"Ctrl+R\", \"Alt+C\", \"Ctrl+R\"]\n", "bat.bash": "true\n"}, "the key Ctrl+R is there twice"},
+		"a Git file without an entry": {
+			map[string]string{"bat.toml": good, "fzf.gitconfig": "[core]\n\tpager = bat\n"}, "fzf.gitconfig has no fzf.toml"},
+		"a Git file that Lodge does not read": {
+			map[string]string{"bat.toml": good, "bat.gitconfig": "[core]\n\tpager = bat # mine\n"}, "catalog file bat.gitconfig: line 2: not a value that Lodge reads"},
+		"a Git file without a setting": {
+			map[string]string{"bat.toml": good, "bat.gitconfig": "# nothing\n[core]\n"}, "bat.gitconfig has no setting"},
+		"a Git file that says who the person is": {
+			map[string]string{"bat.toml": good, "bat.gitconfig": "[User]\n\tname = Bat\n"}, "bat.gitconfig sets User.name: a tool's file has no [user]"},
+		"a Git file that includes another": {
+			map[string]string{"bat.toml": good, "bat.gitconfig": "[include]\n\tpath = ~/elsewhere\n"}, "a tool's file has no [include]"},
+		"a Git file that includes another on a condition": {
+			map[string]string{"bat.toml": good, "bat.gitconfig": "[includeIf \"gitdir:~/work/\"]\n\tpath = ~/elsewhere\n"}, "a tool's file has no [includeif]"},
+		"two Git files that set one key": {
+			map[string]string{
+				"bat.toml": good, "bat.gitconfig": "[core]\n\tpager = bat\n",
+				"fzf.toml": strings.ReplaceAll(good, "bat", "fzf"), "fzf.gitconfig": "[Core]\n\tPager = fzf\n",
+			}, "catalog files bat.gitconfig and fzf.gitconfig both set Core.Pager"},
+		"a Git file that sets one key twice": {
+			map[string]string{"bat.toml": good, "bat.gitconfig": "[core]\n\tpager = bat\n\tpager = cat\n"}, "bat.gitconfig and bat.gitconfig both set core.pager"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fsys := fstest.MapFS{}

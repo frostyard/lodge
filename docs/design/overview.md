@@ -11,8 +11,8 @@ Contracts: the [setup repo spec](../specs/setup-repo.md) and the
 [command spec](../specs/lodge-command.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2026-12-31:** the engine and 7 commands are built. The catalog
-has 7 tools, and any other tool of Homebrew or mise installs without
+**State on 2026-12-31:** the engine and 11 commands are built. The catalog
+has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
 roadmap phase lands. Update each section in place when it does.
@@ -36,9 +36,9 @@ lodge window ──┘        │             └─► install script ─► br
 
 | Path | State | What it is |
 | --- | --- | --- |
-| `lodge/` | built; 7 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
-| `lodge/catalog/`, `lodge/files/` | built | The catalog entries and the install script, built into the program |
-| `cmd/lodge/` | 7 of 10 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
+| `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
+| `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines and Git settings, the two sets of Git settings, and the install script, built into the program |
+| `cmd/lodge/` | built; 11 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
 | `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY`, every engine test names its home |
 | `internal/testhome/` | built | What the tests of the engine and of the command share: the real chezmoi, stand-ins for Homebrew and mise, and a snapshot of a temporary home |
@@ -109,11 +109,10 @@ node = "24"
 name = "Your Name"
 email = "you@example.com"
 aliases = true
+defaults = true
 ```
 
-The engine reads `version`, `tools`, `[installer]`, `[versions]` and the
-`name` and `email` of `[git]` today, and refuses a key it does not know.
-`aliases` and the other tools come with the catalog in Phase 2.
+The engine reads every key above, and refuses a key it does not know.
 
 Lodge leaves the person's chezmoi configuration file alone, and refuses to
 work while it has one of six settings that make chezmoi and Lodge disagree:
@@ -141,7 +140,10 @@ Steps 3 to 5 are for a tool outside the catalog, and are built
 `mise registry <name>` and `brew info --json=v2 --formula <name>` when the
 tool is installed, and writes the answer into `[installer]`. A language is a
 tool that mise builds in: its first backend is `core`. The tool keeps the
-formula's own name, so `lodge install rg` puts `ripgrep` in the setup. A
+formula's own name, so `lodge install nvim` puts `neovim` in the setup. A
+catalog entry that Homebrew installs has the formula's own name too, so
+`lodge install rg` and `lodge install delta` give the catalog's `ripgrep`
+and `git-delta`. A
 second computer reads the answer and asks nobody
 ([spec](../specs/setup-repo.md#rules), rules 23 and 24).
 
@@ -172,8 +174,8 @@ built.
 
 ### The catalog
 
-The catalog ships inside Lodge. Each entry is a small file, plus a shell or
-settings snippet when the tool needs one:
+The catalog ships inside Lodge. Each entry is a small file, plus a file of
+shell lines or of Git settings when the tool needs one:
 
 ```toml
 name = "atuin"
@@ -195,8 +197,9 @@ starter = true
 Any other Homebrew or mise tool can still be installed. It comes without
 settings.
 
-Built so far: `starship`, `fzf`, `direnv`, `atuin`, `zoxide`, `bat` and
-`node`. `starter` is not built. `keys` states the keys that a tool's lines
+All 26 tools of the table are built: `delta` is the entry `git-delta`, the
+formula's own name. `starter` is not built: `lodge setup` takes the tools
+it is given. `keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
 for Atuin. An entry with shell lines has an
 `order`, and `shell.bash` loads the lines lowest first: mise, then Starship
@@ -204,6 +207,26 @@ for Atuin. An entry with shell lines has an
 gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
 prompt hook last. Atuin loads with `--disable-up-arrow`, so the Up key
 stays Bash's. Starship gets no settings file yet.
+
+**Git settings.** `~/.config/lodge/gitconfig` holds four kinds of lines, in
+one order ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)):
+
+| Part | From | Holds |
+| --- | --- | --- |
+| `[user]` | `name` and `email` of `[git]` | Who the person is on a commit |
+| Defaults | `defaults = true` | 7 settings: `main` as the first branch, a push that sets its upstream, a pull that rebases, a fetch that prunes, a rebase that stashes, moved lines in colour, and `zdiff3` conflict marks |
+| Aliases | `aliases = true` | 16 short names, such as `git st`, `git co`, `git lg` and `git unstage` |
+| A tool's settings | The tool is in the setup | `git-delta`: delta as the pager and as the filter of `git add -p`. `gh`: GitHub's credential helper |
+
+A set is all or nothing: `lodge git` shows each line of a set, and a line of
+the person's own in `~/.gitconfig` wins over any of them. No two parts set
+the same key. A tool's setting that runs the tool looks for it first with
+`command -v`, because the setup's files reach a second computer before its
+tools do, and an install can fail. Without the guard, `git diff` ends with
+an error where delta is missing. For `gh`, Lodge writes the helper line
+only; `gh auth login` signs in. The defaults leave `core.excludesFile`
+alone, so Git keeps reading `~/.config/git/ignore`, a file that `lodge add`
+can keep ([spec](../specs/setup-repo.md#the-git-settings), rules 51 to 55).
 
 ### Clash checks
 
@@ -242,11 +265,12 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge add <tool or file>` | Keep something that is already here |
 | `lodge save` | Save edits made to the person's own files |
 | `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
+| `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
 | `lodge undo` | Reverse the last change |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All ten are built; the [command spec](../specs/lodge-command.md) is their
+All eleven are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
@@ -472,6 +496,21 @@ Each of these cost a failed prototype run:
   function `bind`, `IFS=:` and `set -u` each changed or stopped a plain
   script that printed the shell's state. Lodge's lines call each builtin as
   `\builtin`, and set their options for themselves only (spec rule 48).
+- **Git stops when its pager is missing.** With `core.pager = delta` and no
+  `delta`, `git diff` in a terminal ended with status 128, and `git add -p`
+  with status 1 for a missing `interactive.diffFilter`. A tool's Git
+  setting that runs the tool looks for it first (ADR-0014).
+- **`core.excludesFile` replaces `~/.config/git/ignore`**; it does not add
+  to it. Lodge's defaults do not set it.
+- **Lodge's own Git reads the person's Git settings**, Lodge's defaults
+  included: `pull.rebase`, a pager, aliases. Lodge calls `fetch`, `merge`
+  and `push` with their arguments written out and never `pull`, and a test
+  runs `sync` with both sets on (spec rule 55).
+- **delta asks the terminal for its colours before it prints.** In a
+  pseudo-terminal that never answers, `git add -p` with Lodge's filter line
+  did not end when its answer was sent at once. With the answer sent 3
+  seconds later it ended, as it did with delta's own documented line. Not
+  run: delta's own line with an answer sent at once.
 - **mise's shim for `go` puts mise's tool folders on the `PATH` of the
   tests.** A run that must find only Homebrew's programs uses Homebrew's
   `go` and its own `PATH` (see `AGENTS.md`).
@@ -601,6 +640,23 @@ zoxide 0.11.0:
 | Without the programs on the `PATH`, the 3 tests above skipped with a line that names what is missing; with `LODGE_TEST_REAL_TOOLS=require` they failed | `go test` with `PATH=/usr/bin:/bin`, 1 run each |
 | Each of 109 rules, broken on purpose in a copy of the code, made a test fail: 71 for the engine (when a shell starts, what each shell reads, the time limit and what a stopped shell leaves, a shell that ends early, the lines that print a shell's state, the reader of that output, whose thing a thing is, each kind of clash, a tool that is off, the keys, the catalog's `keys`), 8 for the catalog with the real programs (a tool's `keys`, the order, the Up key, a function or the prompt commands that a second tool takes, the title and the exit status), and 30 for the command (the text for each finding, the advice for each error, the exit status, the JSON keys) | One run of all, on the final code. A first run of 107 caught 83; 19 led to new tests, and to one fix: a tool whose own lines ended the shell was reported as the person's startup files. 2 changes had no effect on Bash 5.3 and are not counted: `set +u` in the lines that print the state, and the order of the three lists of `bind` |
 
+The seventh slice added the Git settings and the other 19 catalog tools.
+Observed on 2026-12-31, same machine, on the branch `phase-2-git-catalog`
+from commit `f0fda92`, in throwaway homes, with Git 2.53.0, chezmoi 2.75.1,
+Homebrew 7.0.25, mise 2026.12.23, and from Homebrew: delta 0.26.3 and gh
+2.108.0:
+
+| Observed | How |
+| --- | --- |
+| With `core.pager = delta` and no `delta` on the `PATH`, `git diff` printed `fatal: unable to execute pager 'delta'` and ended with status 128. With `interactive.diffFilter = delta --color-only` and no `delta`, `git add -p` ended with status 1 | A hand-written Git file in a throwaway home, each command on a pseudo-terminal (`script`), 1 run each |
+| With `*.x` in `~/.config/git/ignore`, `git status` ignored `b.x`; with `core.excludesFile` set to another file, it listed `b.x` | Same home, 1 run each |
+| Homebrew gave each of the catalog's 23 formula names as a formula's own name, and mise gave a first backend `core:` for `node`, `python` and `go` | `TestCatalogToolsHaveTheInstallersOwnNames`, with only Homebrew's folder, `/usr/bin` and `/bin` on the `PATH` and `LODGE_TEST_REAL_TOOLS=require` |
+| `lodge setup --tools bat,gh,delta` with the real Homebrew: `tools` is `bat`, `gh`, `git-delta`, with no `[installer]`, and `brew bundle` ended with "3 Brewfile dependencies now installed"; all three were installed before | The built binary, 1 run |
+| There, `lodge git` listed both sets as off, the 16 aliases, the 7 defaults and the keys that `gh` and `git-delta` add. `lodge git --aliases on --defaults on --name … --email …` made one commit, and Git then read `alias.st`, `init.defaultBranch`, `user.email` and `core.pager` from `~/.config/lodge/gitconfig`. `lodge undo` took the alias away again | Same, with `git config --show-origin --get` |
+| There, with both sets on and `delta` on the `PATH`: `git diff` on a pseudo-terminal printed delta's framed output, and `git add -p` showed delta's colours and took the answer `n`; both ended with status 0. With only `/usr/bin` and `/bin` on the `PATH`: both printed Git's own diff and ended with status 0. `git st` and `git lg` ran | `script`, `PAGER=cat`, the answer sent after 1 to 3 seconds, 1 run each |
+| There, with `delta` on the `PATH` and the answer sent at once, `git add -p` did not end within 120 seconds, and was stopped. The output starts with two questions to the terminal (`OSC 10` and `OSC 11`). With the answer sent after 3 seconds, delta's documented `interactive.diffFilter = delta --color-only` gave the same output as Lodge's line, and status 0 | Same, 1 run each. Not run: delta's documented line with the answer sent at once |
+| Each of 111 rules, broken on purpose in a copy of the code, made a test fail: 66 in the engine's code (what `SetGit` stores and refuses, what `Git` returns, the order of the Git file, the reader of Git's format, the rules for a tool's Git file, the two switches in `.lodge.toml` and in a sync, undo, a Homebrew alias), 20 in the files that ship (the guards of `gh` and `git-delta`, what a set may hold, an alias that Git ignores or cannot run, a missing entry) and 25 in the command (each flag, the two words, the text, the two documents) | `/tmp` copies of `cmd`, `lodge`, `internal` and `tests`, `go test` on the tests of this slice, 1 run each |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -610,6 +666,12 @@ above).
 
 **Not checked:**
 
+- The real `gh` as Git's credential helper: the test and the runs above use
+  a stand-in. `lodge git` on the owner's real home.
+- The Git settings with a Git older than 2.53.0. Read in Git's release
+  notes, not run: `push.autoSetupRemote` needs 2.37 and `zdiff3` needs 2.35.
+- `git add -p` with delta in a real terminal window, which answers delta's
+  question about its colours.
 - A `brew bundle` run that installs a formula: the runs above found every
   formula installed. A real run on the owner's home.
 - `lodge sync` with a repo at a Git host, over SSH or HTTPS: what Git
@@ -659,7 +721,9 @@ above).
   [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md),
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
-  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)
+  [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
+  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
   [command spec](../specs/lodge-command.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4

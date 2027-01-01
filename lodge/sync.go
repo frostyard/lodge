@@ -524,6 +524,15 @@ func mergeChoices(base, ours, theirs Choices) (merged Choices, clashes []string)
 	}
 	merged.Git.Name = pick("the name for Git", base.Git.Name, ours.Git.Name, theirs.Git.Name)
 	merged.Git.Email = pick("the email address for Git", base.Git.Email, ours.Git.Email, theirs.Git.Email)
+	// A switch is on or off, so one side always agrees with base.
+	on := func(b bool) string {
+		if b {
+			return "on"
+		}
+		return ""
+	}
+	merged.Git.Aliases = pick("", on(base.Git.Aliases), on(ours.Git.Aliases), on(theirs.Git.Aliases)) != ""
+	merged.Git.Defaults = pick("", on(base.Git.Defaults), on(ours.Git.Defaults), on(theirs.Git.Defaults)) != ""
 	return merged, clashes
 }
 

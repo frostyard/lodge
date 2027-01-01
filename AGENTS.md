@@ -7,10 +7,10 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 10 commands work (`lodge setup`,
-`status`, `install`, `remove`, `add`, `save`, `check`, `undo`, `apply`,
-`sync`), for
-the 7 tools of the catalog and for any other tool that Homebrew or mise has.
+**State:** pre-release. The engine and 11 commands work (`lodge setup`,
+`status`, `install`, `remove`, `add`, `save`, `check`, `git`, `undo`,
+`apply`, `sync`), for
+the 26 tools of the catalog and for any other tool that Homebrew or mise has.
 Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
@@ -131,7 +131,8 @@ design doc as intent.
   computers' changes become one merge commit of kind `sync`: Git merges the
   person's files, `mergeChoices` merges `.lodge.toml`, and `writeGenerated`
   writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
-  `mergeChoices` and in `TestMergeChoicesTakesEachSidesChange`. A clash
+  `mergeChoices` and in `TestMergeChoicesTakesEachSidesChange` (the two
+  switches of `[git]` have `TestMergeChoicesTakesASwitchFromTheSideThatChangedIt`). A clash
   returns a `*DivergedError` and leaves no half-made merge. `Undo` refuses a
   `sync` commit. `Status.Unsent` comes from the repo here, with no network
   call, and does not count for `Clean`. A test syncs with a bare repo in a
@@ -147,7 +148,8 @@ design doc as intent.
 - **Lodge's files are generated whole, from `.lodge.toml` and the catalog**
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
   into `lodgeOwned` and into the spec's path table. A catalog entry is
-  `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines;
+  `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines and
+  `<name>.gitconfig` for Git settings;
   `TestEveryCatalogEntryIsValid` loads every entry. An entry with shell
   lines has an `order` that no other entry has: it decides who gets a key
   that two tools bind. It states the keys that its lines bind in `keys`.
@@ -160,7 +162,10 @@ design doc as intent.
   binds for its own lines), and requires the terminal's window title and
   exit status on a pseudo-terminal. These 3 tests skip on a computer
   without Starship, fzf, direnv, Atuin and zoxide, and so in GitHub's CI.
-  Before a change to a `.bash` file, `keys` or `order` merges, run them on a
+  A fourth, `TestCatalogToolsHaveTheInstallersOwnNames`, asks the real
+  Homebrew and mise for every entry's name, and skips without them.
+  Before a change to a `.bash` file, `keys` or `order` merges, or a new
+  entry, run them on a
   computer that has the programs, and record the versions in the design's
   [table](docs/design/overview.md#what-the-prototypes-showed):
 
@@ -172,6 +177,31 @@ design doc as intent.
 
   `require` makes a missing program a failure. Use Homebrew's `go`: mise's
   shim for `go` puts mise's tool folders on the `PATH`.
+- **Git settings come from two fixed sets and the catalog, and a tool's
+  setting does nothing without the tool**
+  ([ADR-0014](docs/adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)).
+  The sets are `lodge/files/git-defaults.gitconfig` and
+  `git-aliases.gitconfig`; a tool's settings are `catalog/<name>.gitconfig`.
+  `gitConfig` in `lodge/git.go` writes them into `~/.config/lodge/gitconfig`
+  in one order. The rules for a change to any of these files:
+  - No two of them set one key (`TestNoTwoGitPartsSetOneKey`), and a set
+    has no `[user]` and no `core.excludesFile`.
+  - A tool's setting that runs the tool looks for it with `command -v`
+    first, and otherwise does what Git does without the setting: the
+    setup's files reach a computer before its tools.
+    `TestAToolsGitSettingsDoNothingWithoutTheTool` runs each such value
+    with a `PATH` that has no `gh` and no `delta`; add the new one there.
+  - Write only the plain format that `parseGitFile` reads. A test compares
+    what Lodge reads with what the real Git lists.
+  - A change to a set changes `TestTheGitSetsHoldWhatTheDocsSay`, the
+    spec's tables and what `lodge git` shows.
+  - Lodge's own Git calls read the person's Git settings, these included.
+    Keep their arguments written out, and never call `git pull`.
+- **A catalog entry that Homebrew installs has the formula's own name**
+  (ADR-0014), so `pick` in `lodge/resolve.go` finds the entry for an alias
+  such as `rg` or `delta`. The tests' tools outside the catalog are `sk`
+  (alias `skim`), `htop` and `deno` (`internal/testhome`): a name that
+  joins the catalog can no longer stand for one.
 - **Only `Check` starts a shell, and only when asked** (ADR-0013). It runs
   the person's startup files, so no other call may start one, and a dry run
   starts none. A shell gets no terminal, a session of its own and

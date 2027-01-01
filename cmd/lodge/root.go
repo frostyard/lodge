@@ -33,6 +33,7 @@ what it would do without changing anything.`,
 		newApplyCmd(),
 		newSyncCmd(),
 		newCheckCmd(),
+		newGitCmd(),
 	)
 	return root
 }

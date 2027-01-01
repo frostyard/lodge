@@ -1,0 +1,5 @@
+name = "python"
+about = "The Python language"
+package = "python"
+installer = "mise"
+language = true

@@ -1,0 +1,4 @@
+name = "dysk"
+about = "List the disks and their free space"
+package = "dysk"
+installer = "brew"

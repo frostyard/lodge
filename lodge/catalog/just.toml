@@ -1,0 +1,4 @@
+name = "just"
+about = "Run a project's commands from a justfile"
+package = "just"
+installer = "brew"

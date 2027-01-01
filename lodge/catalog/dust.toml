@@ -1,0 +1,4 @@
+name = "dust"
+about = "Show which folders fill the disk"
+package = "dust"
+installer = "brew"

@@ -35,8 +35,8 @@ func TestMergeChoicesTakesEachSidesChange(t *testing.T) {
 		{
 			name:   "each side adds a tool",
 			ours:   choices{tools: []string{"bat", "fzf", "node"}, versions: base.versions, name: base.name},
-			theirs: choices{tools: []string{"bat", "node", "ripgrep"}, installer: map[string]string{"ripgrep": Brew}, versions: base.versions, name: base.name},
-			want:   choices{tools: []string{"bat", "fzf", "node", "ripgrep"}, installer: map[string]string{"ripgrep": Brew}, versions: base.versions, name: base.name},
+			theirs: choices{tools: []string{"bat", "node", "sk"}, installer: map[string]string{"sk": Brew}, versions: base.versions, name: base.name},
+			want:   choices{tools: []string{"bat", "fzf", "node", "sk"}, installer: map[string]string{"sk": Brew}, versions: base.versions, name: base.name},
 		},
 		{
 			name:   "one side removes a tool, the other sets a version",
@@ -72,10 +72,10 @@ func TestMergeChoicesTakesEachSidesChange(t *testing.T) {
 		},
 		{
 			name:    "both add a tool with another installer, and both change the name",
-			ours:    choices{tools: []string{"bat", "jq", "node"}, installer: map[string]string{"jq": Brew}, versions: base.versions, name: "Here"},
-			theirs:  choices{tools: []string{"bat", "jq", "node"}, installer: map[string]string{"jq": Mise}, versions: base.versions, name: "There"},
-			want:    choices{tools: []string{"bat", "jq", "node"}, installer: map[string]string{"jq": Brew}, versions: base.versions, name: "Here"},
-			clashes: []string{"who installs jq", "the name for Git"},
+			ours:    choices{tools: []string{"bat", "htop", "node"}, installer: map[string]string{"htop": Brew}, versions: base.versions, name: "Here"},
+			theirs:  choices{tools: []string{"bat", "htop", "node"}, installer: map[string]string{"htop": Mise}, versions: base.versions, name: "There"},
+			want:    choices{tools: []string{"bat", "htop", "node"}, installer: map[string]string{"htop": Brew}, versions: base.versions, name: "Here"},
+			clashes: []string{"who installs htop", "the name for Git"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,5 +97,31 @@ func TestMergeChoicesTakesEachSidesChange(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestMergeChoicesTakesASwitchFromTheSideThatChangedIt goes through every
+// state of a switch on the two computers and at their common start.
+func TestMergeChoicesTakesASwitchFromTheSideThatChangedIt(t *testing.T) {
+	for _, tc := range []struct{ base, ours, theirs, want bool }{
+		{false, false, false, false},
+		{false, true, false, true},
+		{false, false, true, true},
+		{false, true, true, true},
+		{true, true, true, true},
+		{true, false, true, false},
+		{true, true, false, false},
+		{true, false, false, false},
+	} {
+		// The two switches go opposite ways, so one cannot stand in for
+		// the other.
+		build := func(aliases bool) Choices {
+			return Choices{Version: choicesVersion, Git: GitChoices{Aliases: aliases, Defaults: !aliases}}
+		}
+		got, clashes := mergeChoices(build(tc.base), build(tc.ours), build(tc.theirs))
+		if len(clashes) != 0 || got.Git.Aliases != tc.want || got.Git.Defaults != !tc.want {
+			t.Errorf("start %v, here %v, there %v: aliases %v and defaults %v with the clashes %q, want aliases %v and defaults %v",
+				tc.base, tc.ours, tc.theirs, got.Git.Aliases, got.Git.Defaults, clashes, tc.want, !tc.want)
+		}
 	}
 }

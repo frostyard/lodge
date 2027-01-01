@@ -49,6 +49,8 @@ type Result struct {
 	File *FileChange
 	// Sync is what Sync received and sent.
 	Sync *SyncReport
+	// Git is what the setup says about Git after SetGit.
+	Git *GitSettings
 	// DryRun is true when the call only checked and reported, because the
 	// client's options asked for a dry run. Commit is empty then.
 	DryRun bool

@@ -11,11 +11,12 @@ import (
 	"strings"
 )
 
-//go:embed catalog/*.toml catalog/*.bash
+//go:embed catalog/*.toml catalog/*.bash catalog/*.gitconfig
 var catalogFiles embed.FS
 
 // Tool is one catalog entry: catalog/<name>.toml, plus catalog/<name>.bash
-// when the tool needs lines in the shell's startup.
+// when the tool needs lines in the shell's startup, and
+// catalog/<name>.gitconfig when it brings Git settings.
 type Tool struct {
 	Name  string `toml:"name"`
 	About string `toml:"about"`
@@ -37,6 +38,9 @@ type Tool struct {
 	Keys []string `toml:"keys"`
 	// Shell is the content of catalog/<name>.bash, or empty.
 	Shell string `toml:"-"`
+	// Git is the content of catalog/<name>.gitconfig, or empty: the Git
+	// settings that Lodge writes while the tool is in the setup.
+	Git string `toml:"-"`
 }
 
 type catalog map[string]Tool
@@ -65,7 +69,7 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 		return nil, err
 	}
 	cat := catalog{}
-	shells := map[string]string{}
+	shells, gits := map[string]string{}, map[string]string{}
 	for _, entry := range entries {
 		name := entry.Name()
 		data, err := fs.ReadFile(fsys, path.Join(dir, name))
@@ -76,6 +80,8 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 		switch ext {
 		case ".bash":
 			shells[base] = string(data)
+		case ".gitconfig":
+			gits[base] = string(data)
 		case ".toml":
 			var t Tool
 			if err := decodeStrict(data, &t); err != nil {
@@ -95,6 +101,14 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 		t.Shell = shell
 		cat[name] = t
 	}
+	for name, git := range gits {
+		t, ok := cat[name]
+		if !ok {
+			return nil, fmt.Errorf("catalog file %s.gitconfig has no %s.toml", name, name)
+		}
+		t.Git = git
+		cat[name] = t
+	}
 	for _, name := range slices.Sorted(maps.Keys(cat)) {
 		switch t := cat[name]; {
 		case t.Shell == "" && t.Order != 0:
@@ -105,7 +119,7 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 			return nil, fmt.Errorf("catalog entry %s.toml has keys and no %s.bash", name, name)
 		}
 	}
-	return cat, nil
+	return cat, checkToolGit(cat)
 }
 
 // check validates one entry read from <file>.toml.
@@ -121,6 +135,10 @@ func (t Tool) check(file string) error {
 		return errors.New("package is empty")
 	case t.Installer != Brew && t.Installer != Mise:
 		return fmt.Errorf("installer is %q, want %q or %q", t.Installer, Brew, Mise)
+	case t.Installer == Brew && t.Package != t.Name:
+		// An alias of Homebrew's leads to the formula's own name, and
+		// that name must find the entry (ADR-0014).
+		return fmt.Errorf("package is %q, want the entry's name: an entry that Homebrew installs has the formula's own name", t.Package)
 	case t.Language && t.Installer != Mise:
 		return errors.New("a language is installed by mise")
 	case t.Version != "" && t.Installer != Mise:

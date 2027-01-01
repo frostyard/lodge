@@ -301,6 +301,7 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 		{[]string{"remove", ".config/kept.toml", "-n"}, []string{"Would take ~/.config/kept.toml out of your setup. The file would stay on this computer."}},
 		{[]string{"save", "--dry-run"}, []string{"Would save your edits to ~/.bashrc."}},
 		{[]string{"undo", "--dry-run"}, []string{"Would reverse the last change.", "Undo: Install zoxide"}},
+		{[]string{"git", "--aliases", "on", "--name", "A Name", "--dry-run"}, []string{"Git in your setup would be: name A Name, no email, aliases on, defaults off.", "Would make this change in your setup repo: Set the Git settings: name, aliases on", "  ~/.config/lodge/gitconfig\n"}},
 		{[]string{"apply", "--dry-run"}, []string{"This computer is already in line with your setup."}},
 		{[]string{"setup", "--replace", "--dry-run"}, []string{"This computer is already in line with your setup."}},
 	} {
@@ -425,7 +426,7 @@ func TestAChezmoiSettingThatDoesNotFitStopsEveryCommand(t *testing.T) {
 	p.ok("setup")
 	p.write(".config/chezmoi/chezmoi.toml", "[git]\nautoCommit = true\n")
 	before := p.snapshot()
-	for _, args := range [][]string{{"status"}, {"install", "bat"}, {"save"}, {"undo"}, {"apply"}, {"setup"}} {
+	for _, args := range [][]string{{"status"}, {"install", "bat"}, {"save"}, {"undo"}, {"apply"}, {"setup"}, {"git"}, {"git", "--aliases", "on"}, {"check"}} {
 		_, stderr := p.fails(args...)
 		mustSay(t, "lodge "+strings.Join(args, " "), stderr, "git.autoCommit is on", "Lodge changes no setting of yours")
 	}
@@ -438,43 +439,43 @@ func TestAChezmoiSettingThatDoesNotFitStopsEveryCommand(t *testing.T) {
 // its catalog does not have, and says which name it kept.
 func TestAToolOutsideTheCatalog(t *testing.T) {
 	p := newPerson(t)
-	p.ok("setup", "--tools", "bat,go")
-	if st := p.status(); !st.Clean || !slices.Equal(st.tools(), []string{"bat brew", "go mise latest"}) {
-		t.Fatalf("status after setup = %+v, want bat from Homebrew and go from mise", st)
+	p.ok("setup", "--tools", "bat,deno")
+	if st := p.status(); !st.Clean || !slices.Equal(st.tools(), []string{"bat brew", "deno mise latest"}) {
+		t.Fatalf("status after setup = %+v, want bat from Homebrew and deno from mise", st)
 	}
 
 	before := p.snapshot()
-	stdout, _ := p.ok("install", "rg", "--dry-run")
-	mustSay(t, "a dry run", stdout, "Would put ripgrep (Homebrew's name for rg) in your setup. Homebrew would install it.")
+	stdout, _ := p.ok("install", "skim", "--dry-run")
+	mustSay(t, "a dry run", stdout, "Would put sk (Homebrew's name for skim) in your setup. Homebrew would install it.")
 	if after := p.snapshot(); after != before {
 		t.Fatalf("a dry run that asked Homebrew changed something:\n%s\nwant\n%s", after, before)
 	}
 
-	stdout, _ = p.ok("install", "rg")
-	mustSay(t, "install by an alias", stdout, "ripgrep (Homebrew's name for rg) is in your setup. Homebrew installs it.", "Install ripgrep")
+	stdout, _ = p.ok("install", "skim")
+	mustSay(t, "install by an alias", stdout, "sk (Homebrew's name for skim) is in your setup. Homebrew installs it.", "Install sk")
 	stdout, _ = p.ok("install", "usage")
 	mustSay(t, "install of a tool that only mise has", stdout, "usage is in your setup. mise installs it, at version latest.")
 	stdout, _ = p.ok("status")
-	mustSay(t, "status", stdout, "It has 4 tools:", "  bat      Homebrew      Show a file", "  ripgrep  Homebrew\n", "  usage    mise, latest\n")
-	if st := p.status(); !st.Clean || !slices.Equal(st.tools(), []string{"bat brew", "go mise latest", "ripgrep brew", "usage mise latest"}) {
+	mustSay(t, "status", stdout, "It has 4 tools:", "  bat    Homebrew      Show a file", "  sk     Homebrew\n", "  usage  mise, latest\n")
+	if st := p.status(); !st.Clean || !slices.Equal(st.tools(), []string{"bat brew", "deno mise latest", "sk brew", "usage mise latest"}) {
 		t.Fatalf("status = %+v, want the four tools", st)
 	}
 
 	_, stderr := p.fails("install", "no-such-tool")
 	mustSay(t, "a tool nobody has", stderr, "no-such-tool is not in the catalog, and neither Homebrew nor mise has a tool of that name",
 		"`brew search <word>` and `mise registry` show the names they know")
-	stdout, _ = p.fails("install", "jq", "--with", "mise", "--json")
+	stdout, _ = p.fails("install", "htop", "--with", "mise", "--json")
 	var doc struct {
 		Error   bool   `json:"error"`
 		Message string `json:"message"`
 		Details string `json:"details"`
 	}
-	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || !strings.Contains(doc.Message+doc.Details, "mise has no tool named jq") {
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || !strings.Contains(doc.Message+doc.Details, "mise has no tool named htop") {
 		t.Fatalf("install --json of a tool mise does not have printed %q (%v), want one error document", stdout, err)
 	}
 
-	stdout, _ = p.ok("remove", "ripgrep")
-	mustSay(t, "remove", stdout, "Removed ripgrep from your setup. It is still installed: `brew uninstall ripgrep` uninstalls it.")
+	stdout, _ = p.ok("remove", "sk")
+	mustSay(t, "remove", stdout, "Removed sk from your setup. It is still installed: `brew uninstall sk` uninstalls it.")
 }
 
 // TestWithoutChezmoiLodgeSaysWhatToInstall: Lodge needs chezmoi, and says
@@ -526,12 +527,12 @@ func TestAPersonKeepsAFileOfTheirs(t *testing.T) {
 	mustSay(t, "add of a file that holds a secret", stderr, "~/.ssh/work usually holds an SSH private key, so Lodge does not keep it",
 		"A setup repo can be public: keep a secret in a password manager")
 	// A bare name is a tool, also when a file of that name is here.
-	p.write("jq", "not the tool\n")
-	_, stderr = p.fails("add", "jq")
-	mustSay(t, "add of a tool that is not here", stderr, "jq is not on this computer",
-		"for the file of that name here, run `lodge add ./jq`", "`lodge install jq` installs it and puts it in your setup")
-	_, stderr = p.fails("add", "./jq", "--with", "brew")
-	mustSay(t, "add of a file with an installer", stderr, "--with names the installer of a tool, and ./jq is a file")
+	p.write("htop", "not the tool\n")
+	_, stderr = p.fails("add", "htop")
+	mustSay(t, "add of a tool that is not here", stderr, "htop is not on this computer",
+		"for the file of that name here, run `lodge add ./htop`", "`lodge install htop` installs it and puts it in your setup")
+	_, stderr = p.fails("add", "./htop", "--with", "brew")
+	mustSay(t, "add of a file with an installer", stderr, "--with names the installer of a tool, and ./htop is a file")
 	_, stderr = p.fails("add", "/etc/hostname")
 	mustSay(t, "add of a file outside the home", stderr, "/etc/hostname is not a file in your home directory")
 
@@ -630,22 +631,22 @@ func TestASecretStaysOutOfTheSetup(t *testing.T) {
 // that holds it.
 func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	p := newPerson(t)
-	p.env = append(p.env, "LODGE_TEST_BREW_INSTALLED=bat ripgrep jq go owner/tap/thing")
-	const config = "[tools]\nsvu = \"3.4.4\"\nripgrep = \"14\"\ngo = \"1.27\"\n\"aqua:openai/codex\" = \"0.150.1\"\n"
+	p.env = append(p.env, "LODGE_TEST_BREW_INSTALLED=bat sk htop deno owner/tap/thing")
+	const config = "[tools]\nsvu = \"3.4.4\"\nsk = \"14\"\ndeno = \"1.27\"\n\"aqua:openai/codex\" = \"0.150.1\"\n"
 	p.write(".config/mise/config.toml", config)
 	p.ok("setup", "--tools", "bat")
 
 	stdout, _ := p.ok("status")
 	mustSay(t, "status", stdout, "This computer matches your setup.",
-		"On this computer and not in your setup:\n  Homebrew: go, jq, ripgrep\n  mise: go 1.27, ripgrep 14, svu 3.4.4\n`lodge add <tool>` keeps one in your setup.",
+		"On this computer and not in your setup:\n  Homebrew: deno, htop, sk\n  mise: deno 1.27, sk 14, svu 3.4.4\n`lodge add <tool>` keeps one in your setup.",
 		"Lodge does not take these yet, so they stay outside your setup:\n  owner/tap/thing (Homebrew)\n  aqua:openai/codex (mise)\n")
 	mustNotSay(t, "status", stdout, "second copy")
 
-	stdout, _ = p.ok("add", "rg")
+	stdout, _ = p.ok("add", "skim")
 	mustSay(t, "add of a tool that both hold", stdout,
-		"ripgrep (Homebrew's name for rg) is in your setup. Homebrew keeps installing it.",
-		"mise's own config asks for ripgrep too. Delete its line in ~/.config/mise/config.toml to leave it to your setup.",
-		"in your setup repo: Keep ripgrep with brew", "`lodge undo` takes this back.")
+		"sk (Homebrew's name for skim) is in your setup. Homebrew keeps installing it.",
+		"mise's own config asks for sk too. Delete its line in ~/.config/mise/config.toml to leave it to your setup.",
+		"in your setup repo: Keep sk with brew", "`lodge undo` takes this back.")
 	stdout, _ = p.ok("add", "svu", "--dry-run", "--json")
 	var kept struct {
 		DryRun bool `json:"dry_run"`
@@ -669,15 +670,15 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	stdout, _ = p.ok("add", "svu")
 	mustSay(t, "add of a tool that mise holds", stdout, "svu is in your setup. mise keeps installing it, at version 3.4.4.",
 		"mise's own config asks for svu 3.4.4 too, and mise follows that file first. Delete its line in ~/.config/mise/config.toml")
-	stdout, _ = p.ok("add", "go")
-	mustSay(t, "add of a language that both hold", stdout, "go is in your setup. mise keeps installing it, at version 1.27.",
-		"mise's own config asks for go 1.27 too, and mise follows that file first.",
-		"Homebrew installed go too. `brew uninstall go` removes that copy.")
-	stdout, _ = p.ok("add", "go")
-	mustSay(t, "a second add", stdout, "Nothing to change: go is already in your setup.")
-	_, stderr := p.fails("add", "jq", "--with", "mise")
-	mustSay(t, "add with an installer that does not hold the tool", stderr, "~/.config/mise/config.toml does not ask for jq",
-		"`lodge add jq` keeps the copy that is here")
+	stdout, _ = p.ok("add", "deno")
+	mustSay(t, "add of a language that both hold", stdout, "deno is in your setup. mise keeps installing it, at version 1.27.",
+		"mise's own config asks for deno 1.27 too, and mise follows that file first.",
+		"Homebrew installed deno too. `brew uninstall deno` removes that copy.")
+	stdout, _ = p.ok("add", "deno")
+	mustSay(t, "a second add", stdout, "Nothing to change: deno is already in your setup.")
+	_, stderr := p.fails("add", "htop", "--with", "mise")
+	mustSay(t, "add with an installer that does not hold the tool", stderr, "~/.config/mise/config.toml does not ask for htop",
+		"`lodge add htop` keeps the copy that is here")
 	_, stderr = p.fails("add", "aqua:openai/codex")
 	mustSay(t, "add of a mise tool named by its backend", stderr,
 		"there is no file at aqua:openai/codex, and Lodge does not take a formula from a tap or a mise tool that is named by its backend yet")
@@ -688,13 +689,13 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	stdout, _ = p.ok("status")
 	mustSay(t, "status after the adds", stdout, "It has 4 tools:", "This computer matches your setup.",
 		"These tools of your setup have a second copy on this computer:\n"+
-			"  go, which your setup takes from mise: Homebrew installed go too.\n"+
-			"  go, which your setup takes from mise: mise's own config asks for go 1.27 too, and mise follows that file first.\n"+
-			"  ripgrep, which your setup takes from Homebrew: mise's own config asks for ripgrep too.\n"+
+			"  deno, which your setup takes from mise: Homebrew installed deno too.\n"+
+			"  deno, which your setup takes from mise: mise's own config asks for deno 1.27 too, and mise follows that file first.\n"+
+			"  sk, which your setup takes from Homebrew: mise's own config asks for sk too.\n"+
 			"  svu, which your setup takes from mise: mise's own config asks for svu 3.4.4 too, and mise follows that file first.\n"+
 			"`brew uninstall <tool>` removes Homebrew's copy.\n"+
 			"Delete a tool's line in ~/.config/mise/config.toml to leave it to your setup.\n",
-		"On this computer and not in your setup:\n  Homebrew: jq\n")
+		"On this computer and not in your setup:\n  Homebrew: htop\n")
 
 	stdout, _ = p.ok("status", "--json")
 	var st struct {
@@ -718,10 +719,10 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	if got := st.NotInSetup[0]; got.Name != "aqua:openai/codex" || got.Installer != "mise" || got.Version != "0.150.1" || got.Keepable {
 		t.Fatalf("status --json: the first tool outside the setup is %+v", got)
 	}
-	if got := st.NotInSetup[1]; got.Name != "jq" || got.Installer != "brew" || !got.Keepable {
+	if got := st.NotInSetup[1]; got.Name != "htop" || got.Installer != "brew" || !got.Keepable {
 		t.Fatalf("status --json: the second tool outside the setup is %+v", got)
 	}
-	if got := st.Copies[0]; got.Tool != "go" || got.Installer != "brew" || got.Name != "go" || got.Version != "" {
+	if got := st.Copies[0]; got.Tool != "deno" || got.Installer != "brew" || got.Name != "deno" || got.Version != "" {
 		t.Fatalf("status --json: the first copy is %+v", got)
 	}
 	if got := st.Copies[3]; got.Tool != "svu" || got.Installer != "mise" || got.Name != "svu" || got.Version != "3.4.4" {
@@ -729,8 +730,8 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	}
 
 	stdout, _ = p.ok("undo", "--dry-run")
-	mustSay(t, "a dry run of undo", stdout, "Undo: Keep go 1.27 with mise")
-	stdout, _ = p.ok("add", "jq", "--with", "brew", "--json")
+	mustSay(t, "a dry run of undo", stdout, "Undo: Keep deno 1.27 with mise")
+	stdout, _ = p.ok("add", "htop", "--with", "brew", "--json")
 	var doc struct {
 		Commit string `json:"commit"`
 		Tool   struct {
@@ -739,8 +740,8 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 		} `json:"tool"`
 		Copies []struct{} `json:"copies"`
 	}
-	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || doc.Commit == "" || doc.Tool.Name != "jq" || doc.Tool.Installer != "brew" || doc.Copies != nil {
-		t.Fatalf("add --json = %+v (%v), want jq from brew and no copies\n%s", doc, err, stdout)
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || doc.Commit == "" || doc.Tool.Name != "htop" || doc.Tool.Installer != "brew" || doc.Copies != nil {
+		t.Fatalf("add --json = %+v (%v), want htop from brew and no copies\n%s", doc, err, stdout)
 	}
 }
 

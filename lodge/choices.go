@@ -44,6 +44,10 @@ type Choices struct {
 type GitChoices struct {
 	Name  string `toml:"name"`
 	Email string `toml:"email"`
+	// Aliases and Defaults turn on the two sets of Git settings that ship
+	// inside Lodge (ADR-0014).
+	Aliases  bool `toml:"aliases"`
+	Defaults bool `toml:"defaults"`
 }
 
 // toolName is what a tool's name looks like. It covers Homebrew's formula
@@ -196,14 +200,24 @@ func (c *Choices) encode() []byte {
 	fmt.Fprintf(&b, "tools = [%s]\n", strings.Join(quoted, ", "))
 	writeTable(&b, "installer", c.Installer)
 	writeTable(&b, "versions", c.Versions)
-	git := map[string]string{}
-	if c.Git.Name != "" {
-		git["name"] = c.Git.Name
+	// The keys of [git] are in order, like those of the other tables, and
+	// a switch that is off is not written.
+	var git []string
+	if c.Git.Aliases {
+		git = append(git, "aliases = true")
+	}
+	if c.Git.Defaults {
+		git = append(git, "defaults = true")
 	}
 	if c.Git.Email != "" {
-		git["email"] = c.Git.Email
+		git = append(git, "email = "+strconv.Quote(c.Git.Email))
 	}
-	writeTable(&b, "git", git)
+	if c.Git.Name != "" {
+		git = append(git, "name = "+strconv.Quote(c.Git.Name))
+	}
+	if len(git) > 0 {
+		fmt.Fprintf(&b, "\n[git]\n%s\n", strings.Join(git, "\n"))
+	}
 	return []byte(b.String())
 }
 

@@ -21,10 +21,10 @@ func brewInstalled(formulae ...string) string {
 
 // TestStatusListsTheToolsThatAreNotInTheSetup checks the inventory: what
 // Homebrew installed on request and what mise's own config asks for,
-// against a setup with bat from Homebrew and node and go from mise.
+// against a setup with bat from Homebrew and node and deno from mise.
 func TestStatusListsTheToolsThatAreNotInTheSetup(t *testing.T) {
 	ctx := t.Context()
-	h := setUp(t, "bat", "node", "go")
+	h := setUp(t, "bat", "node", "deno")
 	h.write(misesOwn, `[settings]
 experimental = true
 
@@ -38,7 +38,7 @@ python = ["3.12", "3.13"]
 version = "2"
 os = ["linux"]
 `)
-	c := h.client(brewInstalled("bat", "ripgrep", "jq", "owner/tap/thing", "go"))
+	c := h.client(brewInstalled("bat", "sk", "htop", "owner/tap/thing", "deno"))
 	before := h.everything()
 
 	st, err := c.Status(ctx)
@@ -47,10 +47,10 @@ os = ["linux"]
 	}
 	wantOutside := []lodge.InstalledTool{
 		{Name: "aqua:openai/codex", Installer: lodge.Mise, Version: "0.150.1"},
-		{Name: "jq", Installer: lodge.Brew, Keepable: true},
+		{Name: "htop", Installer: lodge.Brew, Keepable: true},
 		{Name: "owner/tap/thing", Installer: lodge.Brew},
 		{Name: "python", Installer: lodge.Mise, Keepable: true},
-		{Name: "ripgrep", Installer: lodge.Brew, Keepable: true},
+		{Name: "sk", Installer: lodge.Brew, Keepable: true},
 		{Name: "svu", Installer: lodge.Mise, Version: "3.4.4", Keepable: true},
 		{Name: "usage", Installer: lodge.Mise, Version: "2", Keepable: true},
 	}
@@ -58,7 +58,7 @@ os = ["linux"]
 		t.Fatalf("NotInSetup =\n%+v\nwant\n%+v", st.NotInSetup, wantOutside)
 	}
 	wantCopies := []lodge.SecondCopy{
-		{Tool: "go", Installer: lodge.Brew, Name: "go"},
+		{Tool: "deno", Installer: lodge.Brew, Name: "deno"},
 		{Tool: "node", Installer: lodge.Mise, Name: "node", Version: "22"},
 	}
 	if !slices.Equal(st.Copies, wantCopies) {
@@ -80,7 +80,7 @@ os = ["linux"]
 func TestStatusHasNoInventoryWithoutInstallers(t *testing.T) {
 	h := setUp(t, "bat")
 	h.without("brew")
-	st, err := h.client(brewInstalled("ripgrep")).Status(t.Context())
+	st, err := h.client(brewInstalled("sk")).Status(t.Context())
 	if err != nil {
 		t.Fatalf("Status: %v", err)
 	}
@@ -123,14 +123,14 @@ func TestAddToolKeepsAToolWithTheInstallerThatHoldsIt(t *testing.T) {
 		notAsked     string
 	}{
 		"Homebrew installed it": {
-			installed: []string{"ripgrep"}, ask: "ripgrep",
-			want:    lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew},
-			subject: "Keep ripgrep with brew", inChoices: "[installer]\nripgrep = \"brew\"", notAsked: "mise registry",
+			installed: []string{"sk"}, ask: "sk",
+			want:    lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew},
+			subject: "Keep sk with brew", inChoices: "[installer]\nsk = \"brew\"", notAsked: "mise registry",
 		},
 		"a Homebrew alias becomes the formula's name": {
-			installed: []string{"ripgrep"}, ask: "rg",
-			want:    lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew},
-			subject: "Keep ripgrep with brew", inChoices: `tools = ["ripgrep", "zoxide"]`,
+			installed: []string{"sk"}, ask: "skim",
+			want:    lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew},
+			subject: "Keep sk with brew", inChoices: `tools = ["sk", "zoxide"]`,
 		},
 		"mise's own config asks for it, and Homebrew only knows it": {
 			config: "svu = \"3.4.4\"\n", ask: "svu",
@@ -151,27 +151,27 @@ func TestAddToolKeepsAToolWithTheInstallerThatHoldsIt(t *testing.T) {
 			copies: []lodge.SecondCopy{{Tool: "usage", Installer: lodge.Mise, Name: "usage", Version: "latest"}},
 		},
 		"both hold an everyday tool, so Homebrew keeps it": {
-			installed: []string{"ripgrep"}, config: "ripgrep = \"14\"\n", ask: "ripgrep",
-			want:    lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew},
-			subject: "Keep ripgrep with brew", inChoices: "[installer]\nripgrep = \"brew\"",
-			copies: []lodge.SecondCopy{{Tool: "ripgrep", Installer: lodge.Mise, Name: "ripgrep", Version: "14"}},
+			installed: []string{"sk"}, config: "sk = \"14\"\n", ask: "sk",
+			want:    lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew},
+			subject: "Keep sk with brew", inChoices: "[installer]\nsk = \"brew\"",
+			copies: []lodge.SecondCopy{{Tool: "sk", Installer: lodge.Mise, Name: "sk", Version: "14"}},
 		},
 		"both hold a language, so mise keeps it": {
-			installed: []string{"go"}, config: "go = \"1.27\"\n", ask: "go",
-			want:    lodge.SetupTool{Name: "go", Package: "go", Installer: lodge.Mise, Version: "1.27"},
-			subject: "Keep go 1.27 with mise", inChoices: "[versions]\ngo = \"1.27\"",
+			installed: []string{"deno"}, config: "deno = \"1.27\"\n", ask: "deno",
+			want:    lodge.SetupTool{Name: "deno", Package: "deno", Installer: lodge.Mise, Version: "1.27"},
+			subject: "Keep deno 1.27 with mise", inChoices: "[versions]\ndeno = \"1.27\"",
 			copies: []lodge.SecondCopy{
-				{Tool: "go", Installer: lodge.Mise, Name: "go", Version: "1.27"},
-				{Tool: "go", Installer: lodge.Brew, Name: "go"},
+				{Tool: "deno", Installer: lodge.Mise, Name: "deno", Version: "1.27"},
+				{Tool: "deno", Installer: lodge.Brew, Name: "deno"},
 			},
 		},
 		"the person's installer wins when both hold it": {
-			installed: []string{"ripgrep"}, config: "ripgrep = \"14\"\n", ask: "rg", opts: lodge.AddOptions{With: lodge.Mise},
-			want:    lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Mise, Version: "14"},
-			subject: "Keep ripgrep 14 with mise", inChoices: "[installer]\nripgrep = \"mise\"",
+			installed: []string{"sk"}, config: "sk = \"14\"\n", ask: "skim", opts: lodge.AddOptions{With: lodge.Mise},
+			want:    lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Mise, Version: "14"},
+			subject: "Keep sk 14 with mise", inChoices: "[installer]\nsk = \"mise\"",
 			copies: []lodge.SecondCopy{
-				{Tool: "ripgrep", Installer: lodge.Mise, Name: "ripgrep", Version: "14"},
-				{Tool: "ripgrep", Installer: lodge.Brew, Name: "ripgrep"},
+				{Tool: "sk", Installer: lodge.Mise, Name: "sk", Version: "14"},
+				{Tool: "sk", Installer: lodge.Brew, Name: "sk"},
 			},
 		},
 		"a catalog tool that Homebrew installed": {
@@ -291,20 +291,20 @@ func TestAddToolRefusesWhatItCannotKeep(t *testing.T) {
 		want      string
 	}{
 		"nobody holds it": {
-			ask: "jq", notHere: &lodge.NotInstalledError{Tool: "jq"},
-			want: "jq is not on this computer: Homebrew has not installed it, and ~/.config/mise/config.toml does not ask for it",
+			ask: "htop", notHere: &lodge.NotInstalledError{Tool: "htop"},
+			want: "htop is not on this computer: Homebrew has not installed it, and ~/.config/mise/config.toml does not ask for it",
 		},
 		"Homebrew knows it and has not installed it": {
-			installed: []string{"jq"}, ask: "ripgrep", notHere: &lodge.NotInstalledError{Tool: "ripgrep"},
-			want: "ripgrep is not on this computer",
+			installed: []string{"htop"}, ask: "sk", notHere: &lodge.NotInstalledError{Tool: "sk"},
+			want: "sk is not on this computer",
 		},
 		"the installer the person named does not hold it": {
 			config: "svu = \"3\"\n", ask: "svu", opts: lodge.AddOptions{With: lodge.Brew},
 			notHere: &lodge.NotInstalledError{Tool: "svu", With: lodge.Brew}, want: "Homebrew has not installed svu on this computer",
 		},
 		"mise's config does not ask for it": {
-			installed: []string{"ripgrep"}, ask: "ripgrep", opts: lodge.AddOptions{With: lodge.Mise},
-			notHere: &lodge.NotInstalledError{Tool: "ripgrep", With: lodge.Mise}, want: "~/.config/mise/config.toml does not ask for ripgrep",
+			installed: []string{"sk"}, ask: "sk", opts: lodge.AddOptions{With: lodge.Mise},
+			notHere: &lodge.NotInstalledError{Tool: "sk", With: lodge.Mise}, want: "~/.config/mise/config.toml does not ask for sk",
 		},
 		"the setup has it": {
 			installed: []string{"zoxide"}, ask: "zoxide", noChange: true, want: "zoxide is already in your setup",
@@ -326,7 +326,7 @@ func TestAddToolRefusesWhatItCannotKeep(t *testing.T) {
 			config: "python = [\"3.12\", \"3.13\"]\n", ask: "python", want: "in a way that is not one version",
 		},
 		"not an installer": {
-			installed: []string{"ripgrep"}, ask: "ripgrep", opts: lodge.AddOptions{With: "apt"}, want: `"apt" is not an installer`,
+			installed: []string{"sk"}, ask: "sk", opts: lodge.AddOptions{With: "apt"}, want: `"apt" is not an installer`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -364,13 +364,13 @@ func TestAddToolInstallsNothingNew(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t, "zoxide")
 	h.write(misesOwn, "[tools]\nsvu = \"3.4.4\"\n")
-	c := h.client(brewInstalled("ripgrep"))
+	c := h.client(brewInstalled("sk"))
 
-	if _, err := c.AddTool(ctx, "ripgrep", lodge.AddOptions{}); err != nil {
-		t.Fatalf("AddTool ripgrep: %v", err)
+	if _, err := c.AddTool(ctx, "sk", lodge.AddOptions{}); err != nil {
+		t.Fatalf("AddTool sk: %v", err)
 	}
 	installs := h.installs()
-	mustContain(t, "the installers' record", installs, `brew "ripgrep"`)
+	mustContain(t, "the installers' record", installs, `brew "sk"`)
 	mustContain(t, "the installers' record", installs, "--no-upgrade")
 	if n := strings.Count(installs, "brew bundle"); n != 1 {
 		t.Fatalf("the install script called Homebrew %d times, want 1:\n%s", n, installs)
@@ -385,16 +385,16 @@ func TestAddToolInstallsNothingNew(t *testing.T) {
 // reports the change and the copies, and writes nothing.
 func TestADryRunOfAToolKeptChangesNothing(t *testing.T) {
 	h := setUp(t, "zoxide")
-	h.write(misesOwn, "[tools]\nripgrep = \"14\"\n")
+	h.write(misesOwn, "[tools]\nsk = \"14\"\n")
 	before := h.everything()
-	dry := h.clientWith(func(o *lodge.Options) { o.DryRun = true }, brewInstalled("ripgrep"))
+	dry := h.clientWith(func(o *lodge.Options) { o.DryRun = true }, brewInstalled("sk"))
 
-	res, err := dry.AddTool(t.Context(), "rg", lodge.AddOptions{})
-	mustBeDry(t, "AddTool", res, err, "Keep ripgrep with brew", ".config/lodge/Brewfile", lodge.InstallScript)
-	if want := (lodge.SetupTool{Name: "ripgrep", Package: "ripgrep", Installer: lodge.Brew}); res.Tool == nil || *res.Tool != want {
+	res, err := dry.AddTool(t.Context(), "skim", lodge.AddOptions{})
+	mustBeDry(t, "AddTool", res, err, "Keep sk with brew", ".config/lodge/Brewfile", lodge.InstallScript)
+	if want := (lodge.SetupTool{Name: "sk", Package: "sk", Installer: lodge.Brew}); res.Tool == nil || *res.Tool != want {
 		t.Fatalf("Tool = %+v, want %+v", res.Tool, want)
 	}
-	if want := []lodge.SecondCopy{{Tool: "ripgrep", Installer: lodge.Mise, Name: "ripgrep", Version: "14"}}; !slices.Equal(res.Copies, want) {
+	if want := []lodge.SecondCopy{{Tool: "sk", Installer: lodge.Mise, Name: "sk", Version: "14"}}; !slices.Equal(res.Copies, want) {
 		t.Fatalf("Copies = %+v, want %+v", res.Copies, want)
 	}
 	if after := h.everything(); after != before {
@@ -408,8 +408,8 @@ func TestAKeptToolReachesTheSecondComputer(t *testing.T) {
 	ctx := t.Context()
 	a := setUp(t, "zoxide")
 	a.write(misesOwn, "[tools]\nsvu = \"3.4.4\"\n")
-	c := a.client(brewInstalled("ripgrep"))
-	for _, tool := range []string{"ripgrep", "svu"} {
+	c := a.client(brewInstalled("sk"))
+	for _, tool := range []string{"sk", "svu"} {
 		if _, err := c.AddTool(ctx, tool, lodge.AddOptions{}); err != nil {
 			t.Fatalf("AddTool %s: %v", tool, err)
 		}
@@ -420,7 +420,7 @@ func TestAKeptToolReachesTheSecondComputer(t *testing.T) {
 		t.Fatalf("Setup on the second computer: %v", err)
 	}
 	installs := b.installs()
-	mustContain(t, "the second computer's installs", installs, `brew "ripgrep"`)
+	mustContain(t, "the second computer's installs", installs, `brew "sk"`)
 	mustContain(t, "the second computer's installs", installs, `svu = "3.4.4"`)
 	if b.exists(misesOwn) {
 		t.Fatal("the second computer got mise's own config, which is not in the setup")

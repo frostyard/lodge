@@ -1,0 +1,4 @@
+name = "tmux"
+about = "Several terminals in one window, which stay open"
+package = "tmux"
+installer = "brew"
