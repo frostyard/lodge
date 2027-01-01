@@ -11,7 +11,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md) and the
 [command spec](../specs/lodge-command.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2026-12-31:** the engine and 11 commands are built. The catalog
+**State on 2026-12-31:** the engine and 12 commands are built. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -37,8 +37,8 @@ lodge window ──┘        │             └─► install script ─► br
 | Path | State | What it is |
 | --- | --- | --- |
 | `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
-| `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines and Git settings, the two sets of Git settings, and the install script, built into the program |
-| `cmd/lodge/` | built; 11 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
+| `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
+| `cmd/lodge/` | built; 12 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
 | `internal/repocheck/` | built | Tests about the repository: module path, no `kit` package, every make target `.PHONY`, every engine test names its home |
 | `internal/testhome/` | built | What the tests of the engine and of the command share: the real chezmoi, stand-ins for Homebrew and mise, and a snapshot of a temporary home |
@@ -182,6 +182,7 @@ name = "atuin"
 about = "Search all your shell history"
 package = "atuin"
 installer = "brew"
+group = "shell"
 keys = ["Ctrl+R"]
 starter = true
 ```
@@ -198,15 +199,37 @@ Any other Homebrew or mise tool can still be installed. It comes without
 settings.
 
 All 26 tools of the table are built: `delta` is the entry `git-delta`, the
-formula's own name. `starter` is not built: `lodge setup` takes the tools
-it is given. `keys` states the keys that a tool's lines
+formula's own name. `lodge catalog` lists them by group and marks the ones
+of the setup.
+
+**The starter.** `lodge setup --starter` starts a new setup with the 10
+tools of the middle column and with both Git sets on; `--tools` adds more
+([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
+It is a way to start, not a state: the setup holds plain choices, and
+nothing records where they came from. `lodge setup` without the flag still
+starts with the tools it is given. The window is to offer the same set with
+its switches on.
+
+`keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
 for Atuin. An entry with shell lines has an
 `order`, and `shell.bash` loads the lines lowest first: mise, then Starship
 (10), fzf (30), direnv (40), Atuin (80) and zoxide (90). The order is what
 gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
 prompt hook last. Atuin loads with `--disable-up-arrow`, so the Up key
-stays Bash's. Starship gets no settings file yet.
+stays Bash's.
+
+**A tool's settings file.** An entry can name one file that Lodge writes to
+`~/.config/lodge/` while the tool is in the setup (ADR-0015). Starship has
+one, `starship.toml`: a prompt of one line with the folder, the Git branch
+and status, the time of a long command, the folder's language and a mark
+that turns red after an error. It uses no symbol that needs a patched font.
+Lodge does not write `~/.config/starship.toml`, where Starship looks by
+itself: that path is the person's. Starship's shell lines set
+`STARSHIP_CONFIG` to Lodge's file only when the person has no file of their
+own there and has not set the variable. To change the prompt, a person
+writes `~/.config/starship.toml`, and `lodge add` keeps it
+([spec](../specs/setup-repo.md#rules), rules 57 to 60).
 
 **Git settings.** `~/.config/lodge/gitconfig` holds four kinds of lines, in
 one order ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)):
@@ -258,7 +281,8 @@ does. It runs only when asked, and a dry run starts no shell.
 
 | Command | What it does |
 | --- | --- |
-| `lodge setup [repo]` | Start a new setup, or bring yours to this machine |
+| `lodge setup [repo]` | Start a new setup, or bring yours to this machine. `--starter` starts with Lodge's starter tools and Git settings |
+| `lodge catalog` | List the catalog's tools by group, and mark the ones of the setup |
 | `lodge status` | Show what is different on this computer |
 | `lodge install <tool>` | Choose the installer, save it, install it. `--with` and `--version` override |
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
@@ -267,16 +291,26 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
 | `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
 | `lodge undo` | Reverse the last change |
-| `lodge apply` | Bring this computer in line with the setup, such as after an install that failed |
+| `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All eleven are built; the [command spec](../specs/lodge-command.md) is their
+All twelve are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
 `add` and `remove` take a tool or a file. A name with a `/`, or one that
 starts with `.` or `~`, is a file; a bare name is a tool, so a file in the
 working directory is `./name`.
+
+**After a new release of Lodge.** The files that Lodge writes follow from
+the choices and from the catalog inside the program, so a new release can
+write them differently: new lines for a tool, or a settings file that did
+not exist. `lodge status` lists such files, and `lodge apply` writes them
+again as one change before it applies (ADR-0015;
+[spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
+same on a second computer. `lodge undo` does not take that change back,
+because the choices did not change. Lodge does not record which release
+wrote the files, so two computers should run the same release.
 
 Each change is one local commit. Only `lodge sync` pushes, because the repo
 may be public. For the same reason, Lodge puts no secret that it can find
@@ -657,6 +691,22 @@ Homebrew 7.0.25, mise 2026.12.23, and from Homebrew: delta 0.26.3 and gh
 | There, with `delta` on the `PATH` and the answer sent at once, `git add -p` did not end within 120 seconds, and was stopped. The output starts with two questions to the terminal (`OSC 10` and `OSC 11`). With the answer sent after 3 seconds, delta's documented `interactive.diffFilter = delta --color-only` gave the same output as Lodge's line, and status 0 | Same, 1 run each. Not run: delta's documented line with the answer sent at once |
 | Each of 111 rules, broken on purpose in a copy of the code, made a test fail: 66 in the engine's code (what `SetGit` stores and refuses, what `Git` returns, the order of the Git file, the reader of Git's format, the rules for a tool's Git file, the two switches in `.lodge.toml` and in a sync, undo, a Homebrew alias), 20 in the files that ship (the guards of `gh` and `git-delta`, what a set may hold, an alias that Git ignores or cannot run, a missing entry) and 25 in the command (each flag, the two words, the text, the two documents) | `/tmp` copies of `cmd`, `lodge`, `internal` and `tests`, `go test` on the tests of this slice, 1 run each |
 
+The eighth slice added the starter, a tool's settings file, the refresh of
+Lodge's files and `lodge catalog`. Observed on 2026-12-31, same machine, on
+the branch `phase-2-starter` from commit `3721346`, in throwaway homes, with
+Git 2.53.0, chezmoi 2.75.1, Homebrew 7.0.25, Bash 5.3.15 and Starship
+1.28.1 from Homebrew:
+
+| Observed | How |
+| --- | --- |
+| Starship read `~/.config/starship.toml`; with `STARSHIP_CONFIG` set to another file it read that file instead; it did not read `$XDG_CONFIG_HOME/starship.toml`; with `STARSHIP_CONFIG` set to a file that did not exist it printed its default prompt, no message, and status 0; and a settings file with a key it does not know gave a `WARN` line before the prompt | `starship prompt` in a scratch home with `env -i`, 1 run each |
+| The real Starship printed a prompt from Lodge's settings file with no output on standard error, with a green `>` after status 0 and a red one after status 1 | `TestStarshipTakesLodgesPromptSettings`, with only Homebrew's folder, `/usr/bin` and `/bin` on the `PATH` and `LODGE_TEST_REAL_TOOLS=require` |
+| `lodge setup --starter --dry-run` named 10 tools and changed nothing. `lodge setup --starter` with the real Homebrew made the one commit `Start the setup`; `.lodge.toml` held the 10 tools and `aliases = true`, `defaults = true`; `~/.config/lodge/` held `Brewfile`, `gitconfig`, `shell.bash` and `starship.toml`; `brew bundle` found all 10 formulae installed | The built binary of the working tree, 1 run each |
+| There, a real `bash -i` had `STARSHIP_CONFIG` set to Lodge's file and the prompt `~ >`; `git config alias.st` gave `status` and `init.defaultBranch` gave `main`. With an own `~/.config/starship.toml`, the variable was unset in a new shell and Starship used the own file. `lodge add ~/.config/starship.toml` kept that file, and `lodge check` found nothing, with Ctrl+R for Atuin and Ctrl+T and Alt+C for fzf | Same home, 1 run each |
+| `lodge catalog` listed 26 tools in 5 groups without a setup, and marked 10 with a setup | Same, 1 run each |
+| The 4 tests with the real programs of the sixth and seventh slices passed with Starship's new shell lines: the keys, no clash between the tools, the title and the exit status, and the installers' names. The prompt marks came 6 times without Lodge's lines and 0 times with them, as before | `go test` with `LODGE_TEST_REAL_TOOLS=require`, 1 run |
+| Each of 104 rules, broken on purpose in a copy of the code, made a test fail: 62 in the engine's code (the checks of a catalog entry's group and settings file, the starter's tools and Git sets and its refusals, which files are outdated, when the files are written again and when that stops, the dry run's list, undo, the list of the catalog), 19 in the files that ship (which tools are starter tools, a tool's group, what Starship's settings hold, each branch of Starship's shell lines) and 23 in the command (the notes of `lodge catalog`, its text with and without a setup, both documents, `--starter`, the tools a new setup names) | Scratch copies of `cmd`, `lodge`, `internal` and `tests`, `go test` on the tests of this slice, 1 run each; 8 of them a second time after a change to the break itself, which had not compiled |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -666,6 +716,11 @@ above).
 
 **Not checked:**
 
+- Lodge's prompt in a real terminal window, and with another release of
+  Starship than 1.28.1. `lodge setup --starter`, `lodge catalog` and the
+  refresh on the owner's real home: the next `lodge apply` there makes the
+  commit `Write Lodge's files again`, because that setup holds `starship`.
+- Two computers with different releases of Lodge on one setup.
 - The real `gh` as Git's credential helper: the test and the runs above use
   a stand-in. `lodge git` on the owner's real home.
 - The Git settings with a Git older than 2.53.0. Read in Git's release
@@ -723,7 +778,8 @@ above).
   [ADR-0011](../adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md),
   [ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md),
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md),
-  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md),
+  [ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)
 - Contracts: [setup repo spec](../specs/setup-repo.md),
   [command spec](../specs/lodge-command.md)
 - Built in: [roadmap](../plans/roadmap.md), Phases 1 to 4

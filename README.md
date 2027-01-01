@@ -11,7 +11,8 @@ Lodge is a command, and later a window, for people on Linux who want their termi
 
 Built:
 
-- **Add a tool in one step.** `lodge install starship` puts the tool in your setup, with its shell lines, and installs it. `lodge install htop` works for anything else that Homebrew or mise has. [Spec: the command](docs/specs/lodge-command.md)
+- **Start with a working terminal.** `lodge setup --starter` starts your setup with 10 tools, a prompt, 16 short Git commands and 7 common Git defaults. `lodge catalog` lists every tool that Lodge knows, by group. [Design: the catalog](docs/design/overview.md#the-catalog)
+- **Add a tool in one step.** `lodge install starship` puts the tool in your setup, with its shell lines and a prompt that needs no special font, and installs it. `lodge install htop` works for anything else that Homebrew or mise has. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
 - **Git set up with two switches.** `lodge git --aliases on --defaults on` adds 16 short Git commands, such as `git st` and `git lg`, and 7 common defaults. `gh` and `delta` bring their Git settings when you install them, and a line of your own in `~/.gitconfig` still wins. [Design: the catalog](docs/design/overview.md#the-catalog)
@@ -23,7 +24,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A starter setup**, and settings files for tools such as Starship. Today the catalog's 26 tools come with a description, 5 with shell lines and 2 with Git settings. [Design: the catalog](docs/design/overview.md#the-catalog)
+- **`brew` and `mise` that point to Lodge**, so a tool goes to the installer that Lodge chose for it. [Design: pointing brew and mise the right way](docs/design/overview.md#pointing-brew-and-mise-the-right-way)
 - **A window**, for the same things without a terminal. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
@@ -39,8 +40,10 @@ The result is `build/lodge`. It needs [chezmoi](https://www.chezmoi.io/) and Git
 ## Use
 
 ```sh
-build/lodge setup --dry-run        # see what a new setup would write
-build/lodge setup --tools starship,fzf,zoxide   # start a setup in ~/.local/share/chezmoi
+build/lodge catalog                # the tools that Lodge knows, by group
+build/lodge setup --starter --dry-run   # see what a new setup would write
+build/lodge setup --starter        # start a setup in ~/.local/share/chezmoi, with the starter tools
+build/lodge setup --tools starship,fzf,zoxide   # or start one with the tools you name
 build/lodge install htop           # any Homebrew or mise tool
 build/lodge git --aliases on --defaults on   # short Git commands and common defaults
 build/lodge install node --version 22
