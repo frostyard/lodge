@@ -109,3 +109,77 @@ func TestCheckErrorsSayWhatToDo(t *testing.T) {
 		t.Errorf("the error for the tools' own shell is %q, want no advice", got)
 	}
 }
+
+// TestCheckTextNamesLodgesOwnLines: the text names the part of the shell
+// file that belongs to no tool as Lodge's.
+func TestCheckTextNamesLodgesOwnLines(t *testing.T) {
+	text := func(rep *sdk.ShellReport) string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := writeCheck(&out, rep); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	for name, tc := range map[string]struct {
+		rep  *sdk.ShellReport
+		want string
+	}{
+		"nothing found": {
+			&sdk.ShellReport{Compared: true, Tools: []string{"fzf", "zoxide", sdk.OwnLines}},
+			"Your shell has everything that the tools of your setup set up: fzf and zoxide.\n" +
+				"It has Lodge's `brew` and `mise`, which stop an install that belongs to the other installer.\n",
+		},
+		"nothing found, and no tool with lines": {
+			&sdk.ShellReport{Compared: true, Tools: []string{sdk.OwnLines}},
+			"No tool of your setup adds lines to your shell.\n" +
+				"It has Lodge's `brew` and `mise`, which stop an install that belongs to the other installer.\n",
+		},
+		"a dry run": {
+			&sdk.ShellReport{DryRun: true, Tools: []string{"fzf", sdk.OwnLines}},
+			"Dry run: no shell was started.\n" +
+				"Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n" +
+				"The tools with lines for your shell: fzf.\n" +
+				"Lodge's own lines for `brew` and `mise` are part of the comparison.\n",
+		},
+		"a dry run, and no tool with lines": {
+			&sdk.ShellReport{DryRun: true, Tools: []string{sdk.OwnLines}},
+			"Dry run: no shell was started.\n" +
+				"Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n" +
+				"No tool of your setup adds lines to your shell.\n" +
+				"Lodge's own lines for `brew` and `mise` are part of the comparison.\n",
+		},
+		"your own function, and one that is gone": {
+			&sdk.ShellReport{Compared: true, Tools: []string{"fzf", sdk.OwnLines}, Clashes: []sdk.Clash{
+				{Tool: sdk.OwnLines, Kind: sdk.KindFunction, Name: "mise", Lodge: "mise () { }", YoursKind: sdk.KindFunction, Yours: "mise () { mine }"},
+				{Tool: sdk.OwnLines, Kind: sdk.KindFunction, Name: "brew", Lodge: "brew () { }"},
+			}},
+			"Lodge compared a Bash that has only the lines of your setup's tools with one that reads your startup files.\n" +
+				"\n" +
+				"Your shell has these another way than the tool set them up:\n" +
+				"  mise  your function, not Lodge's function\n" +
+				"  brew  nothing, where Lodge set up a function\n" +
+				"Your lines come after Lodge's, so yours is the one in use. Change your line if you want the tool's.\n",
+		},
+		"nothing of Lodge's own lines": {
+			&sdk.ShellReport{Compared: true, Tools: []string{"fzf", sdk.OwnLines}, Dropped: []string{"fzf", sdk.OwnLines}, Inactive: []string{sdk.OwnLines}},
+			"Lodge compared a Bash that has only the lines of your setup's tools with one that reads your startup files.\n" +
+				"\n" +
+				"Your shell has nothing of fzf and Lodge's own lines for `brew` and `mise`.\n" +
+				"A line of yours takes away what Lodge's lines set up, or your startup files do not get to Lodge's line.\n" +
+				"\n" +
+				"The lines of Lodge's own lines for `brew` and `mise` add nothing to a new shell.\n" +
+				"Either the shell does not find the program, or something before Lodge's lines sets the tool up already.\n" +
+				"`lodge status` shows whether an install is waiting.\n",
+		},
+	} {
+		if got := text(tc.rep); got != tc.want {
+			t.Errorf("%s: the text is\n%s\nwant\n%s", name, got, tc.want)
+		}
+	}
+	// The document keeps the engine's name for the part.
+	doc := checkDocument(&sdk.ShellReport{Tools: []string{"fzf", sdk.OwnLines}, Dropped: []string{sdk.OwnLines}})
+	if doc.Tools[1] != "lodge" || doc.Dropped[0] != "lodge" {
+		t.Errorf("the document names Lodge's own lines %q and %q, want lodge", doc.Tools[1], doc.Dropped[0])
+	}
+}

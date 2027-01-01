@@ -32,7 +32,8 @@ const (
 type ShellReport struct {
 	// Tools are the parts of Lodge's shell lines, in the order they load:
 	// "mise" when mise installs a tool of the setup, then each tool that
-	// has shell lines.
+	// has shell lines, then OwnLines, Lodge's own lines for `brew` and
+	// `mise`.
 	Tools []string
 	// Keys are the keys that the catalog says those tools bind. Check
 	// reads them from the catalog, not from a shell.
@@ -53,8 +54,7 @@ type ShellReport struct {
 	// the person's shell does not run.
 	LostHooks []LostHook
 	// Compared is true when Check started the two shells and compared
-	// them. It is false for a dry run, for a setup without shell lines and
-	// with NotLoaded.
+	// them. It is false for a dry run and with NotLoaded.
 	Compared bool
 	// DryRun is true when Check was asked to start no shell.
 	DryRun bool
@@ -178,9 +178,6 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	rep := &ShellReport{DryRun: c.dryRun, Keys: boundKeys(steps)}
 	for _, step := range steps {
 		rep.Tools = append(rep.Tools, step.name)
-	}
-	if len(steps) == 0 {
-		return rep, nil
 	}
 
 	// The file on this computer is the one the person's shell loads. When
