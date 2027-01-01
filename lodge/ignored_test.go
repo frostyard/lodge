@@ -75,19 +75,127 @@ func TestSyncLeavesAnIgnoredFileInTheRepo(t *testing.T) {
 			if diverged {
 				checked(t)(b.Install(ctx, "bat", lodge.InstallOptions{}))
 			}
-			b.ignore("/" + path)
+			b.ignore("/" + path + "\n*.bak")
 			b.repoWrite(path, backupContents)
+			b.repoWrite(".notes.bak", backupContents)
 			before := gitIn(t, remote, "show-ref")
-			b.refusesIgnored(path, func(c *lodge.Client) (*lodge.Result, error) { return c.Sync(ctx, lodge.SyncOptions{}) })
+			sync := func(c *lodge.Client) (*lodge.Result, error) { return c.Sync(ctx, lodge.SyncOptions{}) }
+			b.refusesIgnored(path, sync)
 			if gitIn(t, remote, "show-ref") != before {
 				t.Fatal("the refused sync changed the remote")
 			}
 			b.moveIgnored(path)
+			const backup = repoLodgeDir + "/shell.bash.bak"
+			b.repoWrite(backup, backupContents)
+			if diverged {
+				b.refusesIgnored(backup, sync)
+				if err := os.Remove(filepath.Join(b.source, backup)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				checked(t)(sync(b.dry()))
+			}
 			b.mustSync()
-			if b.read(file) != a.read(file) || b.read("moved-backup") != backupContents {
-				t.Fatal("sync did not receive the file safely after the move")
+			if !diverged && b.repoRead(backup) != backupContents {
+				t.Fatal("a fast-forward lost an ignored file it did not replace")
+			}
+			if b.read(file) != a.read(file) || b.read("moved-backup") != backupContents || b.repoRead(".notes.bak") != backupContents {
+				t.Fatal("sync did not receive the file and keep the backups")
 			}
 		})
+	}
+}
+
+func TestSyncReceivesIntoAShallowClone(t *testing.T) {
+	ctx := t.Context()
+	a := setUp(t)
+	checked(t)(a.Install(ctx, "jq", lodge.InstallOptions{}))
+	remote := emptyRepo(t)
+	checked(t)(a.Sync(ctx, lodge.SyncOptions{To: remote}))
+	b := newHome(t)
+	checked(t)(b.Setup(ctx, lodge.SetupOptions{From: remote}))
+	if err := os.RemoveAll(b.source); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, b.dir, "clone", "--quiet", "--depth=1", "file://"+remote, b.source)
+	if got := b.git("rev-parse", "--is-shallow-repository"); got != "true" {
+		t.Fatalf("the receiving setup is not shallow: %q", got)
+	}
+
+	const file = ".new-config"
+	a.write(file, "kept after the shallow clone\n")
+	checked(t)(a.AddFile(ctx, file))
+	path := a.git("diff", "--name-only", "HEAD^", "HEAD")
+	a.mustSync()
+	before, refs := b.everything(), b.refs()
+	res, err := b.dry().Sync(ctx, lodge.SyncOptions{})
+	if err != nil || !res.DryRun || !res.Sync.Behind {
+		t.Fatalf("dry run of Sync into a shallow clone: %+v, %v", res, err)
+	}
+	if b.everything() != before || b.refs() != refs {
+		t.Fatal("the dry run changed the shallow clone or home")
+	}
+	b.ignore("/" + path)
+	b.repoWrite(path, backupContents)
+	b.refusesIgnored(path, func(c *lodge.Client) (*lodge.Result, error) { return c.Sync(ctx, lodge.SyncOptions{}) })
+	b.moveIgnored(path)
+	b.mustSync()
+	if b.read(file) != a.read(file) {
+		t.Fatal("Sync did not apply the change to the home of the shallow clone")
+	}
+}
+
+func TestGeneratedFilesThatGitIgnoresDoNotBlockChanges(t *testing.T) {
+	ctx := t.Context()
+	h := newHome(t)
+	h.write(".config/git/ignore", "Brewfile\nlodge.toml\n*.conf\nstarship.toml\n")
+	checked(t)(h.Setup(ctx, lodge.SetupOptions{}))
+	for _, change := range []func(*lodge.Client) (*lodge.Result, error){
+		func(c *lodge.Client) (*lodge.Result, error) {
+			return c.Install(ctx, "starship", lodge.InstallOptions{})
+		},
+		func(c *lodge.Client) (*lodge.Result, error) { return c.Install(ctx, "jq", lodge.InstallOptions{}) },
+		func(c *lodge.Client) (*lodge.Result, error) { return c.Undo(ctx) },
+	} {
+		before := h.everything()
+		checked(t)(change(h.dry()))
+		if h.everything() != before {
+			t.Fatal("the dry run with ignored generated files changed something")
+		}
+		checked(t)(change(h.Client))
+	}
+	if !h.exists(".config/lodge/starship.toml") || strings.Contains(h.read(".config/lodge/Brewfile"), `brew "jq"`) {
+		t.Fatal("Undo did not restore Lodge's generated files from before installing jq")
+	}
+	path := repoLodgeDir + "/starship.toml"
+	h.repoWrite(path, "# outdated starship settings\n")
+	before := h.everything()
+	checked(t)(h.dry().Apply(ctx))
+	if h.everything() != before {
+		t.Fatal("the dry run refreshed an ignored generated file")
+	}
+	checked(t)(h.Apply(ctx))
+	if strings.Contains(h.repoRead(path), "outdated starship settings") || h.repoRead(path) != h.read(".config/lodge/starship.toml") {
+		t.Fatal("Apply did not refresh the ignored starship settings")
+	}
+}
+
+func TestSyncReplacesAnIgnoredGeneratedFile(t *testing.T) {
+	ctx := t.Context()
+	a, b, _ := twoComputers(t)
+	const path = repoLodgeDir + "/starship.toml"
+	b.write(".config/git/ignore", "starship.toml\n")
+	b.repoWrite(path, "# outdated starship settings\n")
+	checked(t)(a.Install(ctx, "starship", lodge.InstallOptions{}))
+	a.mustSync()
+	before, refs := b.everything(), b.refs()
+	checked(t)(b.dry().Sync(ctx, lodge.SyncOptions{}))
+	if b.everything() != before || b.refs() != refs {
+		t.Fatal("the dry run with an ignored generated file changed something")
+	}
+	b.mustSync()
+	if b.repoRead(path) != a.repoRead(path) || b.read(".config/lodge/starship.toml") != a.read(".config/lodge/starship.toml") {
+		t.Fatal("Sync did not replace the ignored generated file")
 	}
 }
 
@@ -95,12 +203,18 @@ func TestSyncWithAnIgnoredFileStillRecognizesUnrelatedHistory(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
 	other := setUp(t, "bat")
+	const target = ".other-config"
+	other.write(target, "a file of the other setup\n")
+	checked(t)(other.AddFile(ctx, target))
+	collision := other.git("diff", "--name-only", "HEAD^", "HEAD")
 	remote := emptyRepo(t)
 	checked(t)(other.Sync(ctx, lodge.SyncOptions{To: remote}))
 
 	const path = ".notes.swp"
-	h.ignore("/" + path)
+	h.ignore("/" + path + "\n/" + collision)
 	h.repoWrite(path, backupContents)
+	h.repoWrite(collision, backupContents)
+	checked(t)(h.Apply(ctx))
 	before, refs := h.everything(), h.refs()
 	there := gitIn(t, remote, "show-ref")
 	opts := lodge.SyncOptions{To: remote}
@@ -111,7 +225,7 @@ func TestSyncWithAnIgnoredFileStillRecognizesUnrelatedHistory(t *testing.T) {
 	if _, err := h.Sync(ctx, opts); err == nil || err.Error() != "the repo at "+remote+" holds something other than this setup" {
 		t.Errorf("Sync to an unrelated repo: %v, want the unrelated setup refusal", err)
 	}
-	if h.everything() != before || h.refs() != refs || h.repoRead(path) != backupContents || gitIn(t, remote, "show-ref") != there {
+	if h.everything() != before || h.refs() != refs || h.repoRead(path) != backupContents || h.repoRead(collision) != backupContents || gitIn(t, remote, "show-ref") != there {
 		t.Fatal("Sync to an unrelated repo changed a home, ignored file or ref")
 	}
 }

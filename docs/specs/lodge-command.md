@@ -459,8 +459,9 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       is not clean. The status document has them in `outdated`.
     - With no file in the way, `apply` updates outdated files from another
       release as one change, names that change, and `status` is clean. An
-      ignored path in the way stops it, also with `--dry-run` ([setup repo
-      spec](setup-repo.md#derived-artifacts), rule 73).
+      ignored personal path in the way stops it, also with `--dry-run`.
+      Lodge's generated paths are outside this check ([setup repo spec](setup-repo.md#derived-artifacts),
+      rule 73).
 
     (`TestAPersonStartsWithTheStarter`,
     `TestFilesOfAnotherReleaseAreWrittenAgain`,

@@ -804,14 +804,14 @@ has them (rule 50). The
     (ADR-0012, ADR-0023). It asks for the remote branches and reports what
     it would send. When the other repo's last commit is not in the history
     here, it sets `Sync.Behind` and checks for folders in the way in a
-    temporary checkout. With no shared history, a real `Sync` refuses the
-    other repo; a dry run still reports `Sync.Behind`. This is the same with
-    or without an ignored file that is not in the way. The dry run adds no
-    remote. Both the dry run and real `Sync` fetch incoming changes with the
-    setup repo's Git settings, including `core.sshCommand`. Every Git call
-    that talks to the other repo runs
-    with `GIT_TERMINAL_PROMPT=0` (`TestADryRunOfASyncChangesNothing`,
+    temporary checkout. The ignored-path check looks for collisions in the
+    incoming tree (rule 73). With no shared history, a real `Sync` refuses
+    the other repo; a dry run still reports `Sync.Behind`. The dry run adds
+    no remote. Both the dry run and real `Sync` fetch incoming changes
+    with the setup repo's Git settings, including `core.sshCommand`. Every
+    Git call that talks to the other repo runs with `GIT_TERMINAL_PROMPT=0` (`TestADryRunOfASyncChangesNothing`,
     `TestSyncUsesTheSetupReposSSHCommandForIncomingChanges`,
+    `TestSyncReceivesIntoAShallowClone`,
     `TestSyncWithAnIgnoredFileStillRecognizesUnrelatedHistory`,
     `TestSyncNeverLetsGitAsk`).
 44. **`Status` lists the commits that are not sent** (ADR-0012), from the
@@ -1080,11 +1080,12 @@ has them (rule 50). The
     give it. `Status.Outdated` lists those files, and `Status` is then not
     clean. `Apply`, and `Setup` before it applies, write them again and
     commit that as `Write Lodge's files again`, of kind `refresh`; the
-    result names the commit. They make no commit when nothing is outdated.
-    They stop before the repo changes when the repo has a change that is
-    not committed, and, without `ReplaceExisting`, when a file is in the way
-    (rules 5 and 6). An ignored setup-repo file in the way also stops the
-    refresh (rule 73). A dry run reports the subject and the files, and
+    result names the commit. They make no commit when nothing is outdated
+    or when only ignored generated files are refreshed. They stop before
+    the repo changes when it has an uncommitted change, or when a file is in
+    the way and `ReplaceExisting` is not set (rules 5 and 6). An ignored
+    personal path in the setup repo can also stop the refresh (rule 73).
+    A dry run reports the subject and the files, and
     `install script` when an install list is among them. `Undo` does not
     reverse the commit (rule 9). A setup that `Setup` brings from a repo
     gets this Lodge's files in the same way
@@ -1253,19 +1254,29 @@ has them (rule 50). The
     `TestHistoryHasTheChangesOfAnotherComputer`,
     `TestChezmoiSettingsThatDoNotFitStopLodge`).
 
-73. **A change stops when an ignored path would be overwritten or removed
-    in the standard setup layout.** Before regenerating Lodge's files,
-    receiving changes, undoing, keeping a file, saving edits or forgetting
-    a file, Lodge checks for ignored paths in the way. A refusal names the
-    path relative to the setup repo and asks the person to move it out of
-    the repo and try again. The refusal comes before writing setup files,
-    commits or tracking refs. A dry run gives the same refusal.
+73. **A change checks for ignored personal paths in the way.** Before
+    regenerating Lodge's files, receiving changes, undoing, keeping a file,
+    saving edits or forgetting a file, Lodge checks Git-ignored, untracked
+    paths in the standard setup layout. The exact paths of Lodge's generated
+    files are outside the check, including the catalog's settings files.
+    Other ignored paths in the same directory, such as editor backups, are
+    still checked. Incoming `Sync` checks for paths at, above or below an
+    incoming tree entry. When the changes have to be combined, it also
+    checks for paths that regenerating Lodge's files would touch. A
+    fast-forward does not stop for an ignored backup in Lodge's source
+    directory if it does not collide with the incoming tree.
+
+    A refusal names the path relative to the setup repo and asks the person
+    to move it out of the repo and try again. It comes before writing setup
+    files, commits or tracking refs. A dry run gives the same refusal.
     `ReplaceExisting` is not an override. If a file has an unsaved edit
     and its source copy is ignored, `Save` stops without saving any file.
     Ignored files elsewhere in the repo do not block the change
     (`TestApplyLeavesAnIgnoredBackupInTheRepo`,
     `TestSyncLeavesAnIgnoredFileInTheRepo`,
     `TestUndoLeavesAnIgnoredFileInTheRepo`,
+    `TestGeneratedFilesThatGitIgnoresDoNotBlockChanges`,
+    `TestSyncReplacesAnIgnoredGeneratedFile`,
     `TestChoiceChangesAndSetupLeaveAnIgnoredBackupInTheRepo`,
     `TestAddLeavesAnIgnoredRemoveEntryInTheRepo`,
     `TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo`).

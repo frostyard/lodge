@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -194,24 +193,8 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		if _, _, _, err := look.sourceTargets(ctx); err != nil {
 			return nil, err
 		}
-		head, err := c.gitSource(ctx, nil, "rev-parse", "HEAD")
-		if err != nil {
+		if err := c.checkIgnoredIncoming(ctx, look, cat, there); err != nil {
 			return nil, err
-		}
-		here := strings.TrimSpace(head)
-		base, err := look.gitSource(ctx, nil, "merge-base", here, there)
-		if err == nil {
-			base = strings.TrimSpace(base)
-			if err := c.checkIgnoredGit(ctx, look, base != here, base, there); err != nil {
-				return nil, err
-			}
-		} else {
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-				return nil, err
-			}
-			// No common ancestor means there is no incoming change to check.
-			// Leave the refusal to real Sync; the preview still reports Behind.
 		}
 	}
 	if len(unsent) > 0 {
@@ -335,7 +318,7 @@ func (c *Client) receive(ctx context.Context, cat catalog, ours Choices, base, t
 		return err
 	}
 	if len(ahead) == 0 {
-		if _, err := c.gitSource(ctx, nil, "merge", "--quiet", "--ff-only", "--no-overwrite-ignore", theirs); err != nil {
+		if _, err := c.gitSource(ctx, nil, "merge", "--quiet", "--ff-only", theirs); err != nil {
 			return err
 		}
 	} else {
@@ -369,7 +352,7 @@ func (c *Client) receive(ctx context.Context, cat catalog, ours Choices, base, t
 func (c *Client) combine(ctx context.Context, cat catalog, merged Choices, theirs string, res *Result) error {
 	env := c.identityEnv(ctx)
 	_, mergeErr := c.gitSource(ctx, env, "-c", "commit.gpgsign=false",
-		"merge", "--quiet", "--no-ff", "--no-commit", "--no-overwrite-ignore", theirs)
+		"merge", "--quiet", "--no-ff", "--no-commit", theirs)
 	if _, err := c.gitSource(ctx, nil, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); err != nil {
 		// Git did not start a merge, so there is nothing to take back.
 		if mergeErr == nil {

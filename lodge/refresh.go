@@ -69,7 +69,7 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 	if err != nil || len(stale) == 0 {
 		return err
 	}
-	if err := c.checkIgnoredGenerated(ctx); err != nil {
+	if err := c.checkIgnoredGenerated(ctx, cat); err != nil {
 		return err
 	}
 	if c.dryRun {

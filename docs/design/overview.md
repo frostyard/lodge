@@ -432,8 +432,9 @@ and a switch in `.lodge.toml`.
    unless the person allows replacement. Lodge copies each such file to
    `~/.local/share/lodge/backups/` first. Later: for a Lodge file that was
    edited by hand, offer to move the edit into the person's own file.
-   If a Git-ignored path is in the way of a setup repo write or removal,
-   Lodge asks the person to move it out of the repo instead ([setup repo
+   If a Git-ignored personal path is in the way of a setup repo write or
+   removal, Lodge asks the person to move it out of the repo. The check
+   leaves out the paths of Lodge's generated files ([setup repo
    spec](../specs/setup-repo.md#derived-artifacts), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.

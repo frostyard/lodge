@@ -223,7 +223,7 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	if err := c.checkGenerated(choices, cat); err != nil {
 		return nil, err
 	}
-	if err := c.checkIgnoredGenerated(ctx); err != nil {
+	if err := c.checkIgnoredGenerated(ctx, cat); err != nil {
 		return nil, err
 	}
 	if c.dryRun {
@@ -327,7 +327,7 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := c.checkIgnoredGit(ctx, c, true, "HEAD", "HEAD^"); err != nil {
+	if err := c.checkIgnoredUndo(ctx, cat); err != nil {
 		return nil, err
 	}
 	res := &Result{Subject: undoSubject(last)}
