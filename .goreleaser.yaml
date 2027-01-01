@@ -21,8 +21,8 @@ git:
     - dev
 
 snapshot:
-  # A static version that needs no earlier tag.
-  version_template: "{{ .ShortCommit }}-snapshot"
+  # No tag needed; Debian package versions must start with a digit.
+  version_template: "0.0.0-{{ .ShortCommit }}-snapshot"
 
 gomod:
   proxy: false
