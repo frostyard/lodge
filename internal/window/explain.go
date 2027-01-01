@@ -18,11 +18,14 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 	// unless the sending failed.
 	received := synced && len(res.Sync.Received) > 0 && !res.DryRun && !errors.As(err, &send)
 	saved := res != nil && !synced && res.Commit != "" && !res.DryRun
-	text = err.Error()
-	// A program's failure starts with the program's name, as it is typed.
+	text = sentence(err.Error())
+	// These start with a name as it is typed, a program's or a tool's:
+	// it keeps its small letter.
 	var command *lodge.CommandError
-	if !errors.As(err, &command) {
-		text = sentence(text)
+	var unknown *lodge.UnknownToolError
+	var notHere *lodge.NotInstalledError
+	if errors.As(err, &command) || errors.As(err, &unknown) || errors.As(err, &notHere) {
+		text = stop(err.Error())
 	}
 	switch {
 	case received:
@@ -33,9 +36,7 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 	var conflict *lodge.ConflictError
 	var secret *lodge.SecretFileError
 	var config *lodge.ConfigError
-	var unknown *lodge.UnknownToolError
 	var missing *lodge.MissingProgramError
-	var notHere *lodge.NotInstalledError
 	var diverged *lodge.DivergedError
 	switch {
 	case errors.Is(err, lodge.ErrLocked):
@@ -89,10 +90,17 @@ func sentence(s string) string {
 	if r[0] >= 'a' && r[0] <= 'z' {
 		r[0] -= 'a' - 'A'
 	}
-	switch r[len(r)-1] {
-	case '.', '!', '?', ':', '\n':
-	default:
-		r = append(r, '.')
+	return stop(string(r))
+}
+
+// stop ends s with a full stop, unless it ends a sentence already.
+func stop(s string) string {
+	if s == "" {
+		return s
 	}
-	return string(r)
+	switch s[len(s)-1] {
+	case '.', '!', '?', ':', '\n':
+		return s
+	}
+	return s + "."
 }

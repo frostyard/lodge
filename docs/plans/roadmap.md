@@ -210,9 +210,10 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
   ([ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md);
   [window spec](../specs/lodge-window.md)).
 - Package the window as a `.deb`, published like Snow Manager's.
-- **State on 2027-01-01:** the program `lodge-window`, the shell and Home
-  are built: Home starts or brings a setup, saves, applies and syncs. The
-  other four pages and the package are not.
+- **State on 2027-01-01:** the program `lodge-window`, the shell, Home
+  and Tools are built: Home starts or brings a setup, saves, applies and
+  syncs; Tools installs, removes and keeps a tool. The other three pages
+  and the package are not.
 - **Done when:** everything in Phase 2 can be done without a terminal, and the
   same choices made in the window and the command produce the same files.
 

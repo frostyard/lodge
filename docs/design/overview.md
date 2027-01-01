@@ -14,7 +14,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 Order of work: [roadmap](../plans/roadmap.md).
 
 **State on 2027-01-01:** the engine and 12 commands are built, and the
-window has its shell and its Home page, with the actions of Home. The catalog
+window has its shell and the pages Home and Tools. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -462,7 +462,7 @@ package as the command, so it can do nothing the command cannot
 | Page | State | What is there |
 | --- | --- | --- |
 | Home | built | What is different on this computer, with a choice for each |
-| Tools | intent | The catalog, with switches, and who installs each tool |
+| Tools | built | The catalog, with switches, and who installs each tool |
 | Shell and Git | intent | Options, and a list of every key and alias with its owner |
 | Your files | intent | Files the person owns, with edits waiting to be saved |
 | History | intent | Each change, with undo for the latest |
@@ -473,6 +473,12 @@ each list of `Status` that has an entry, with a button for each that a call
 brings in line: save, apply, sync, and write the files again. On a computer
 without a setup it starts one or brings one from a Git repo. Lodge writes
 over a file only after a question that lists the files.
+
+**Tools** shows the catalog by group, with a switch for each tool: on
+installs it, off takes it out of the setup. Under the catalog are the
+setup's tools from outside it, a form that installs any tool by the name
+Homebrew or mise has for it, and the tools that this computer has outside
+the setup, each with a button that keeps it.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the

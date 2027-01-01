@@ -162,3 +162,76 @@ func resultLines(home string, res *lodge.Result) []string {
 	}
 	return lines
 }
+
+// toolName writes a tool's name, with the name the person asked for when
+// Homebrew knows the tool by another.
+func toolName(t *lodge.SetupTool, asked string) string {
+	if asked != "" && asked != t.Name {
+		return fmt.Sprintf("%s (Homebrew's name for %s)", t.Name, asked)
+	}
+	return t.Name
+}
+
+// atVersion says which version mise installs, or nothing.
+func atVersion(t *lodge.SetupTool) string {
+	if t.Version == "" {
+		return ""
+	}
+	return ", at version " + t.Version
+}
+
+// installSaid says what an install did. asked is the name the person
+// chose or typed.
+func installSaid(asked string) func(*lodge.Result) string {
+	return func(res *lodge.Result) string {
+		t := res.Tool
+		if t == nil {
+			return "Installed " + asked + "."
+		}
+		if res.DryRun {
+			return fmt.Sprintf("Would put %s in your setup. %s would install it%s.", toolName(t, asked), installerName(t.Installer), atVersion(t))
+		}
+		return fmt.Sprintf("%s is in your setup. %s installs it%s.", toolName(t, asked), installerName(t.Installer), atVersion(t))
+	}
+}
+
+// keepSaid says what keeping a tool of this computer did, and names the
+// copies that the setup does not use.
+func keepSaid(asked string) func(*lodge.Result) string {
+	return func(res *lodge.Result) string {
+		t := res.Tool
+		if t == nil {
+			return "Kept " + asked + "."
+		}
+		said := fmt.Sprintf("%s is in your setup. %s keeps installing it%s.", toolName(t, asked), installerName(t.Installer), atVersion(t))
+		if res.DryRun {
+			said = fmt.Sprintf("Would keep %s in your setup, with %s%s.", toolName(t, asked), installerName(t.Installer), atVersion(t))
+		}
+		for _, c := range res.Copies {
+			said += " " + copyLine(c, t.Installer) + " " + copyAdvice(c)
+		}
+		return said
+	}
+}
+
+// uninstallCommand is what uninstalls a tool: Lodge never does.
+func uninstallCommand(t *lodge.SetupTool) string {
+	if t.Installer == lodge.Mise {
+		return "mise uninstall --all " + t.Package
+	}
+	return "brew uninstall " + t.Package
+}
+
+// removeSaid says what taking a tool out of the setup did.
+func removeSaid(asked string) func(*lodge.Result) string {
+	return func(res *lodge.Result) string {
+		t := res.Tool
+		if t == nil {
+			return "Removed " + asked + " from your setup."
+		}
+		if res.DryRun {
+			return fmt.Sprintf("Would take %s out of your setup. It would stay installed.", t.Name)
+		}
+		return fmt.Sprintf("Removed %s from your setup. It is still installed: `%s` in a terminal uninstalls it.", t.Name, uninstallCommand(t))
+	}
+}
