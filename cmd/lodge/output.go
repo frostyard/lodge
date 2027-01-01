@@ -114,7 +114,7 @@ func explain(err error, res *sdk.Result) error {
 	case received:
 		advice = "`lodge apply` tries again, and `lodge sync` then sends your changes"
 	case saved:
-		advice = "`lodge apply` tries again, and `lodge undo` takes the change back"
+		advice = "`lodge apply` tries again. `lodge history` says whether `lodge undo` can reverse the newest change"
 	default:
 		return err
 	}
@@ -215,8 +215,10 @@ func setupHeadline(res *sdk.Result, had bool, from, source string) string {
 
 func applyHeadline(res *sdk.Result) string {
 	switch {
-	case len(res.NotInstalled) > 0:
-		return "This computer has the files of your setup, but not all of its tools."
+	case res.DryRun && (len(res.Unsaved) > 0 || len(res.Missing) > 0):
+		return "This computer would still differ from your setup."
+	case len(res.NotInstalled) > 0 || len(res.Unsaved) > 0 || len(res.Missing) > 0:
+		return "This computer still differs from your setup."
 	case res.DryRun && len(res.Would) == 0:
 		return "This computer is already in line with your setup."
 	case res.DryRun:
@@ -290,9 +292,9 @@ func copyAdvice(c sdk.SecondCopy) string {
 func removeHeadline(res *sdk.Result) string {
 	t := res.Tool
 	if res.DryRun {
-		return fmt.Sprintf("Would take %s out of your setup. It would stay installed.", t.Name)
+		return fmt.Sprintf("Would take %s out of your setup without uninstalling it.", t.Name)
 	}
-	return fmt.Sprintf("Removed %s from your setup. It is still installed: `%s` uninstalls it.", t.Name, uninstallCommand(t))
+	return fmt.Sprintf("Removed %s from your setup. If it is installed, `%s` uninstalls it.", t.Name, uninstallCommand(t))
 }
 
 func addHeadline(res *sdk.Result) string {
@@ -415,10 +417,18 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 		fmt.Fprintf(&b, "Kept a copy of %s at %s\n", inHome(backup.Path), tilde(home, backup.Copy))
 	}
 	if len(res.Unsaved) > 0 {
-		fmt.Fprintf(&b, "Left unchanged, because of edits of yours: %s. `lodge save` keeps them in your setup.\n", inHomeList(res.Unsaved))
+		left := "Left unchanged"
+		if res.DryRun {
+			left = "Would leave unchanged"
+		}
+		fmt.Fprintf(&b, "%s, because of edits of yours: %s. `lodge save` keeps them in your setup.\n", left, inHomeList(res.Unsaved))
 	}
 	if len(res.Missing) > 0 {
-		fmt.Fprintf(&b, "Gone from this computer, and not brought back: %s. `lodge setup --replace` brings back what is gone.\n", inHomeList(res.Missing))
+		missing := "Gone from this computer, and not brought back"
+		if res.DryRun {
+			missing = "Gone from this computer, and would not be brought back"
+		}
+		fmt.Fprintf(&b, "%s: %s. `lodge setup --replace` brings back what is gone.\n", missing, inHomeList(res.Missing))
 	}
 	if len(res.NotInstalled) > 0 {
 		fmt.Fprintf(&b, "Still not installed: %s. The install script ran and did not install %s; what it printed says why. `lodge apply` tries again.\n",
@@ -569,7 +579,7 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	section("On this computer and not in your setup:", keepable,
 		"`lodge add <tool>` keeps one in your setup.")
 	section("Lodge does not take these yet, so they stay outside your setup:", others,
-		"They are formulae from a tap, or mise tools that are named by their backend.")
+		"Lodge does not keep tools by names written with a Homebrew tap or a mise backend.")
 	_, err := io.WriteString(w, b.String())
 	return err
 }

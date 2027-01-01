@@ -7,18 +7,19 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** pre-release. The engine and 13 commands work (`lodge setup`,
+**State:** The engine and 13 commands work (`lodge setup`,
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
 `undo`, `history`, `apply`, `sync`), for
-the 26 tools of the catalog and for any other tool that Homebrew or mise has.
+the 26 tools of the catalog, other formulae from Homebrew core and tools
+from the mise registry.
 The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
 Shell and Git (the Git settings, the check of the shell), Your files
-(keep a file, take one out) and History (the changes, undo for the
-newest) ([window spec](docs/specs/lodge-window.md)). A release builds
-its Debian package
+(keep a file, take one out) and History (the changes, with undo when the
+newest can be undone) ([window spec](docs/specs/lodge-window.md)). A release
+builds its Debian package
 ([ADR-0021](docs/adr/0021-package-the-window-alone-as-a-debian-package.md)).
-Nothing is released. The design is intent until its roadmap phase lands.
+The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
 `GEMINI.md`, `.cursorrules`, and `.github/copilot-instructions.md` are symlinks
@@ -229,7 +230,9 @@ design doc as intent.
   `entryFile.adopted` alone decides what a new setup makes of a person's
   file: the write and the dry run both call it. A UTF-8 byte order mark
   stays before Lodge's entry in either file. No other call takes a line
-  out of a file of the person's.
+  out of a file of the person's. Setup help and the window's setup card
+  warn about the removed line before setup starts; keep those words in
+  line with rule 2 of the [setup repo spec](docs/specs/setup-repo.md#rules).
 - **Lodge reads what the installers hold, and changes none of it**
   ([ADR-0011](docs/adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
   `Client.inventory` asks Homebrew one question and reads
@@ -487,7 +490,7 @@ baseline B17, rules R1 to R12).
 
 ## Releases and dependencies
 
-- **Tag format:** `vMAJOR.MINOR.PATCH`. No tag exists yet.
+- **Tag format:** `vMAJOR.MINOR.PATCH`.
 - **The first tag is v0.8.0, and no tag is lower.** Go's module index holds
   `github.com/frostyard/lodge` v0.1.0 to v0.7.2 from the archived repository
   (`frostyard/lodge-archive`); a lower version would serve that code
@@ -506,9 +509,8 @@ baseline B17, rules R1 to R12).
 - **How a release starts:** `make bump` on `main`. It requires the svu that
   `mise.toml` pins, `main` at the commit of `origin/main`, a passing
   `make verify` and a clean tree; then it makes 1 annotated tag and pushes
-  that tag only. `mise.toml` pins svu 3.4.1, the fleet's. Nobody has run
-  `make bump` yet, so its last two steps, the tag and the push, are checked
-  only as text.
+  that tag only. `mise.toml` pins svu 3.4.1, the fleet's. The repository
+  tests check the tag and push steps as text.
 - **What a tag does:** `.github/workflows/release.yml` runs on a pushed `v*`
   tag: `make tag-check` on the tag's name, checks that `HOMEBREW_TAP_TOKEN`
   and `APT_PUBLISH_TOKEN` are nonempty, `make ci` on the tagged source,
@@ -522,10 +524,10 @@ baseline B17, rules R1 to R12).
   ([ADR-0022](docs/adr/0022-request-apt-publication-for-the-window.md)). A request
   is not a publication. There is no rolling `dev` prerelease and no
   release notes from `changelog.d/` yet.
-- **Release secrets:** `HOMEBREW_TAP_TOKEN` is not known to be available.
-  The release-config run of pull request 15 used `GORELEASER_KEY`. The
-  maintainer confirmed sharing `APT_PUBLISH_TOKEN` with Lodge; its rights
-  have not been tested.
+- **Release secrets:** As of 2027-01-01, availability of `HOMEBREW_TAP_TOKEN`
+  has not been confirmed. The release-config run of pull request 15 used
+  `GORELEASER_KEY`. The maintainer confirmed sharing `APT_PUBLISH_TOKEN`
+  with Lodge; its rights have not been tested in the release workflow.
 - **The release configuration is checked by a workflow, not by `make ci`.**
   `.github/workflows/release-config.yml` runs `goreleaser check` and builds
   a snapshot when a pull request changes `.goreleaser.yaml` or one of the
@@ -559,8 +561,6 @@ baseline B17, rules R1 to R12).
   - The 3 vendored core files (see **Vendored files**), each pinned by core
     commit and sha256 in `checkVendored()` of
     [`scripts/check-template.mjs`](scripts/check-template.mjs).
-- **Who uses this repository:** nobody yet. No package, cask or image
-  installs Lodge.
 
 ## Documentation rules
 

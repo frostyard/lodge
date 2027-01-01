@@ -34,8 +34,8 @@ type InstalledTool struct {
 	// for Homebrew, and for an entry of mise's config that is not one
 	// version.
 	Version string
-	// Keepable is false for a name that AddTool does not take: a formula
-	// from a tap, or a mise tool that is named by its backend.
+	// Keepable is false for names that AddTool does not take, such as
+	// formula names written with a tap and tool names with a mise backend.
 	Keepable bool
 }
 
@@ -280,7 +280,7 @@ type AddOptions struct {
 	With string
 }
 
-// AddTool puts a tool that is on this computer already in the setup,
+// AddTool puts a tool held by an installer on this computer in the setup,
 // commits the change and applies it. The tool stays with the installer
 // that holds it: Homebrew when it installed the formula, mise when its own
 // config asks for the tool, at the version that config asks for
@@ -288,8 +288,8 @@ type AddOptions struct {
 // Install.
 //
 // AddTool returns a *NotInstalledError when no installer holds the tool,
-// and ErrNoChange when the setup has it. It installs nothing new, and it
-// leaves Homebrew's copy and mise's own config as they are:
+// and ErrNoChange when the setup has it. It leaves Homebrew's copy and
+// mise's own config as they are:
 // Result.Copies lists what the setup then does not use.
 func (c *Client) AddTool(ctx context.Context, name string, opts AddOptions) (*Result, error) {
 	var copies []SecondCopy
@@ -299,7 +299,7 @@ func (c *Client) AddTool(ctx context.Context, name string, opts AddOptions) (*Re
 		case opts.With != "" && opts.With != Brew && opts.With != Mise:
 			return "", none, fmt.Errorf("%q is not an installer: use %q or %q", opts.With, Brew, Mise)
 		case strings.ContainsAny(name, ":/") && !strings.ContainsAny(name, " \t"):
-			return "", none, fmt.Errorf("%s is a formula from a tap or a mise tool that is named by its backend, and Lodge does not take those yet", name)
+			return "", none, fmt.Errorf("%q is not a bare tool name; Lodge does not take names written that way", name)
 		case !toolName.MatchString(name):
 			return "", none, fmt.Errorf("%q is not a tool name", name)
 		}

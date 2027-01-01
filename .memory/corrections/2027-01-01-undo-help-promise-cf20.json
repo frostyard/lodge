@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "help and documentation",
+  "correction": "Do not promise that undo reverses every change. Say that history tells whether Lodge reverses the newest change, and keep the allowed kinds and exceptions in the undo help.",
+  "evidence": "Frostyard readiness review 1197 and build brief 1198: lodge undo refused after lodge save, contrary to the root help and README on 9d5a28b9.",
+  "promoted_to": "tests/e2e/cli_test.go"
+}

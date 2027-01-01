@@ -40,7 +40,7 @@ Languages
   * node  The Node.js runtime  from mise
 
 ` + "`lodge install <tool>` puts a tool in your setup, and `lodge remove <tool>` takes one out.\n" +
-		"Any other tool that Homebrew or mise has can be installed too; it comes without settings.\n"
+		"You can also install formulae from Homebrew core or tools from the mise registry without Lodge's settings.\n"
 	if out.String() != want {
 		t.Fatalf("the catalog prints\n%s\nwant\n%s", out.String(), want)
 	}

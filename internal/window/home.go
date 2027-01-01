@@ -168,7 +168,7 @@ func extras(st *lodge.Status) []difference {
 		Note:  "You can keep these from the Tools page. Lodge may install a tool when you keep it."})
 	add(difference{ID: "not-taken", Icon: "dialog-information", Items: others,
 		Title: "Lodge does not take these yet, so they stay outside your setup",
-		Note:  "They are formulae from a tap, or mise tools that are named by their backend."})
+		Note:  "Lodge does not keep tools by names written with a Homebrew tap or a mise backend."})
 	return out
 }
 

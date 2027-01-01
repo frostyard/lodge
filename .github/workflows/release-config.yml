@@ -103,7 +103,7 @@ jobs:
             done
             # dpkg-deb lists a path as ./usr/bin/... .
             files=$(dpkg-deb -c "$deb" | awk '{print $NF}' | sed 's|^\./||; s|^/||')
-            for file in usr/bin/lodge-window usr/share/applications/org.frostyard.Lodge.desktop usr/share/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg usr/share/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg; do
+            for file in usr/bin/lodge-window usr/share/doc/frostyard-lodge-window/copyright usr/share/applications/org.frostyard.Lodge.desktop usr/share/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg usr/share/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg; do
               printf '%s\n' "$files" | grep -qxF -- "$file" || { echo "::error::$deb has no $file"; dpkg-deb -c "$deb"; exit 1; }
             done
             # The package holds the window only: the command has no package (ADR-0018).

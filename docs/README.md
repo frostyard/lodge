@@ -45,6 +45,7 @@ Docs are split by the question they answer:
 
 - [After you create a repository from this template](new-repository.md) — the
   admin steps; the [roadmap](plans/roadmap.md) records which are done here
+- [Stopping with Lodge](stopping-with-lodge.md) — disconnect Lodge from your shell and Git without losing your edits
 
 ### Design
 

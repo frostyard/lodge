@@ -20,8 +20,8 @@ setup has. A catalog tool comes with its settings: lines for your shell,
 the keys it binds, Git settings, or a settings file.
 
 "starter" marks the tools that "lodge setup --starter" puts in a new setup.
-Any other tool that Homebrew or mise has can be installed too, without
-settings. "lodge catalog" changes nothing.`,
+You can also install formulae from Homebrew core or tools from the mise registry
+without Lodge's settings. "lodge catalog" changes nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
@@ -121,7 +121,7 @@ func writeCatalog(w io.Writer, tools []sdk.CatalogTool, has bool) error {
 		fmt.Fprintf(&b, "`lodge setup --starter` starts a setup with the %s marked starter and Lodge's Git settings.\n", count(starter, "tool"))
 		b.WriteString("`lodge setup --tools <tool>,<tool>` starts one with the tools you name.\n")
 	}
-	b.WriteString("Any other tool that Homebrew or mise has can be installed too; it comes without settings.\n")
+	b.WriteString("You can also install formulae from Homebrew core or tools from the mise registry without Lodge's settings.\n")
 	_, err := io.WriteString(w, b.String())
 	return err
 }

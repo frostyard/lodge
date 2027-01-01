@@ -44,7 +44,8 @@ func newSetupCmd() *cobra.Command {
 		Use:   "setup [repo]",
 		Short: "Start a new setup, or bring yours to this computer",
 		Long: `Start a new setup on this computer, or bring the setup at the Git URL or
-path "repo" to it.
+path "repo" to it. Lodge can run code from a setup repo, so bring only a
+setup you wrote or got from someone you trust.
 
 A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
@@ -52,13 +53,16 @@ defaults, which "lodge git" shows.
 
 A new setup needs ~/.bashrc and ~/.gitconfig to be absent or regular files
 that Lodge can read and write. It stops before making changes if either
-path is a link, even with --replace. Lodge adds its entries after any
-UTF-8 byte order mark and removes Snow Manager's setup line from ~/.bashrc.
-It keeps a copy of each file before it changes it.
+path is a link, even with --replace. Lodge backs up existing files before
+changing them and adds its entries after any UTF-8 byte order mark. Lodge
+removes the line in ~/.bashrc that loads Snow's terminal tools.
+A tool switched on only in Snow Manager no longer gets set up when Bash
+starts. The backup still has the line.
 
-On a computer that has a setup, "lodge setup" applies it again. A file that
-is in the way stops the setup; --replace lets Lodge write over it, and Lodge
-keeps a copy first.`,
+On a computer that has a setup, "lodge setup" applies it again. If a file
+can be replaced, --replace lets Lodge write over it after keeping a copy.
+If a folder is in the way, move it and try again; --replace cannot override
+that refusal.`,
 		Example: `  lodge setup --starter
   lodge setup --starter --tools node,jq
   lodge setup --tools bat,zoxide
@@ -86,7 +90,7 @@ keeps a copy first.`,
 	}
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
 	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
-	cmd.Flags().BoolVar(&replace, "replace", false, "write over files that are in the way; Lodge keeps a copy of each")
+	cmd.Flags().BoolVar(&replace, "replace", false, "back up and replace files that are in the way, not folders")
 	return withNoScan(cmd)
 }
 
@@ -127,9 +131,11 @@ func newInstallCmd() *cobra.Command {
 		Short: "Put a tool in your setup and install it",
 		Long: `Put a tool in your setup, and install it.
 
-A tool from Lodge's catalog comes with its settings. Any other tool that
-Homebrew or mise has works too, without settings: Lodge asks them for the
-name. Homebrew installs everyday tools and mise installs languages.
+A tool from Lodge's catalog comes with its settings. Outside the catalog,
+use a bare Homebrew formula name or a name from the mise registry. Lodge
+does not take Homebrew casks, formula names written with a tap (such as
+owner/tap/name), or mise backend names.
+Lodge does not supply settings for tools outside the catalog.
 
 With --with you name the installer yourself, and Lodge remembers it. For a
 tool that is already in your setup, --with and --version change how it is
@@ -190,16 +196,14 @@ func newAddCmd() *cobra.Command {
 	var opts sdk.AddOptions
 	cmd := &cobra.Command{
 		Use:   "add <tool or file>",
-		Short: "Keep in your setup a tool or a file that is already here",
-		Long: `Keep in your setup something that is already on this computer, so the next
-computer gets it.
+		Short: "Keep a tool or file in your setup",
+		Long: `Keep a tool or file of yours in your setup, so the next computer gets it.
 
 A tool stays with the installer that holds it: Homebrew when it installed
 the tool, mise when ~/.config/mise/config.toml asks for it, at the version
 that file asks for. When both hold it, Homebrew keeps an everyday tool and
-mise a language; --with chooses. Lodge installs nothing new, and it leaves
-the other copy as it is. "lodge status" lists the tools that are on this
-computer and not in your setup.
+mise a language; --with chooses. For tools outside your setup, "lodge status"
+lists Homebrew formulae installed on request and tools requested by mise's config.
 
 A name with a "/", or one that starts with "." or "~", is a settings file
 of yours, such as ~/.config/starship.toml. Afterwards "lodge save" records
@@ -207,7 +211,7 @@ the edits you make to it. Lodge does not keep a file that usually holds a
 secret, such as an SSH private key or a saved login, or one in which it
 finds a secret: a setup repo can be public.
 
-For a tool that is not installed yet, use "lodge install".`,
+For a tool that neither installer holds, use "lodge install".`,
 		Example: `  lodge add ripgrep
   lodge add bat --with mise
   lodge add ~/.config/starship.toml
@@ -235,7 +239,7 @@ For a tool that is not installed yet, use "lodge install".`,
 				return failure(err, nil)
 			}
 			if _, statErr := os.Lstat(file); statErr != nil && isQualifiedTool(asked) {
-				return failure(fmt.Errorf("there is no file at %s, and Lodge does not yet take a formula from a tap or a mise tool that is named by its backend", asked), nil)
+				return failure(fmt.Errorf("there is no file at %s, and Lodge does not take formula names written with a tap or tool names written with a mise backend", asked), nil)
 			}
 			res, err := c.AddFile(cmd.Context(), file)
 			return finish(cmd, c, res, err, addHeadline)
@@ -299,12 +303,17 @@ token: a setup repo can be public.`,
 func newUndoCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "undo",
-		Short: "Reverse the last change",
-		Long: `Reverse the last install, removal or undo, as a new commit in your setup
-repo. A second "lodge undo" brings the change back.
+		Short: "Reverse the newest change if Lodge can undo it",
+		Long: `Reverse the newest change if it installed, kept or removed a tool, kept or
+forgot a file, changed the Git settings, or was itself an undo. Undo makes
+one new commit in your setup repo. A second "lodge undo" brings the change back.
 
-Undo does not uninstall a tool, and it does not take back "lodge save":
-that would write over your own file with its older content.`,
+Undo does not uninstall a tool. It leaves "lodge save" alone rather than
+write over your own file with its older content. It does not reverse a
+sync that joined two computers' changes, the start of the setup, Lodge
+writing its own files again, or a commit you made by hand.
+
+"lodge history" says whether the newest change can be undone.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
@@ -350,11 +359,12 @@ them, and send the changes that this computer made.
 
 The first time, --to names the Git repo that keeps your setup: an empty repo
 that you made for it. A setup that "lodge setup <repo>" brought has one
-already.
+already. If the remote has no branches, Lodge sends the whole setup, even
+if it had sent it there before.
 
 When this computer and the repo both have changes, Lodge puts them
-together. It stops, and changes nothing, when both changed the same thing in
-two ways.
+together. It stops if both changed the same thing in two ways, or if a
+folder is in the way of applying the incoming setup.
 
 Anyone who can read that Git repo can read the files in your setup. Lodge
 scans the files it sends for secrets first, and stops when it finds one.
