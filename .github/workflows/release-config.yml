@@ -80,3 +80,37 @@ jobs:
           tar -xzf dist/lodge_linux_amd64.tar.gz -C "$RUNNER_TEMP" lodge
           "$RUNNER_TEMP/lodge" --version | grep -F 'goreleaser' || { echo "::error::the built lodge does not say that GoReleaser built it"; exit 1; }
           cat "$cask"
+          # The archive holds the command only (ADR-0021).
+          if tar -tzf dist/lodge_linux_amd64.tar.gz | grep -F 'lodge-window'; then
+            echo "::error::the archive holds the window"; exit 1
+          fi
+      - name: Check the window's package
+        if: env.HAS_GORELEASER_KEY == 'true'
+        run: |
+          set -eu
+          for arch in amd64 arm64; do
+            set -- dist/frostyard-lodge-window_*_"$arch".deb
+            [ "$#" -eq 1 ] && [ -s "$1" ] || { echo "::error::the snapshot has not 1 package for $arch: $*"; exit 1; }
+            deb=$1
+            [ "$(dpkg-deb -f "$deb" Package)" = frostyard-lodge-window ] || { echo "::error::$deb has another name"; exit 1; }
+            [ "$(dpkg-deb -f "$deb" Architecture)" = "$arch" ] || { echo "::error::$deb has another architecture"; exit 1; }
+            depends=$(dpkg-deb -f "$deb" Depends)
+            for need in 'libc6' 'libgtk-4-1 (>= 4.14)' 'libpangocairo-1.0-0' 'git'; do
+              case ", $depends," in
+                *", $need,"*) ;;
+                *) echo "::error::$deb does not depend on $need: $depends"; exit 1 ;;
+              esac
+            done
+            # dpkg-deb lists a path as ./usr/bin/... .
+            files=$(dpkg-deb -c "$deb" | awk '{print $NF}' | sed 's|^\./||; s|^/||')
+            for file in usr/bin/lodge-window usr/share/applications/org.frostyard.Lodge.desktop usr/share/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg usr/share/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg; do
+              printf '%s\n' "$files" | grep -qxF -- "$file" || { echo "::error::$deb has no $file"; dpkg-deb -c "$deb"; exit 1; }
+            done
+            # The package holds the window only: the command has no package (ADR-0018).
+            if printf '%s\n' "$files" | grep -qxF usr/bin/lodge; then
+              echo "::error::$deb holds the command"; exit 1
+            fi
+            dpkg-deb -I "$deb"
+          done
+          dpkg-deb -x dist/frostyard-lodge-window_*_amd64.deb "$RUNNER_TEMP/window"
+          "$RUNNER_TEMP/window/usr/bin/lodge-window" --version | grep -F 'goreleaser' || { echo "::error::the built window does not say that GoReleaser built it"; exit 1; }

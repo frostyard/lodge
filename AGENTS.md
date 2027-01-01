@@ -15,8 +15,9 @@ The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
 Shell and Git (the Git settings, the check of the shell), Your files
 (keep a file, take one out) and History (the changes, undo for the
-newest) ([window spec](docs/specs/lodge-window.md)). It has no package
-yet.
+newest) ([window spec](docs/specs/lodge-window.md)). A release builds
+its Debian package
+([ADR-0021](docs/adr/0021-package-the-window-alone-as-a-debian-package.md)).
 Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
@@ -118,6 +119,12 @@ design doc as intent.
     (`TestWindowTestsNeverOpenTheRealHome`).
   - MyGo and frostui are bumped together, to the pair that a frostui
     release names in its `go.mod`.
+  - The package holds the window only (ADR-0021): `data/` has its
+    desktop entry and icons. A new file of the package goes into the
+    `nfpms` section of `.goreleaser.yaml`, into the package check of
+    `release-config.yml` and into the window spec's table. The symbolic
+    icon in `data/` is a copy of `internal/window/assets/lodge-symbolic.svg`:
+    change both (`internal/repocheck/package_test.go`).
 - **Every command honours `--dry-run`, `--json` and `--silent`**, which clix
   puts on all of them. A handler gets its client from `newClient`, which
   passes `--dry-run` to the engine, and ends in `finish` or `failure`, which
@@ -401,7 +408,8 @@ destructive operation: `lodge/**`, `cmd/**` and `internal/window/**` are L2
 for that reason, and a new package that writes to a home goes on the list in
 the same PR. The
 release files are L1 (publication): `.svu.yml`, `.goreleaser.yaml` and
-`.github/workflows/release.yml`. The gate requires
+`.github/workflows/release.yml`. The files that the window's package
+installs, `data/**`, are L2 (publication). The gate requires
 schema version 2.
 
 **Vendored files.** `scripts/lib/risk-paths.mjs`,
@@ -453,10 +461,14 @@ baseline B17, rules R1 to R12).
 - **What a tag does:** `.github/workflows/release.yml` runs on a pushed `v*`
   tag: `make tag-check` on the tag's name, `make ci` on the tagged source,
   then GoReleaser Pro (`.goreleaser.yaml`: the linux amd64 and arm64 archives
-  and `checksums.txt`), build-provenance attestation, and a pull request
-  with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask depends on
-  the formulae `chezmoi` and `mise`. There is no Debian package, no rolling
-  `dev` prerelease and no release notes from `changelog.d/` yet.
+  of the command, the window's Debian package `frostyard-lodge-window` for
+  both, and `checksums.txt`), build-provenance attestation, and a pull
+  request with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask
+  depends on the formulae `chezmoi` and `mise`. The command has no Debian
+  package, and the window's is an asset of the GitHub release only:
+  nothing asks `frostyard/apt-publisher` to publish it (ADR-0021). There
+  is no rolling `dev` prerelease and no release notes from `changelog.d/`
+  yet.
 - **What a release needs first, and does not have:** a public repository
   (the cask names the archives by their GitHub address), and the secret
   `HOMEBREW_TAP_TOKEN`, which is not known to be there. The
@@ -468,7 +480,8 @@ baseline B17, rules R1 to R12).
   two release workflows. It publishes nothing and does nothing without the
   key. GoReleaser has 1 exact version pin, in both workflows: change the 3
   lines together. `internal/repocheck/release_test.go` holds the rules of
-  the targets, the configuration and the workflows, and needs no GoReleaser.
+  the targets, the configuration and the workflows, and needs no GoReleaser;
+  `package_test.go` beside it holds the rules of the window's package.
 - **Pass a tag's name to make through the environment**
   (`TAG="$name" make tag-check`), never as an argument: make expands an
   argument before the recipe runs, `$(shell ...)` included.

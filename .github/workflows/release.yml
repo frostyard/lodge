@@ -1,6 +1,7 @@
 # Release workflow (ADR-0018; core ADR-0021: SHA-pinned actions, least
-# privilege). A pushed release tag builds the command with GoReleaser Pro,
-# attests the archives, and proposes the cask to frostyard/homebrew-tap. The
+# privilege). A pushed release tag builds the command and the window with
+# GoReleaser Pro, attests the archives and the window's packages (ADR-0021),
+# and proposes the cask to frostyard/homebrew-tap. The
 # maintainer pushes the tag with `make bump`; agents never tag.
 name: Release
 
@@ -18,7 +19,8 @@ jobs:
     permissions:
       contents: write
       # id-token and attestations let actions/attest-build-provenance sign the
-      # archives with GitHub's Sigstore instance (`gh attestation verify`).
+      # archives and the packages with GitHub's Sigstore instance
+      # (`gh attestation verify`).
       id-token: write
       attestations: write
     steps:
@@ -65,10 +67,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-      # Build provenance binds each archive and checksums.txt to this run, so a
-      # person can prove that a download came from a tag of this repository.
+      # Build provenance binds each archive, each package and checksums.txt to
+      # this run, so a person can prove that a download came from a tag of
+      # this repository. frostyard/apt-publisher refuses a package without
+      # it; nothing here asks it to publish (ADR-0021).
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/checksums.txt
             dist/*.tar.gz
+            dist/*.deb

@@ -25,7 +25,7 @@ Built:
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A window**, for the same things without a terminal. `lodge-window` opens today with its five pages: Home starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; Tools installs and removes tools; Shell and Git sets your Git settings and checks your shell; Your files keeps a settings file of yours; History lists each change and undoes the newest. It has no package yet: build it from the source. [Design: the window](docs/design/overview.md#the-window)
+- **A window**, for the same things without a terminal. `lodge-window` opens today with its five pages: Home starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; Tools installs and removes tools; Shell and Git sets your Git settings and checks your shell; Your files keeps a settings file of yours; History lists each change and undoes the newest. A release will bring it as a Debian package. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
 

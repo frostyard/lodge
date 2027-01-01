@@ -17,7 +17,8 @@ setup or brings one, and has a button for each difference that a call
 brings in line. Tools installs, removes and keeps a tool. Shell and Git
 changes the Git settings and checks the shell. Your files keeps a file
 and takes one out. History lists the changes of the setup and undoes the
-newest. The package is [not built yet](#not-covered-yet).
+newest. A release builds [the package](#the-package); no release exists,
+so nobody has installed one.
 
 ## Interface
 
@@ -32,6 +33,24 @@ newest. The package is [not built yet](#not-covered-yet).
 An option that the program does not know ends it with status 2, before a
 window opens. The app ID is `org.frostyard.Lodge`, and the window's title
 is `Lodge`.
+
+### The package
+
+A release builds the Debian package `frostyard-lodge-window` for amd64 and
+arm64
+([ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)).
+
+| Path | Holds |
+| --- | --- |
+| `/usr/bin/lodge-window` | The program |
+| `/usr/share/applications/org.frostyard.Lodge.desktop` | The desktop entry: it starts `lodge-window`, with the app ID as `Icon` and `StartupWMClass` |
+| `/usr/share/icons/hicolor/scalable/apps/org.frostyard.Lodge.svg` | The icon |
+| `/usr/share/icons/hicolor/symbolic/apps/org.frostyard.Lodge-symbolic.svg` | The symbolic icon: the picture of the window's top bar |
+
+The package depends on `libc6`, `libgtk-4-1 (>= 4.14)`,
+`libpangocairo-1.0-0` and `git`. It does not hold the command, runs no
+script at install time, and names no package for chezmoi, Homebrew or
+mise.
 
 ### The window
 
@@ -293,8 +312,21 @@ Homebrew and mise.
 36. **A dry run changes nothing from any control of History**
     (`TestADryRunOfHistoryChangesNothing`).
 
+37. **The package holds the window only, with its desktop entry and its
+    icon** (ADR-0021). The release builds the window as `make build` does;
+    the desktop entry starts `lodge-window` under the window's app ID; the
+    symbolic icon is the window's own picture
+    (`TestGoreleaserBuildsTheWindowAsMakeDoes`,
+    `TestThePackageHoldsTheWindowOnly`,
+    `TestTheDesktopEntryStartsTheWindowUnderItsAppID`, in
+    `internal/repocheck`; the workflow `release-config.yml` reads the built
+    package).
+
 ## Not covered yet
 
+- The package is not in an APT repository: a release attaches it to the
+  GitHub release (ADR-0021). Not checked: an install of the built package,
+  and the entry and the icon in a desktop's launcher.
 - History undoes the newest change only, as the engine: it takes back no
   older change, and it shows no change's content.
 - A file chooser: the path of a file to keep is typed.
@@ -307,12 +339,12 @@ Homebrew and mise.
 - A setup that is brought from a repo asks Git for it with no terminal:
   a repo that needs a password that no helper or key gives fails, and the
   window shows Git's error.
-- A desktop entry, an icon in the desktop's theme and a package.
 - The window does not show the commands that the engine runs, only the
   install script's output.
 - Not checked: the window in a Wayland session, a start from the
   desktop's launcher, and linux arm64 at run time. No test starts the
-  program with a display; ADR-0020 records one run under Xvfb by hand.
+  program with a display; ADR-0020 and ADR-0021 each record one run under
+  Xvfb by hand.
 
 ## References
 
@@ -322,7 +354,9 @@ Homebrew and mise.
   [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md) (the
   check of the shell),
   [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
-  (the Git settings)
+  (the Git settings),
+  [ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)
+  (the package)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - The command that makes the same calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-window)
