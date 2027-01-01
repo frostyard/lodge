@@ -1,6 +1,6 @@
 # 0021 — Package the window alone, as a Debian package that a release builds
 
-- **Status:** Accepted
+- **Status:** Accepted; point 8 superseded by [0022](0022-request-apt-publication-for-the-window.md)
 - **Date:** 2027-01-01
 
 ## Context
