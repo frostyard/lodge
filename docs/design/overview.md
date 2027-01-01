@@ -454,9 +454,15 @@ package as the command, so it can do nothing the command cannot.
 ### Working with Snow Manager
 
 Snow Manager's "A nicer terminal" covers the same seven shell tools through
-Snow's own snippets (snosi ADR-0064). `lodge setup` removes Snow's line from
-`~/.bashrc`, so nothing loads twice. Later, Snow Manager should notice Lodge
-and link to it instead of showing its own switches.
+Snow's own snippets (snosi ADR-0064). A new `lodge setup` removes Snow's
+line from `~/.bashrc`, so nothing loads twice
+([spec](../specs/setup-repo.md#rules), rule 2). Snow Manager cannot do it
+afterwards: it does not change the startup file of a home that has a
+chezmoi repo. Lodge leaves Snow's links in `~/.config/snow/shell/`, which
+do nothing without the line. It does not look for the line after the
+setup: `lodge status` and `lodge check` say nothing about one that is
+added later. Later, Snow Manager should notice Lodge and link to it
+instead of showing its own switches.
 
 ## Operational notes
 
