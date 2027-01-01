@@ -22,10 +22,23 @@ type forms struct {
 	// syncTo is the address of the Git repo for a setup that syncs with
 	// none yet.
 	syncTo *ui.Signal[string]
+	// toolFilter narrows the Tools page to the tools that hold its words.
+	toolFilter *ui.Signal[string]
+	// tool, toolWith and toolVersion are the form for a tool outside the
+	// catalog: its name, who installs it (an index of installerChoices)
+	// and the version that mise installs.
+	tool, toolVersion *ui.Signal[string]
+	toolWith          *ui.Signal[int]
+	// others says whether the list of the computer's other tools is open.
+	others *ui.Signal[bool]
 }
 
 func newForms() forms {
-	return forms{starter: ui.NewSignal(true), from: ui.NewSignal(""), syncTo: ui.NewSignal("")}
+	return forms{
+		starter: ui.NewSignal(true), from: ui.NewSignal(""), syncTo: ui.NewSignal(""),
+		toolFilter: ui.NewSignal(""), tool: ui.NewSignal(""), toolVersion: ui.NewSignal(""),
+		toolWith: ui.NewSignal(0), others: ui.NewSignal(false),
+	}
 }
 
 // address reads an address that a person typed: without the spaces around

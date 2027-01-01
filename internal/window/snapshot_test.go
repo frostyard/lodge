@@ -80,3 +80,16 @@ func TestOutcomeSnapshot(t *testing.T) {
 	p.settle()
 	picture(t, p, "saved")
 }
+
+// TestToolsSnapshot draws Tools with a tool outside the catalog and tools
+// that only this computer has.
+func TestToolsSnapshot(t *testing.T) {
+	p := newPersonWith(t, Options{Version: "test"}, "LODGE_TEST_BREW_INSTALLED=htop owner/tap/thing")
+	p.setup("bat", "fzf", "starship", "node", "sk")
+	p.look()
+	p.m.shell.Select("tools")
+	picture(t, p, "tools")
+	p.m.forms.others.Set(true)
+	p.m.forms.toolFilter.Set("no such words")
+	picture(t, p, "tools-rest")
+}

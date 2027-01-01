@@ -165,7 +165,7 @@ func extras(st *lodge.Status) []difference {
 	}
 	add(difference{ID: "not-in-setup", Icon: "list-add", Items: keepable,
 		Title: "On this computer and not in your setup",
-		Note:  "Each is installed here, and your other computers do not get it."})
+		Note:  "Each is installed here, and your other computers do not get it. The Tools page keeps one in your setup."})
 	add(difference{ID: "not-taken", Icon: "dialog-information", Items: others,
 		Title: "Lodge does not take these yet, so they stay outside your setup",
 		Note:  "They are formulae from a tap, or mise tools that are named by their backend."})

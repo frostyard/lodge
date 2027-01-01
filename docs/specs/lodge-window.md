@@ -11,10 +11,11 @@ the [setup repo spec](setup-repo.md) says what each call does.
 The wording and the layout of a page are not part of the contract. The
 calls are.
 
-**State on 2027-01-01:** the program, the shell and the Home page are
-built. Home shows what `Status` returns, starts a setup or brings one, and
-has a button for each difference that a call brings in line. The other
-pages and their actions are [not built yet](#not-covered-yet).
+**State on 2027-01-01:** the program, the shell and the pages Home and
+Tools are built. Home shows what `Status` returns, starts a setup or brings
+one, and has a button for each difference that a call brings in line.
+Tools installs, removes and keeps a tool. The other pages and their
+actions are [not built yet](#not-covered-yet).
 
 ## Interface
 
@@ -38,6 +39,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Part | What it shows |
 | --- | --- |
 | Rail | The pages. Home's badge counts the differences |
+| Page without a setup | Every page but Home says that this computer has no setup, with a button to Home |
 | Console | What the install script prints while it runs, and each job's start and end. It opens when a job fails |
 | Message | How the last change ended, above the page and as a toast: what it did, the change in the setup repo, the copies Lodge kept, or the engine's error with the next step. It stays until the person closes it or asks for the next change |
 | Status bar | The running job, or how this computer compares with the setup; at its end, `Dry run` and the setup repo's folder |
@@ -47,13 +49,14 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Look again | Ctrl+R | Asks the engine about this computer again (rule 2) |
 | Command palette | Ctrl+K | Lists the actions and the pages |
 | Console | Ctrl+J | Opens and closes the console |
-| Go to a page | Alt+1 and up | Shows that page |
+| Go to a page | Alt+1 and up | Shows that page: Home, then Tools |
 
 ### The pages
 
 | Page | State | Calls | What is there |
 | --- | --- | --- | --- |
 | Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. On a computer without a setup: the two ways to get one |
+| Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for any tool of Homebrew or mise, and the tools that this computer has outside the setup |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -82,6 +85,22 @@ tool.
 
 An address is what the person typed without the spaces around it, and
 with the home directory for a leading `~`.
+
+Tools' controls, and the call that each makes:
+
+| Control | Where | Call |
+| --- | --- | --- |
+| A tool's switch, on | The catalog | `Install` with the tool's name and no options |
+| A tool's switch, off | The catalog | `Remove` |
+| Remove | A tool of the setup outside the catalog | `Remove` |
+| Install it | The form: a name, who installs it, a version | `Install` with `With` (empty, `Brew` or `Mise`) and `Version` |
+| Keep in your setup | A tool of `Status.NotInSetup` that is `Keepable` | `AddTool` with `With`, the installer that holds the tool |
+
+A catalog tool shows its name, who installs it, whether the starter setup
+has it, what it does, and what it comes with: shell lines, keys, Git
+settings, a settings file. A tool of `Status.NotInstalled` says so. The
+search field narrows the catalog to the tools whose name or description
+holds every word typed; it makes no call.
 
 ## Rules
 
@@ -162,12 +181,35 @@ Homebrew and mise.
     compares the home before and after). A new button that changes
     something goes into that test.
 
+18. **Tools shows the whole catalog by group**, and a switch is on for a
+    tool of the setup, also for one that is not installed
+    (`TestToolsShowsTheCatalogByGroup`,
+    `TestToolsNamesAToolThatIsNotInstalled`). The search field narrows it
+    (`TestTheFilterNarrowsTheCatalog`).
+19. **A switch installs and removes a tool** as `lodge install` and
+    `lodge remove` do; a removal says that the tool stays installed and
+    what uninstalls it (`TestASwitchInstallsAndRemovesATool`, with
+    `sameSetup`).
+20. **The form installs any tool of Homebrew or mise**, with the installer
+    and the version that the person chose, and a name that neither has
+    fails and changes nothing (`TestInstallingAnyOtherTool`, with
+    `sameSetup`; `TestAnUnknownToolSaysSo`).
+21. **A tool of this computer is kept with the installer that holds it**,
+    and a name that `AddTool` does not take has no button
+    (`TestKeepingAToolOfThisComputer`, with `sameSetup`;
+    `TestKeepingAToolStaysWithMise`).
+22. **A page but Home needs a setup**, and says so on a computer without
+    one (`TestToolsNeedsASetup`).
+23. **A dry run changes nothing from any control of Tools**
+    (`TestADryRunOfToolsChangesNothing`).
+
 ## Not covered yet
 
-- The pages Tools, Shell and Git, Your files and History of the
-  [design](../design/overview.md#the-window), and with them: install,
-  remove and keep a tool, the Git settings, keep a file, the check of the
-  shell, and undo.
+- The pages Shell and Git, Your files and History of the
+  [design](../design/overview.md#the-window), and with them: the Git
+  settings, keep a file, the check of the shell, and undo.
+- The window uninstalls no tool, as the engine: a removal names the
+  command that does.
 - `Options.SkipSecretScan`: the window always scans.
 - A setup that is brought from a repo asks Git for it with no terminal:
   a repo that needs a password that no helper or key gives fails, and the

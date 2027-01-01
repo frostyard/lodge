@@ -84,10 +84,14 @@ type page struct {
 	view func(m *Main)
 }
 
+// homeID is the ID of Home, the first page.
+const homeID = "home"
+
 // pages are the rail's pages, in order, with the Alt+number that opens
 // each.
 var pages = []page{
-	{nav: frostui.NavItem{ID: "home", Title: "Home", Icon: "go-home", Shortcut: "Alt+1"}, key: ui.Key1, view: (*Main).homePage},
+	{nav: frostui.NavItem{ID: homeID, Title: "Home", Icon: "go-home", Shortcut: "Alt+1"}, key: ui.Key1, view: (*Main).homePage},
+	{nav: frostui.NavItem{ID: "tools", Title: "Tools", Icon: "applications-utilities", Shortcut: "Alt+2"}, key: ui.Key2, view: (*Main).toolsPage},
 }
 
 // NewMain returns the window's state for eng. post hands work to the UI

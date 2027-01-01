@@ -37,7 +37,9 @@ func newPerson(t *testing.T) *person {
 	return newPersonWith(t, Options{Version: "test"})
 }
 
-func newPersonWith(t *testing.T, opts Options) *person {
+// newPersonWith takes the window's options, and variables for the
+// stand-ins, such as LODGE_TEST_BREW_INSTALLED=htop.
+func newPersonWith(t *testing.T, opts Options, env ...string) *person {
 	t.Helper()
 	root := t.TempDir()
 	p := &person{t: t, home: filepath.Join(root, "home"), log: filepath.Join(root, "installs.log"),
@@ -51,7 +53,7 @@ func newPersonWith(t *testing.T, opts Options) *person {
 	if err := testhome.WriteStandIns(bin); err != nil {
 		t.Fatal(err)
 	}
-	p.env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LC_ALL=C", "LODGE_TEST_LOG=" + p.log}
+	p.env = append([]string{"PATH=" + bin + ":/usr/bin:/bin", "LC_ALL=C", "LODGE_TEST_LOG=" + p.log}, env...)
 	p.eng = p.client(opts.DryRun)
 	p.m = NewMain(p.eng, p.con, p.loop.Post, opts)
 	return p

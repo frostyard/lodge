@@ -14,11 +14,15 @@ type Engine interface {
 	Source() string
 	HasSetup() (bool, error)
 	Status(ctx context.Context) (*lodge.Status, error)
+	CatalogTools(ctx context.Context) ([]lodge.CatalogTool, error)
 
 	Setup(ctx context.Context, opts lodge.SetupOptions) (*lodge.Result, error)
 	Apply(ctx context.Context) (*lodge.Result, error)
 	Save(ctx context.Context) (*lodge.Result, error)
 	Sync(ctx context.Context, opts lodge.SyncOptions) (*lodge.Result, error)
+	Install(ctx context.Context, tool string, opts lodge.InstallOptions) (*lodge.Result, error)
+	AddTool(ctx context.Context, name string, opts lodge.AddOptions) (*lodge.Result, error)
+	Remove(ctx context.Context, tool string) (*lodge.Result, error)
 }
 
 var _ Engine = (*lodge.Client)(nil)
@@ -34,6 +38,9 @@ type snapshot struct {
 	// Status is how this computer differs from the setup; nil without a
 	// setup, and when Err is set.
 	Status *lodge.Status
+	// Catalog are the catalog's tools, each with whether the setup has
+	// it; nil without a setup, and when Err is set.
+	Catalog []lodge.CatalogTool
 	// Err is why the engine gave no answer.
 	Err error
 }
@@ -56,6 +63,11 @@ func load(ctx context.Context, eng Engine) snapshot {
 		snap.Err = err
 		return snap
 	}
-	snap.Status = st
+	tools, err := eng.CatalogTools(ctx)
+	if err != nil {
+		snap.Err = err
+		return snap
+	}
+	snap.Status, snap.Catalog = st, tools
 	return snap
 }
