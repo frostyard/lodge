@@ -850,7 +850,9 @@ has them (rule 50). The
     computer where a program, the terminal's script or util-linux's
     `script` is missing. With `LODGE_TEST_REAL_TOOLS=require` they fail
     there instead. GitHub's CI has none of the programs, so it does not run
-    them.
+    them. They take each program from the `PATH` without the folders of
+    mise's shims, so a program that only a shim provides counts as missing
+    (`TestRealProgramIsNotAShimOfMise`, which needs no program).
 51. **`[git]` has two switches, and each turns on one fixed set**
     ([ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)).
     With `defaults = true` the Git file holds the 7 defaults, and with

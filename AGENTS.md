@@ -209,7 +209,11 @@ design doc as intent.
   ```
 
   `require` makes a missing program a failure. Use Homebrew's `go`: mise's
-  shim for `go` puts mise's tool folders on the `PATH`.
+  shim for `go` puts mise's tool folders on the `PATH`. The tests take each
+  program from `realPath`, the `PATH` without the folders of mise's shims: a
+  shim asks mise, which looks in the home directory, and a test's home is
+  empty. So a program that only a shim provides counts as missing
+  (`TestRealProgramIsNotAShimOfMise`).
 - **Git settings come from two fixed sets and the catalog, and a tool's
   setting does nothing without the tool**
   ([ADR-0014](docs/adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)).

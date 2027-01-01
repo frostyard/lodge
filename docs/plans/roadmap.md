@@ -165,8 +165,19 @@ that can be seen working. Sizes are relative.
   5 tools of the setup with a second copy in mise's own config; the same 2
   mise tools that Lodge does not take; 2 files that the newer Lodge writes
   differently; and 1 change in the setup repo that is not committed, which
-  stops every change of Lodge's until the owner commits or reverts it. The
-  steps that are left are the owner's to run on that computer.
+  stops every change of Lodge's until the owner commits or reverts it.
+  By the end of that day the computer was moved
+  ([design](../design/overview.md#what-the-prototypes-showed)): the setup
+  has 24 tools and 3 files of the owner's, mise's 8 leftover copies are
+  uninstalled, the shortcuts of the table below are in `~/.bashrc`, and
+  `lodge status` says that the computer matches the setup. Left: the new
+  dotfiles repo at a Git host and the first `lodge sync --to`, which wait
+  for the owner's choice of address.
+- [ ] Say in `lodge status` when mise still holds a copy of a tool that the
+  setup takes from Homebrew, after its line left mise's config. Where the
+  shims come before Homebrew on the `PATH`, that copy is the one that
+  starts. On the owner's computer 8 such copies stayed, and `lodge status`
+  listed none.
 - **Done when:** the owner's machine is moved over and `lodge status` comes
   back clean.
 

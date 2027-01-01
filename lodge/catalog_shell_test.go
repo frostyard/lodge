@@ -23,7 +23,8 @@ import (
 // window title and the last exit status.
 //
 // They run on a computer that has the programs on its PATH, as one with a
-// Lodge setup has. On any other they skip. With LODGE_TEST_REAL_TOOLS set
+// Lodge setup has. On any other they skip. A shim of mise does not count as
+// the program (realPath). With LODGE_TEST_REAL_TOOLS set
 // to "require" they fail instead, so that a run that is meant to cover
 // them cannot pass without them:
 //
@@ -38,6 +39,104 @@ func cannotRun(t *testing.T, why string) {
 		t.Fatalf("%s, and %s is \"require\"", why, realToolsEnv)
 	}
 	t.Skipf("%s: this test did not run", why)
+}
+
+// realPath returns this process's PATH without the folders that hold mise's
+// shims. A shim is a link to mise, which looks in the working directory and
+// the home directory for the tool to start. In the empty home of a test it
+// finds none and fails, so a program that only a shim provides counts as
+// missing here.
+func realPath() string {
+	var dirs []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" || holdsShims(dir) {
+			continue
+		}
+		dirs = append(dirs, dir)
+	}
+	return strings.Join(dirs, string(os.PathListSeparator))
+}
+
+// holdsShims reports whether dir holds a link to a program named mise under
+// another name, as the folder of mise's shims does.
+func holdsShims(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink == 0 || entry.Name() == Mise {
+			continue
+		}
+		target, err := os.Readlink(filepath.Join(dir, entry.Name()))
+		if err == nil && filepath.Base(target) == Mise {
+			return true
+		}
+	}
+	return false
+}
+
+// realProgram returns the first program of that name on realPath.
+func realProgram(name string) (string, error) {
+	for _, dir := range filepath.SplitList(realPath()) {
+		path := filepath.Join(dir, name)
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0 {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("%s: %w", name, exec.ErrNotFound)
+}
+
+// TestRealProgramIsNotAShimOfMise holds the rule of realPath with folders
+// of its own: the folder with links to mise under other names is left out,
+// so a program that a later folder holds is found there, and one that only
+// a shim provides is missing. mise's own folder stays.
+func TestRealProgramIsNotAShimOfMise(t *testing.T) {
+	dir := t.TempDir()
+	shims, bin, tools := filepath.Join(dir, "shims"), filepath.Join(dir, "bin"), filepath.Join(dir, "tools")
+	for _, d := range []string{shims, bin, tools} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	program := func(path string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mise := filepath.Join(bin, Mise)
+	program(mise, 0o755)
+	for _, name := range []string{"starship", "onlyshim"} {
+		if err := os.Symlink(mise, filepath.Join(shims, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A link that is named mise is the program, as Homebrew's is: its
+	// folder holds no shim.
+	if err := os.Symlink(mise, filepath.Join(tools, Mise)); err != nil {
+		t.Fatal(err)
+	}
+	program(filepath.Join(tools, "starship"), 0o755)
+	program(filepath.Join(tools, "notes"), 0o644)
+	t.Setenv("PATH", strings.Join([]string{shims, "", bin, tools, filepath.Join(dir, "none")}, string(os.PathListSeparator)))
+
+	want := strings.Join([]string{bin, tools, filepath.Join(dir, "none")}, string(os.PathListSeparator))
+	if got := realPath(); got != want {
+		t.Errorf("realPath is %q, want %q", got, want)
+	}
+	for name, want := range map[string]string{"starship": filepath.Join(tools, "starship"), Mise: mise} {
+		if got, err := realProgram(name); err != nil || got != want {
+			t.Errorf("realProgram(%q) = %q, %v; want %q", name, got, err, want)
+		}
+	}
+	// A shim alone is not the program, and neither is a file that cannot
+	// run.
+	for _, name := range []string{"onlyshim", "notes", "absent"} {
+		if got, err := realProgram(name); err == nil {
+			t.Errorf("realProgram(%q) = %q, want an error", name, got)
+		}
+	}
 }
 
 // ownUseKeys are keys that a tool binds for its own lines to press: no
@@ -57,9 +156,9 @@ var sharedKeys = map[string][]string{
 	`vi-insert \C-r`: {"fzf", "atuin"},
 }
 
-// realTools returns a client with an empty home directory and this
-// process's PATH, the catalog, and the catalog's shell lines in the order
-// they load. It skips the test when a tool's program is missing.
+// realTools returns a client with an empty home directory and realPath,
+// the catalog, and the catalog's shell lines in the order they load. It
+// skips the test when a tool's program is missing.
 func realTools(t *testing.T) (*Client, catalog, []shellStep) {
 	t.Helper()
 	cat, err := loadCatalog()
@@ -73,7 +172,7 @@ func realTools(t *testing.T) (*Client, catalog, []shellStep) {
 			continue
 		}
 		choices.Tools = append(choices.Tools, name)
-		if _, err := exec.LookPath(name); err != nil {
+		if _, err := realProgram(name); err != nil {
 			missing = append(missing, name)
 		}
 	}
@@ -81,13 +180,13 @@ func realTools(t *testing.T) (*Client, catalog, []shellStep) {
 		cannotRun(t, "not on PATH: "+strings.Join(missing, ", "))
 	}
 	for _, name := range choices.Tools {
-		path, _ := exec.LookPath(name)
+		path, _ := realProgram(name)
 		t.Logf("%s is %s", name, path)
 	}
 	home := t.TempDir()
 	c := &Client{
 		home:       home,
-		env:        []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C.UTF-8", "USER=lodge", "HOME=" + home},
+		env:        []string{"PATH=" + realPath(), "LC_ALL=C.UTF-8", "USER=lodge", "HOME=" + home},
 		shellLimit: time.Minute,
 	}
 	return c, cat, shellSteps(choices, cat)
@@ -414,7 +513,7 @@ func TestCatalogToolsHaveTheInstallersOwnNames(t *testing.T) {
 // settings file that ships, and requires a prompt without a warning: a
 // setting that Starship does not know makes it print one at every prompt.
 func TestStarshipTakesLodgesPromptSettings(t *testing.T) {
-	starship, err := exec.LookPath("starship")
+	starship, err := realProgram("starship")
 	if err != nil {
 		cannotRun(t, "not on PATH: starship")
 	}
@@ -447,7 +546,7 @@ func TestStarshipTakesLodgesPromptSettings(t *testing.T) {
 // mise set up still runs in this shell, and `mise use -g` stops for a tool
 // that Homebrew installs.
 func TestLodgesOwnLinesWrapTheRealMise(t *testing.T) {
-	mise, err := exec.LookPath("mise")
+	mise, err := realProgram("mise")
 	if err != nil {
 		cannotRun(t, "not on PATH: mise")
 	}
@@ -474,7 +573,7 @@ echo "mise is a $(type -t mise)"
 `
 	cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-c", script)
 	cmd.Dir = home
-	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LC_ALL=C.UTF-8", "USER=lodge"}
+	cmd.Env = []string{"HOME=" + home, "PATH=" + realPath(), "LC_ALL=C.UTF-8", "USER=lodge"}
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
