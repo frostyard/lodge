@@ -51,8 +51,11 @@ type SyncReport struct {
 	Remote string
 	// Branch is the branch of the setup repo, here and there.
 	Branch string
-	// First is true when the repo at Remote held no setup yet.
+	// First is true when the repo at Remote had no branches.
 	First bool
+	// Restored is true when First and this computer had a tracking ref
+	// for the branch.
+	Restored bool
 	// Received are the changes that came from Remote, oldest first.
 	Received []Change
 	// Combined is true when both sides had changes, and Sync put them
@@ -61,8 +64,8 @@ type SyncReport struct {
 	// Sent are the changes that went to Remote, oldest first.
 	Sent []Change
 	// Behind is true in a dry run when Remote holds changes that this
-	// computer does not have. A dry run does not fetch them, so Received
-	// is empty, and Sent is what this computer knows of.
+	// computer does not have. Received is empty, and Sent is what this
+	// computer knows of.
 	Behind bool
 }
 
@@ -116,8 +119,8 @@ var network = []string{"GIT_TERMINAL_PROMPT=0"}
 //
 // Sync returns ErrUnsaved when a file of the person's has edits that are
 // not saved, and a *SecretFileError when a file it would send holds a
-// secret. A dry run asks the other repo for its last commit and fetches
-// nothing.
+// secret. A dry run can look at incoming files in a temporary checkout,
+// but does not bring their commits into the setup repo.
 func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	unlock, f, err := c.begin(ctx)
 	if err != nil {
@@ -146,19 +149,6 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	}
 	theirs := "refs/remotes/" + remoteName + "/" + branch
 
-	// Whatever this computer sends goes to a repo that can be public. The
-	// person's files here are the ones in the repo: none has an edit that
-	// is not saved.
-	unsent, err := c.unsent(ctx, theirs)
-	if err != nil {
-		return nil, err
-	}
-	if len(unsent) > 0 {
-		if err := c.scan(ctx, present(f)...); err != nil {
-			return nil, err
-		}
-	}
-
 	there, others, err := c.remoteHead(ctx, remote, branch)
 	if err != nil {
 		return nil, fmt.Errorf("ask %s for its last change: %w", remote, err)
@@ -169,7 +159,40 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		return nil, fmt.Errorf("the repo at %s holds something other than this setup: it has no branch %s, and it has %s",
 			remote, branch, strings.Join(others, ", "))
 	}
-	rep := &SyncReport{Remote: remote, Branch: branch, First: there == ""}
+	// The remote's answer takes precedence over a stale tracking ref.
+	// With no branch there, a push sends the whole setup again.
+	var unsent []Change
+	switch {
+	case there == "":
+		unsent, err = c.changes(ctx, "HEAD")
+	case c.hasCommit(ctx, there):
+		unsent, err = c.changes(ctx, there+"..HEAD")
+	default:
+		unsent, err = c.unsent(ctx, theirs)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(unsent) > 0 {
+		if err := c.scan(ctx, present(f)...); err != nil {
+			return nil, err
+		}
+	}
+	// Look at incoming targets outside the home before either a dry run
+	// or a real sync can accept a folder in their way.
+	var incoming *Client
+	if there != "" && !c.isAncestor(ctx, there) {
+		look, clean, err := c.incomingSource(ctx, remote, branch, there)
+		if err != nil {
+			return nil, err
+		}
+		defer clean()
+		incoming = look
+		if _, _, _, err := look.sourceTargets(ctx); err != nil {
+			return nil, err
+		}
+	}
+	rep := &SyncReport{Remote: remote, Branch: branch, First: there == "", Restored: there == "" && c.hasCommit(ctx, theirs)}
 	res := &Result{Sync: rep, DryRun: c.dryRun}
 	if c.dryRun {
 		return res, c.previewSync(ctx, there, unsent, rep)
@@ -190,7 +213,13 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		return errors.Join(cause, err)
 	}
 	if !rep.First {
-		if _, err := c.gitSource(ctx, network, "fetch", "--quiet", remoteName, "+refs/heads/"+branch+":"+theirs); err != nil {
+		fetchFrom := remoteName
+		if incoming != nil {
+			// Integrate the same snapshot we just checked, not a different
+			// one if the branch moved while we were looking.
+			fetchFrom = incoming.source
+		}
+		if _, err := c.gitSource(ctx, network, "fetch", "--quiet", fetchFrom, "+"+there+":"+theirs); err != nil {
 			return nil, forget(fmt.Errorf("fetch the changes from %s: %w", remote, err))
 		}
 		base, err := c.gitSource(ctx, nil, "merge-base", "HEAD", theirs)
@@ -228,6 +257,29 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	return res, nil
 }
 
+// incomingSource obtains the branch in a temporary checkout. No ref or
+// worktree in the home is changed by this look, even in a dry run.
+func (c *Client) incomingSource(ctx context.Context, remote, branch, commit string) (*Client, func(), error) {
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := c.run(ctx, c.home, network, c.git, "clone", "--quiet", "--single-branch", "--branch", branch, "--", remote, look.source); err != nil {
+		clean()
+		return nil, nil, fmt.Errorf("fetch the changes from %s: %w", remote, err)
+	}
+	if out, err := look.gitSource(ctx, nil, "rev-parse", "HEAD"); err != nil || strings.TrimSpace(out) != commit {
+		clean()
+		return nil, nil, fmt.Errorf("the branch at %s changed while Lodge was looking; try again", remote)
+	}
+	return look, clean, nil
+}
+
+func (c *Client) isAncestor(ctx context.Context, commit string) bool {
+	_, err := c.gitSource(ctx, nil, "merge-base", "--is-ancestor", commit, "HEAD")
+	return err == nil
+}
+
 // receive brings the commits of theirs, received, into the setup repo and
 // applies them. ours are the choices here, and base is the last commit
 // that both sides have. Result.Sync.Received is set once the repo holds
@@ -258,6 +310,9 @@ func (c *Client) receive(ctx context.Context, cat catalog, ours Choices, base, t
 		}
 		if err := merged.validate(cat); err != nil {
 			return fmt.Errorf("the changes of this computer and of %s do not fit together: %w", rep.Remote, err)
+		}
+		if err := c.checkGenerated(merged, cat); err != nil {
+			return err
 		}
 		if err := c.combine(ctx, cat, merged, theirs, res); err != nil {
 			return err
@@ -351,12 +406,12 @@ func (c *Client) previewSync(ctx context.Context, there string, unsent []Change,
 	}
 	switch {
 	case there == "":
-		rep.Sent, err = c.changes(ctx, "HEAD")
-		return err
+		rep.Sent = unsent
+		return nil
 	case there == strings.TrimSpace(head):
 		return nil
 	}
-	if _, err := c.gitSource(ctx, nil, "merge-base", "--is-ancestor", there, "HEAD"); err == nil {
+	if c.isAncestor(ctx, there) {
 		rep.Sent, err = c.changes(ctx, there+"..HEAD")
 		return err
 	}
@@ -430,11 +485,16 @@ func (c *Client) remoteHead(ctx context.Context, address, branch string) (commit
 	return commit, others, nil
 }
 
+func (c *Client) hasCommit(ctx context.Context, id string) bool {
+	_, err := c.gitSource(ctx, nil, "rev-parse", "--verify", "--quiet", id+"^{commit}")
+	return err == nil
+}
+
 // unsent lists the commits here that the repo the setup syncs with did not
 // have when this computer last talked to it: all of them when it never
 // did. theirs is the ref that holds what that repo had.
 func (c *Client) unsent(ctx context.Context, theirs string) ([]Change, error) {
-	if _, err := c.gitSource(ctx, nil, "rev-parse", "--verify", "--quiet", theirs+"^{commit}"); err != nil {
+	if !c.hasCommit(ctx, theirs) {
 		return c.changes(ctx, "HEAD")
 	}
 	return c.changes(ctx, theirs+"..HEAD")

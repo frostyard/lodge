@@ -445,7 +445,9 @@ func TestADryRunFromTheWindowChangesNothing(t *testing.T) {
 		click(t, tt, "Start a setup")
 		p.done(tt)
 		hasAll(t, tt, "Dry run: nothing was changed. Would start a new setup")
-		typeInto(t, tt, "The address of your setup's Git repo", emptyRepo(t))
+		other := newPerson(t)
+		other.setup()
+		typeInto(t, tt, "The address of your setup's Git repo", other.eng.Source())
 		click(t, tt, "Bring it here")
 		p.done(tt)
 		hasAll(t, tt, "Dry run: nothing was changed. Would bring the setup at")
@@ -594,5 +596,32 @@ func TestNothingToChangeIsNotAFailure(t *testing.T) {
 	hasAll(t, tt, "Nothing to change: no file of yours has an edit to save.")
 	if p.m.shell.Console.IsOpen() {
 		t.Error("the console opened although nothing failed")
+	}
+}
+
+func TestTheWindowRefusesAFolderInTheWay(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		p := newPersonWith(t, Options{DryRun: dry})
+		p.setup()
+		p.look()
+		tt := p.window()
+		p.m.Apply()
+		p.done(tt)
+		// Keep the window's last look, as if the folder arrived while the
+		// person was looking at Home.
+		const rel = ".config/lodge/shell.bash"
+		if err := os.Remove(filepath.Join(p.home, rel)); err != nil {
+			t.Fatal(err)
+		}
+		p.write(rel+"/keep", "only copy\n")
+		before := p.snapshot()
+		p.m.Apply()
+		p.done(tt)
+		if o := p.m.outcome; o == nil || !o.Failed || !strings.Contains(o.Headline, "~/"+rel) || !strings.Contains(o.Headline, "move it away and try again") {
+			t.Errorf("dry run %v: outcome = %+v, want the folder refusal", dry, o)
+		}
+		if p.snapshot() != before {
+			t.Fatalf("dry run %v: the window changed the home", dry)
+		}
 	}
 }

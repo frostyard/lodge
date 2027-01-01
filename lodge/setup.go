@@ -81,8 +81,8 @@ type SetupOptions struct {
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
 	// that were changed by hand. Lodge copies each one to its backup
-	// directory first. Without it, Setup returns a *ConflictError and
-	// changes no file in the home directory.
+	// directory first. Without it, Setup returns a *ConflictError instead
+	// of replacing those files. It never overrides a folder refusal.
 	ReplaceExisting bool
 }
 
@@ -92,17 +92,12 @@ type SetupOptions struct {
 // or a repo other than the one the setup came from: Install adds a tool to
 // a setup.
 //
-// A dry run of a setup that comes from a repo cannot say what the repo
-// holds: it reports only that the source directory is free.
+// A dry run of an import checks for folders in the way using a temporary
+// checkout, without bringing the setup into the home.
 func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) {
 	if err := c.checkConfig(ctx); err != nil {
 		return nil, err
 	}
-	unlock, err := c.lockForChange()
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
 
 	cat, err := loadCatalog()
 	if err != nil {
@@ -110,6 +105,41 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	res := &Result{}
 	has, err := c.hasSetup()
+	if err != nil {
+		return nil, err
+	}
+	if !has && opts.From == "" {
+		for _, f := range entryFiles {
+			if _, err := c.checkTarget(targetPath{path: c.abs(f.rel)}); err != nil {
+				return res, err
+			}
+		}
+		// Check the generated path set before create adopts the startup
+		// files. PreviewCreate still computes the ordinary preview.
+		if err := c.checkGenerated(Choices{}, cat); err != nil {
+			return res, err
+		}
+	}
+	if !has && opts.From != "" && len(opts.Tools) == 0 && !opts.Starter {
+		if err := c.requireFreeSource(); err != nil {
+			return res, err
+		}
+		if err := c.lookAtImport(ctx, opts.From, cat); err != nil {
+			var folder *PathTypeError
+			if errors.As(err, &folder) {
+				return res, fmt.Errorf("the setup repo hasn't been brought to this computer: %w (use the same repo address)", err)
+			}
+			return res, err
+		}
+	}
+	unlock, err := c.lockForChange()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	// A setup could have appeared while we looked at the proposed files.
+	has, err = c.hasSetup()
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +159,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	case opts.From != "":
 		if c.dryRun {
 			res.DryRun = true
-			return res, c.requireFreeSource()
+			return res, nil
 		}
 		if err := c.clone(ctx, opts.From); err != nil {
 			return nil, err
@@ -144,13 +174,40 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	// A setup that another release of Lodge wrote gets the files of this
 	// one, from the same choices.
-	if err := c.refresh(ctx, cat, opts.ReplaceExisting, res); err != nil {
-		return res, err
+	err = c.refresh(ctx, cat, opts.ReplaceExisting, res)
+	if err == nil {
+		if c.dryRun {
+			err = c.previewApply(ctx, opts.ReplaceExisting, res)
+		} else {
+			err = c.apply(ctx, opts.ReplaceExisting, res)
+		}
 	}
-	if c.dryRun {
-		return res, c.previewApply(ctx, opts.ReplaceExisting, res)
+	var folder *PathTypeError
+	if opts.From != "" && errors.As(err, &folder) {
+		err = fmt.Errorf("the setup repo is here, but this computer is not in line with it: %w (use the same repo address)", err)
 	}
-	return res, c.apply(ctx, opts.ReplaceExisting, res)
+	return res, err
+}
+
+// lookAtImport looks for blocked paths without writing a setup into the home.
+func (c *Client) lookAtImport(ctx context.Context, from string, cat catalog) error {
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return err
+	}
+	defer clean()
+	look.env = append(slices.Clone(c.env), network...)
+	if err := look.clone(ctx, from); err != nil {
+		return err
+	}
+	if _, _, _, err := look.sourceTargets(ctx); err != nil {
+		return err
+	}
+	choices, err := look.loadChoices(cat)
+	if err != nil {
+		return err
+	}
+	return look.checkGenerated(choices, cat)
 }
 
 // requireFreeSource fails when the source directory holds something: Lodge

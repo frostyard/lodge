@@ -225,7 +225,7 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
 | `ScriptOutput` | What the install script printed, on both streams |
 | `NotInstalled` | The tools of the setup that their installer still does not hold after the install script ran for them, as in `Status.Tools` (rule 71) |
-| `Sync` | What `Sync` did, or would do in a dry run: the `Remote` address and the `Branch`; `First`, when that repo held no setup yet; the commits `Received` and `Sent`, oldest first, each with its `Commit` and `Subject`; `Combined`, when `Sync` put the changes of both sides together; and `Behind`, in a dry run, when that repo holds changes that this computer does not have |
+| `Sync` | What `Sync` did, or would do in a dry run: the `Remote` address and the `Branch`; `First`, when that repo had no branches; `Restored`, when it had no branches but the computer still had a tracking ref for its branch; the commits `Received` and `Sent`, oldest first, each with its `Commit` and `Subject`; `Combined`, when `Sync` put the changes of both sides together; and `Behind`, in a dry run, when that repo holds changes that this computer does not have |
 | `DryRun` | `true` when the call only checked and reported |
 | `Would` | What a dry run found the call would write: paths relative to the home directory, in order, then `install script` when the script would run |
 
@@ -399,7 +399,21 @@ has them (rule 50). The
 4. **Lodge does not change a directory it did not create.** The permissions
    of an existing directory stay, `~/.config` included. The exception is
    Lodge's own `~/.config/lodge` (`TestSetupChangeSaveUndoAndSecondHome`:
-   a `~/.config` of mode 0700 stays 0700).
+   a `~/.config` of mode 0700 stays 0700; `TestLodgesFolderCanStillBeRepaired`).
+   **A type collision stops a change**, even with `ReplaceExisting`. A
+   folder (or a link to a folder that would be replaced) at a file or
+   link target, an extra folder
+   under `~/.config/lodge`, or a file at a directory target returns a
+   `*PathTypeError`. The error names the path and asks the person to move
+   it. `Status` and a dry run report the same obstruction. `Setup` with
+   `From` checks for it before bringing the setup into the home
+   ([ADR-0022](../adr/0022-check-folder-types-before-applying-a-setup.md);
+   `TestApplyRefusesFolderCollisions`, `TestFreshSetupRefusesAPathInTheWay`,
+   `TestImportRefusesAFolderAndCanBeRetried`,
+   `TestChangesRefuseThePathsTheyWouldApply`,
+   `TestUndoRefusesAFolderAtAFileItWouldBringBack`,
+   `TestSyncRefusesAFolderAtAnIncomingFile`,
+   `TestAFileApprovedForRepairCannotBecomeAFolder`).
 5. **No file is replaced without a question.** A file that chezmoi never
    wrote and that the setup would replace or remove stops the call with a
    `*ConflictError`; no file of the person's has changed. With
@@ -481,8 +495,9 @@ has them (rule 50). The
     same checks and returns the same refusals as the real call, then reports
     in `Result.Would` what it would write. It writes no file in the home
     directory or the repo, makes no commit, runs no installer and takes no
-    lock. A dry run of `Setup` with `From` reports only that the source
-    directory is free. `Would` also lists a file of Lodge's that the call
+    lock. A dry run of `Setup` with `From` checks the source directory is
+    free and looks for blocked paths in a temporary checkout. It does not
+    list what the import would write. `Would` also lists a file of Lodge's that the call
     would take away, such as a tool's settings file after `Remove`
     (`TestADryRunChangesNothing`,
     `TestADryRunOfAFileChangeChangesNothing`,
@@ -702,9 +717,12 @@ has them (rule 50). The
     applies as `Apply` does, and sends the commits of this computer with
     `git push`, without `--force`. `Result.Sync` lists both. A `Sync` with
     nothing new on either side changes nothing. After each computer has
-    synced, both have the same setup
+    synced, both have the same setup. When the remote has no branches,
+    Sync treats every commit as outgoing and sends the whole setup, even
+    if the remote-tracking ref still exists
     (`TestSyncSendsASetupToAnEmptyRepo`,
-    `TestSyncBringsAChangeToTheOtherComputer`).
+    `TestSyncBringsAChangeToTheOtherComputer`,
+    `TestSyncSendsAllCommitsAgainWhenTheRemoteHasNoBranch`).
 39. **`Sync` puts the changes of two computers together** (ADR-0012). When
     both sides have new commits, it makes one merge commit with the kind
     `sync`.
@@ -727,14 +745,15 @@ has them (rule 50). The
     repo has the other side's commits under `refs/remotes/origin/`
     (`TestSyncStopsWhenBothChangedTheSameThing`,
     `TestMergeChoicesTakesEachSidesChange`).
-41. **`Sync` sends only what is saved and scanned** (ADR-0012,
-    [ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md)). It
-    returns `ErrUnsaved` while a file of the person's has an edit that
-    `Save` has not recorded. When this computer has commits to send, it
-    scans the person's files that are on this computer, as rule 29 does,
-    before it talks to the other repo; `SkipSecretScan` skips the scan. A
-    computer with nothing to send is not scanned
-    (`TestSyncStartsOnlyWhenEditsAreSaved`, `TestSyncScansWhatItSends`).
+41. **`Sync` checks for unsaved edits and scans current files before
+    sending** ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
+    ADR-0022). It returns `ErrUnsaved` while a file of the person's has
+    an edit that `Save` has not recorded. After asking the other repo for
+    its branches, Sync scans the person's present files when it finds
+    commits to send. `SkipSecretScan` skips the scan. This also applies to
+    a resend when the remote has no branches
+    (`TestSyncStartsOnlyWhenEditsAreSaved`, `TestSyncScansWhatItSends`,
+    `TestSyncScansBeforeSendingTheWholeSetupAgain`).
 42. **What `Sync` received stays when a later step fails** (ADR-0012).
     - A `.lodge.toml` on the other side that this Lodge cannot read stops
       `Sync` before the repo here moves
@@ -747,12 +766,12 @@ has them (rule 50). The
       `*SendError`. The commits stay in the repo here, `Status.Unsent`
       lists them, and the next `Sync` sends them
       (`TestSyncKeepsChangesThatTheRepoDoesNotTake`).
-43. **A dry run of `Sync` fetches nothing, and Git never asks** (ADR-0012).
-    A dry run makes the checks of rules 37 and 41, asks the other repo for
-    its branches with `git ls-remote`, and reports what it would send. When
-    the other repo's last commit is not in the history here, it sets
-    `Sync.Behind`. It adds no remote. Every Git call that talks to the other
-    repo runs with `GIT_TERMINAL_PROMPT=0`
+43. **A dry run of `Sync` leaves the setup repo alone, and Git never asks**
+    (ADR-0012, ADR-0022). It asks for the remote branches and reports what
+    it would send. When the other repo's last commit is not in the history
+    here, it sets `Sync.Behind` and checks for folders in the way in a
+    temporary checkout. It adds no remote. Every Git call that talks to the
+    other repo runs with `GIT_TERMINAL_PROMPT=0`
     (`TestADryRunOfASyncChangesNothing`, `TestSyncNeverLetsGitAsk`).
 44. **`Status` lists the commits that are not sent** (ADR-0012), from the
     repo's own record of the last sync: every commit, for a setup with a
@@ -1311,7 +1330,7 @@ has them (rule 50). The
 - `Sync` works with one remote, `origin`, and one branch. It does not
   create a repo at a Git host, and does not change the address.
 - A dry run of `Sync` does not see a clash, or a repo whose branch has
-  another history: both need the other repo's commits.
+  another history; it checks incoming target paths but does not try to merge.
 - `Sync` does not run the install script when it received nothing; `Apply`
   does.
 - `Undo` does not reverse a `sync` commit.

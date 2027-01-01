@@ -411,21 +411,28 @@ and a switch in `.lodge.toml`.
    the person says so; Lodge copies each one to
    `~/.local/share/lodge/backups/` first. Later: for a Lodge file that was
    edited by hand, offer to move the edit into the person's own file.
-3. **Leave folders alone.** chezmoi sets the permissions of every folder it
-   applies. Lodge gives it the files, Lodge's own folder and the folders
-   that do not exist yet, never a folder that is already there.
-4. **Apply in two steps.** Files first, with `--less-interactive
-   --error-on-conflict --exclude=scripts`. Then the install script, with
-   `--include=scripts --error-on-conflict`. In one step, `--less-interactive`
-   refuses to re-run the script after the tool list changes. When the script
-   fails, the change stays in the repo and a later apply finishes it.
+3. **Check types and leave folders in place.** A folder where the setup
+   needs a file or link, and a file where it needs a folder, stop the call.
+   So does a subtree that chezmoi would remove under `~/.config/lodge`.
+   Move the blocking path and try again; `--replace` is only for files.
+   Of the directories already present, Lodge passes only its own
+   `~/.config/lodge` to chezmoi to repair its permissions. See
+   [ADR-0022](../adr/0022-check-folder-types-before-applying-a-setup.md).
+4. **Apply in two steps.** Files first, non-recursively, with
+   `--less-interactive --error-on-conflict --exclude=scripts`. For a
+   backed-up or repairable path, Lodge records the state that may be
+   changed, so the conflict check still runs. Then the install script,
+   with `--include=scripts --error-on-conflict`. In one step,
+   `--less-interactive` refuses to re-run the script after the tool list
+   changes. When the script fails, the change stays in the repo and a later apply finishes it.
    chezmoi runs the script only when one of the two lists changed. When an
    installer lost a tool of the setup, Lodge takes the script out of
    chezmoi's record first, so that chezmoi runs it (ADR-0019).
 5. **Show a change before making it.** A dry run makes the same checks as
    the real call, then lists the files it would write and says whether the
-   install script would run. It writes nothing and takes no lock. Later:
-   list the packages too.
+   install script would run. It changes nothing in the home or setup repo
+   and takes no lock. An import and an incoming Sync can check for folders
+   in a temporary checkout. Later: list the packages too.
 6. **One writer.** The command and the window share a lock.
 7. **Check chezmoi's own settings first.** A setting that makes chezmoi
    commit or push by itself, write symlinks, or use another repo or home
@@ -434,7 +441,8 @@ and a switch in `.lodge.toml`.
    records a file of the person's, chezmoi scans it for secrets, in a dry
    run against an empty directory. A finding stops the call before anything
    changes (ADR-0010). `sync` scans the person's files again before it
-   sends a commit.
+   sends a commit. If the other repo has no branches, every commit is
+   outgoing again (ADR-0022).
 9. **Never leave a merge half-made.** `sync` checks the choices of both
    computers before Git touches the working tree, and takes a merge back
    when Git cannot merge a file. It never forces a push (ADR-0012).
@@ -548,6 +556,11 @@ Each of these cost a failed prototype run:
 - **chezmoi overwrites a file it has never written.** `--error-on-conflict`
   alone replaced an existing `starship.toml` on a first apply. With
   `--less-interactive` the apply stopped and kept the file.
+- **The conflict flags both matter for a folder.** Observed on
+  2027-01-01 with chezmoi 2.75.1: `--error-on-conflict` alone replaced an
+  unrecorded folder with a file. Adding `--less-interactive` kept the
+  folder and failed the apply. The test covers a first write to that
+  path, not arbitrary concurrent edits inside chezmoi.
 - **chezmoi is not all-or-nothing.** An existing `~/.gitconfig` stopped a
   first apply after `~/.bashrc` was already written.
 - **`--less-interactive` blocks a changed `run_onchange_` script.** Hence the

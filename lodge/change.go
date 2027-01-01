@@ -220,6 +220,9 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	if err := choices.validate(cat); err != nil {
 		return nil, err
 	}
+	if err := c.checkGenerated(choices, cat); err != nil {
+		return nil, err
+	}
 	if c.dryRun {
 		res.DryRun = true
 		res.Would, err = c.wouldWrite(choices, cat)
@@ -318,17 +321,14 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 		return nil, err
 	}
 	res := &Result{Subject: undoSubject(last)}
+	// Check the targets that the reversal would bring back before Git
+	// changes the worktree, including when this is only a preview.
+	if err := c.checkUndoTargets(ctx, cat); err != nil {
+		return nil, err
+	}
 	if c.dryRun {
-		// The reversal brings back the choices of the commit before.
-		data, err := c.gitSource(ctx, nil, "show", "HEAD^:"+choicesFile)
+		choices, err := c.choicesAt(ctx, "HEAD^", cat)
 		if err != nil {
-			return nil, err
-		}
-		choices, err := parseChoices([]byte(data))
-		if err != nil {
-			return nil, err
-		}
-		if err := choices.validate(cat); err != nil {
 			return nil, err
 		}
 		res.DryRun = true
@@ -352,6 +352,28 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 		return nil, err
 	}
 	return res, c.apply(ctx, false, res)
+}
+
+func (c *Client) checkUndoTargets(ctx context.Context, cat catalog) error {
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return err
+	}
+	defer clean()
+	if _, err := c.run(ctx, c.home, nil, c.git, "clone", "--quiet", "--no-checkout", "--", c.source, look.source); err != nil {
+		return err
+	}
+	if _, err := look.gitSource(ctx, nil, "checkout", "--quiet", "--detach", "HEAD^"); err != nil {
+		return err
+	}
+	if _, _, _, err := look.sourceTargets(ctx); err != nil {
+		return err
+	}
+	choices, err := look.loadChoices(cat)
+	if err != nil {
+		return err
+	}
+	return look.checkGenerated(choices, cat)
 }
 
 // undoSubject names the reversal of the commit with the subject last.

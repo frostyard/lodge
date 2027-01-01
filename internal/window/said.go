@@ -65,7 +65,7 @@ func setupSaid(from, source string) func(*lodge.Result) string {
 		case res.Created:
 			return fmt.Sprintf("Started your setup in %s.", source)
 		case res.DryRun:
-			return fmt.Sprintf("Would bring the setup at %s to this computer. A dry run does not fetch it, so it cannot say what it holds.", from)
+			return fmt.Sprintf("Would bring the setup at %s to this computer.", from)
 		}
 		return fmt.Sprintf("Brought the setup at %s to this computer.", from)
 	}
@@ -79,10 +79,12 @@ func syncSaid(res *lodge.Result) string {
 	}
 	var parts []string
 	switch {
+	case res.DryRun && rep.Restored:
+		parts = append(parts, fmt.Sprintf("Would send your whole setup again to %s, which has no branches: %s.", rep.Remote, count(len(rep.Sent), "change")))
 	case res.DryRun && rep.First:
 		parts = append(parts, fmt.Sprintf("Would send your setup to %s, which holds none yet: %s.", rep.Remote, count(len(rep.Sent), "change")))
 	case res.DryRun && rep.Behind:
-		parts = append(parts, fmt.Sprintf("%s holds changes that this computer does not have. A dry run does not fetch them, so it cannot say what they are.", rep.Remote))
+		parts = append(parts, fmt.Sprintf("%s holds changes that this computer does not have. A dry run does not bring them into your setup.", rep.Remote))
 		if len(rep.Sent) > 0 {
 			parts = append(parts, fmt.Sprintf("Would then send %s of this computer: %s.", count(len(rep.Sent), "change"), subjects(rep.Sent)))
 		}
@@ -90,6 +92,8 @@ func syncSaid(res *lodge.Result) string {
 		parts = append(parts, fmt.Sprintf("Would send %s to %s: %s.", count(len(rep.Sent), "change"), rep.Remote, subjects(rep.Sent)))
 	case res.DryRun:
 		parts = append(parts, fmt.Sprintf("Nothing to send to %s.", rep.Remote))
+	case rep.Restored:
+		parts = append(parts, fmt.Sprintf("Sent your whole setup again to %s: %s.", rep.Remote, count(len(rep.Sent), "change")))
 	case rep.First:
 		parts = append(parts,
 			fmt.Sprintf("Your setup is now at %s, with %s.", rep.Remote, count(len(rep.Sent), "change")),

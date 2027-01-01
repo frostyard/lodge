@@ -156,9 +156,9 @@ design doc as intent.
   contract: add a key, never rename or remove one. The contract is
   [docs/specs/lodge-command.md](docs/specs/lodge-command.md).
 - **A call that changes something has a dry run.** `Options.DryRun` makes it
-  check and report; it writes nothing and takes no lock
+  check and report; it changes nothing in the home or setup repo and takes no lock
   (`Client.lockForChange`, `TestADryRunChangesNothing`). A new call returns
-  before its first write when `c.dryRun` is set, and gets a case in that
+  before its first write to either when `c.dryRun` is set, and gets a case in that
   test.
 - **The module path is `github.com/frostyard/lodge`, and no top-level package
   is named `kit`.** Go's module index holds versions of the archived Lodge
@@ -233,17 +233,19 @@ design doc as intent.
   `miseQuestion` sets `MISE_OFFLINE=1`: without it mise asks the network.
   `Status.NotInstalled` counts for `Clean`. `Client.apply` calls
   `forgetScript` when a tool is not installed: the only code that changes
-  chezmoi's record, and it deletes the install script's key and no other.
+  the install script's record; it deletes that script's key and no other.
   Never install from the engine: the script stays the one place. The
   stand-ins in `internal/testhome` remember what they installed, and
   `testhome.Lose` takes a tool away as an uninstall does; a new stand-in
   command keeps that record true.
-- **Only `Sync` talks to another repo, and it never forces**
+- **Only `Sync` sends to another repo, and it never forces a push**
   ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). It works
   with the remote `origin` and the repo's branch. Every Git call that
   reaches the other repo gets `network` (`GIT_TERMINAL_PROMPT=0`) as its
   environment. `Sync` starts only when the person's edits are saved
-  (`ErrUnsaved`), and scans their files before it sends a commit. Two
+  (`ErrUnsaved`), and scans their files before it sends a commit. If the
+  remote has no branches, it sends every commit, even when a tracking ref
+  is left over from the last sync (ADR-0022). Two
   computers' changes become one merge commit of kind `sync`: Git merges the
   person's files, `mergeChoices` merges `.lodge.toml`, and `writeGenerated`
   writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
@@ -257,10 +259,15 @@ design doc as intent.
   `cmd/lodge/commands.go`): a `/`, or a leading `.` or `~`, makes it a file,
   and a bare name is a tool, also when a file of that name is in the working
   directory.
-- **Never hand chezmoi a directory that exists** (`Client.targets`). chezmoi
-  sets the permissions of every directory it applies; a plain apply changed
-  a `~/.config` of mode 0700 to 0775. The only exception is Lodge's own
-  `~/.config/lodge`.
+- **Check target types before an apply.** `sourceTargets` leaves out existing
+  directories except `~/.config/lodge`, because chezmoi applies permissions
+  as well as contents. A mismatched type or a folder that an exact-directory
+  removal would take out stops the change, including `--replace` and dry
+  runs. File applies stay non-recursive and use `--less-interactive` with
+  `--error-on-conflict`, not `--force`. An approved replacement or repair
+  records the particular state that chezmoi may change (`applyFiles`), not
+  permission to write over whatever arrives at the path. See
+  [ADR-0022](docs/adr/0022-check-folder-types-before-applying-a-setup.md).
 - **Lodge's files are generated whole, from `.lodge.toml` and the catalog**
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
   into `lodgeOwned` and into the spec's path table. A catalog entry is

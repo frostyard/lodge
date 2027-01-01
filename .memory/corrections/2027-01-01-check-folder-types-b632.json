@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "apply",
+  "correction": "Check target types and inferred removals before applying a setup. Only the Lodge directory itself is eligible for directory repair; a blocking folder is never approved by ReplaceExisting.",
+  "evidence": "2027-01-01 readiness review, engine finding E1 and deletion finding F1; import, apply and first-setup regressions in the PR that fixes them.",
+  "promoted_to": "docs/specs/setup-repo.md"
+}
