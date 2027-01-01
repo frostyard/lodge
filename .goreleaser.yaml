@@ -126,8 +126,8 @@ release:
 
 # The window comes as a Debian package that holds the window only
 # (ADR-0021). The command has none (ADR-0018). A release attaches the
-# package to the GitHub release; nothing here asks frostyard/apt-publisher
-# to publish it.
+# package to the GitHub release; release.yml requests APT publication
+# from frostyard/apt-publisher after attestation (ADR-0022).
 nfpms:
   - id: lodge-window
     ids:
