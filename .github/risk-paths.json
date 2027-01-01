@@ -83,6 +83,11 @@
       "why": "publication: what a release builds, the cask it proposes to the Homebrew tap, and the window's Debian package"
     },
     {
+      "glob": "scripts/format-lodge-cask.sed",
+      "level": "L1",
+      "why": "publication: formats Casks/lodge.rb before GoReleaser proposes it"
+    },
+    {
       "glob": ".github/workflows/release.yml",
       "level": "L1",
       "why": "publication: the workflow that publishes a release with write access and the release secrets"

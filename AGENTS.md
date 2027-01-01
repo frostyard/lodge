@@ -460,11 +460,10 @@ which means the high risk tier. Add a path when you add a file of that kind
 that names its category. Code that writes to a person's home directory is a
 destructive operation: `lodge/**`, `cmd/**` and `internal/window/**` are L2
 for that reason, and a new package that writes to a home goes on the list in
-the same PR. The
-release files are L1 (publication): `.svu.yml`, `.goreleaser.yaml` and
-`.github/workflows/release.yml`. The files that the window's package
-installs, `data/**`, are L2 (publication). The gate requires
-schema version 2.
+the same PR. The release files are L1 (publication): `.svu.yml`,
+`.goreleaser.yaml`, `.github/workflows/release.yml` and
+`scripts/format-lodge-cask.sed`. The files that the window's package
+installs, `data/**`, are L2 (publication). The gate requires schema version 2.
 
 **Vendored files.** `scripts/lib/risk-paths.mjs`,
 `scripts/lib/check-readme.mjs` and `scripts/check-corrections.mjs` are copies
@@ -518,9 +517,11 @@ baseline B17, rules R1 to R12).
   of the command, the window's Debian package `frostyard-lodge-window` for
   both, and `checksums.txt`), build-provenance attestation, and a pull
   request with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask
-  depends on the formulae `chezmoi` and `mise`. The command has no Debian
-  package. After attestation, the workflow asks `frostyard/apt-publisher`
-  to publish the window's package
+  depends on the formulae `chezmoi` and `mise`. The `before_publish` hook
+  formats their stanza for `brew style`; `release-config.yml` checks the
+  blank line and indentation in the snapshot cask. The command has no
+  Debian package. After attestation, the workflow asks
+  `frostyard/apt-publisher` to publish the window's package
   ([ADR-0022](docs/adr/0022-request-apt-publication-for-the-window.md)). A request
   is not a publication. There is no rolling `dev` prerelease and no
   release notes from `changelog.d/` yet.
@@ -530,9 +531,10 @@ baseline B17, rules R1 to R12).
   with Lodge; its rights have not been tested in the release workflow.
 - **The release configuration is checked by a workflow, not by `make ci`.**
   `.github/workflows/release-config.yml` runs `goreleaser check` and builds
-  a snapshot when a pull request changes `.goreleaser.yaml` or one of the
-  two release workflows. It publishes nothing and does nothing without the
-  key. GoReleaser has 1 exact version pin, in both workflows: change the 3
+  a snapshot on pull requests and pushes to `main` that change
+  `.goreleaser.yaml`, `scripts/format-lodge-cask.sed` or either release
+  workflow. It publishes nothing and skips both commands without the key.
+  GoReleaser has 1 exact version pin, in both workflows: change the 3
   lines together. `internal/repocheck/release_test.go` holds the rules of
   the targets, the configuration and the workflows, and needs no GoReleaser;
   `package_test.go` beside it holds the rules of the window's package.
