@@ -11,10 +11,11 @@ the [setup repo spec](setup-repo.md) says what each call does.
 The wording and the layout of a page are not part of the contract. The
 calls are.
 
-**State on 2027-01-01:** the program, the shell and the pages Home and
-Tools are built. Home shows what `Status` returns, starts a setup or brings
-one, and has a button for each difference that a call brings in line.
-Tools installs, removes and keeps a tool. The other pages and their
+**State on 2027-01-01:** the program, the shell and the pages Home, Tools
+and Shell and Git are built. Home shows what `Status` returns, starts a
+setup or brings one, and has a button for each difference that a call
+brings in line. Tools installs, removes and keeps a tool. Shell and Git
+changes the Git settings and checks the shell. The other pages and their
 actions are [not built yet](#not-covered-yet).
 
 ## Interface
@@ -49,7 +50,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Look again | Ctrl+R | Asks the engine about this computer again (rule 2) |
 | Command palette | Ctrl+K | Lists the actions and the pages |
 | Console | Ctrl+J | Opens and closes the console |
-| Go to a page | Alt+1 and up | Shows that page: Home, then Tools |
+| Go to a page | Alt+1 and up | Shows that page: Home, Tools, Shell and Git |
 
 ### The pages
 
@@ -57,6 +58,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | --- | --- | --- | --- |
 | Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. On a computer without a setup: the two ways to get one |
 | Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for any tool of Homebrew or mise, and the tools that this computer has outside the setup |
+| Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, every key that a tool binds with the tool that has it, and the check of the shell |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -101,6 +103,21 @@ has it, what it does, and what it comes with: shell lines, keys, Git
 settings, a settings file. A tool of `Status.NotInstalled` says so. The
 search field narrows the catalog to the tools whose name or description
 holds every word typed; it makes no call.
+
+Shell and Git's controls, and the call that each makes:
+
+| Control | Call |
+| --- | --- |
+| Save, under the name and the email address | `SetGit` with `Name` and `Email`, each without the spaces around it, when one differs from the setup. An empty field clears one |
+| Short Git commands | `SetGit` with `Aliases` |
+| Git defaults | `SetGit` with `Defaults` |
+| Check your shell | `Check`, as a job that can be stopped |
+
+The keys come from the catalog until a check ran: a key that two tools
+bind then names both. After a check they are `ShellReport.Keys`, which
+names the tool that loads later. The page shows a check's findings until
+the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
+`NotLoaded`.
 
 ## Rules
 
@@ -203,11 +220,33 @@ Homebrew and mise.
 23. **A dry run changes nothing from any control of Tools**
     (`TestADryRunOfToolsChangesNothing`).
 
+24. **Shell and Git shows what the setup says about Git**: the name, the
+    email address, both switches, and each setting of the two sets and of
+    the tools (`TestShellAndGitShowsWhatTheSetupSaysAboutGit`).
+25. **The Git controls make the calls of `lodge git`**
+    (`TestChangingYourNameAndEmailForGit` and
+    `TestTheGitSwitchesTurnEachSetOnAndOff`, with `sameSetup`).
+26. **A look does not take away what a person typed.** A field follows
+    the setup until the person changes it
+    (`TestLookingAgainKeepsWhatYouTyped`).
+27. **Only the button checks the shell.** A look, the page and the focus
+    start no check; a change of the setup takes a check's findings away
+    (`TestTheShellIsCheckedOnlyOnRequest`). The page says what a check
+    found or why it failed (`TestTheCheckSaysWhatItFound`). These tests
+    give the window an engine whose `Check` starts no shell: the
+    [setup repo spec](setup-repo.md) holds the rules of the real one.
+28. **A dry run changes nothing from any control of Shell and Git**, and
+    its check starts no shell (`TestADryRunOfShellAndGitChangesNothing`,
+    with the real engine).
+
 ## Not covered yet
 
-- The pages Shell and Git, Your files and History of the
-  [design](../design/overview.md#the-window), and with them: the Git
-  settings, keep a file, the check of the shell, and undo.
+- The pages Your files and History of the
+  [design](../design/overview.md#the-window), and with them: keep a
+  file, and undo.
+- The aliases and functions of the shell: the page lists keys, and Git's
+  aliases. A check names an alias or a function only when the person's
+  shell has it another way.
 - The window uninstalls no tool, as the engine: a removal names the
   command that does.
 - `Options.SkipSecretScan`: the window always scans.
@@ -225,7 +264,11 @@ Homebrew and mise.
 
 - Rationale: [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md),
-  [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
+  [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md),
+  [ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md) (the
+  check of the shell),
+  [ADR-0014](../adr/0014-write-git-settings-from-two-switches-and-the-catalog.md)
+  (the Git settings)
 - Contract of the calls: [setup repo spec](setup-repo.md)
 - The command that makes the same calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-window)

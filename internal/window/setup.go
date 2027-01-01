@@ -31,6 +31,13 @@ type forms struct {
 	toolWith          *ui.Signal[int]
 	// others says whether the list of the computer's other tools is open.
 	others *ui.Signal[bool]
+	// gitName and gitEmail are the person's name and email address for
+	// Git. They follow the setup until the person changes them
+	// (Main.adopt).
+	gitName, gitEmail *ui.Signal[string]
+	// aliasList, defaultList and toolGitList say whether each list of Git
+	// settings is open.
+	aliasList, defaultList, toolGitList *ui.Signal[bool]
 }
 
 func newForms() forms {
@@ -38,6 +45,8 @@ func newForms() forms {
 		starter: ui.NewSignal(true), from: ui.NewSignal(""), syncTo: ui.NewSignal(""),
 		toolFilter: ui.NewSignal(""), tool: ui.NewSignal(""), toolVersion: ui.NewSignal(""),
 		toolWith: ui.NewSignal(0), others: ui.NewSignal(false),
+		gitName: ui.NewSignal(""), gitEmail: ui.NewSignal(""),
+		aliasList: ui.NewSignal(false), defaultList: ui.NewSignal(false), toolGitList: ui.NewSignal(false),
 	}
 }
 

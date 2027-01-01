@@ -4,12 +4,14 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/frostui"
 	"github.com/frostyard/lodge/internal/testhome"
+	"github.com/frostyard/lodge/lodge"
 )
 
 // picture writes the window as a PNG, light and dark, into the directory
@@ -22,8 +24,14 @@ func picture(t *testing.T, p *person, name string) {
 	frostui.SetIcons(frostui.NewIcons(map[string][]byte{AppID + "-symbolic": logoSVG}))
 	t.Cleanup(func() { frostui.SetIcons(nil) })
 	dir := os.Getenv("LODGE_SNAPSHOT_DIR")
+	// LODGE_SNAPSHOT_HEIGHT draws a taller window, to see a long page
+	// whole.
+	height := float32(800)
+	if h, err := strconv.Atoi(os.Getenv("LODGE_SNAPSHOT_HEIGHT")); err == nil && h > 0 {
+		height = float32(h)
+	}
 	for _, dark := range []bool{false, true} {
-		tt := ui.NewTesterWith(p.m.View, 1200, 800, ui.TesterOptions{Dark: dark})
+		tt := ui.NewTesterWith(p.m.View, 1200, height, ui.TesterOptions{Dark: dark})
 		if dir == "" {
 			tt.Close()
 			continue
@@ -92,4 +100,29 @@ func TestToolsSnapshot(t *testing.T) {
 	p.m.forms.others.Set(true)
 	p.m.forms.toolFilter.Set("no such words")
 	picture(t, p, "tools-rest")
+}
+
+// TestShellSnapshot draws Shell and Git before a check and after one that
+// found something.
+func TestShellSnapshot(t *testing.T) {
+	p := newPerson(t)
+	if _, err := p.client(false).Setup(t.Context(), lodge.SetupOptions{Starter: true}); err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	p.m.shell.Select("shell")
+	p.m.forms.aliasList.Set(true)
+	picture(t, p, "shell")
+	p.m.forms.aliasList.Set(false)
+	p.m.check = &checked{Report: &lodge.ShellReport{
+		Tools:    []string{"atuin", "fzf", "starship", lodge.OwnLines},
+		Keys:     []lodge.BoundKey{{Key: "Ctrl+R", Tool: "fzf", Also: []string{"atuin"}}, {Key: "Ctrl+T", Tool: "fzf"}},
+		Compared: true,
+		Clashes: []lodge.Clash{
+			{Tool: "fzf", Kind: lodge.KindKey, Name: `\C-r`, Key: "Ctrl+R", Keymap: "emacs", YoursKind: lodge.KindKey, Yours: "readline reverse-search-history"},
+		},
+		LostHooks: []lodge.LostHook{{Tool: "starship", Variable: "PROMPT_COMMAND", Command: "starship_precmd"}},
+		Dropped:   []string{"atuin"},
+	}}
+	picture(t, p, "shell-checked")
 }

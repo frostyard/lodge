@@ -235,3 +235,31 @@ func removeSaid(asked string) func(*lodge.Result) string {
 		return fmt.Sprintf("Removed %s from your setup. It is still installed: `%s` in a terminal uninstalls it.", t.Name, uninstallCommand(t))
 	}
 }
+
+// gitSaid says what the setup says about Git after a change.
+func gitSaid(res *lodge.Result) string {
+	g := res.Git
+	if g == nil {
+		return "Changed Git in your setup."
+	}
+	text := func(what, value string) string {
+		if value == "" {
+			return "no " + what
+		}
+		return what + " " + value
+	}
+	onOff := func(on bool) string {
+		if on {
+			return "on"
+		}
+		return "off"
+	}
+	state := strings.Join([]string{
+		text("name", g.Name), text("email", g.Email),
+		"short commands " + onOff(g.Aliases), "defaults " + onOff(g.Defaults),
+	}, ", ")
+	if res.DryRun {
+		return "Git in your setup would be: " + state + "."
+	}
+	return "Git in your setup: " + state + "."
+}

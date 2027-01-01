@@ -57,7 +57,9 @@ func (m *Main) change(title, key string, call func(ctx context.Context) (*lodge.
 			return callErr
 		},
 		Done: func(error) {
-			m.snap = snap
+			m.adopt(snap)
+			// What a check found is about the setup before this change.
+			m.check = nil
 			m.outcome = m.outcomeOf(title, res, callErr, said)
 			// The message is at the top of the page, which the person may
 			// have scrolled: a toast says the same wherever they are.

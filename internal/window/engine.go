@@ -15,6 +15,10 @@ type Engine interface {
 	HasSetup() (bool, error)
 	Status(ctx context.Context) (*lodge.Status, error)
 	CatalogTools(ctx context.Context) ([]lodge.CatalogTool, error)
+	Git(ctx context.Context) (*lodge.GitSettings, error)
+	// Check starts two shells, so the window calls it only when the
+	// person asks (ADR-0013).
+	Check(ctx context.Context) (*lodge.ShellReport, error)
 
 	Setup(ctx context.Context, opts lodge.SetupOptions) (*lodge.Result, error)
 	Apply(ctx context.Context) (*lodge.Result, error)
@@ -23,6 +27,7 @@ type Engine interface {
 	Install(ctx context.Context, tool string, opts lodge.InstallOptions) (*lodge.Result, error)
 	AddTool(ctx context.Context, name string, opts lodge.AddOptions) (*lodge.Result, error)
 	Remove(ctx context.Context, tool string) (*lodge.Result, error)
+	SetGit(ctx context.Context, opts lodge.GitOptions) (*lodge.Result, error)
 }
 
 var _ Engine = (*lodge.Client)(nil)
@@ -41,6 +46,9 @@ type snapshot struct {
 	// Catalog are the catalog's tools, each with whether the setup has
 	// it; nil without a setup, and when Err is set.
 	Catalog []lodge.CatalogTool
+	// Git is what the setup says about Git; nil without a setup, and when
+	// Err is set.
+	Git *lodge.GitSettings
 	// Err is why the engine gave no answer.
 	Err error
 }
@@ -68,6 +76,11 @@ func load(ctx context.Context, eng Engine) snapshot {
 		snap.Err = err
 		return snap
 	}
-	snap.Status, snap.Catalog = st, tools
+	git, err := eng.Git(ctx)
+	if err != nil {
+		snap.Err = err
+		return snap
+	}
+	snap.Status, snap.Catalog, snap.Git = st, tools, git
 	return snap
 }
