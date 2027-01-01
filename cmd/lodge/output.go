@@ -208,7 +208,7 @@ func setupHeadline(res *sdk.Result, had bool, from, source string) string {
 	case had:
 		return applyHeadline(res)
 	case res.DryRun:
-		return fmt.Sprintf("Would bring the setup at %s to this computer. A dry run does not fetch it, so it cannot say what it holds.", from)
+		return fmt.Sprintf("Would bring the setup at %s to this computer.", from)
 	}
 	return fmt.Sprintf("Brought the setup at %s to this computer.", from)
 }
@@ -342,15 +342,19 @@ func syncHeadline(res *sdk.Result) string {
 		}
 	}
 	switch {
+	case res.DryRun && rep.Restored:
+		lines = append(lines, fmt.Sprintf("Would send your whole setup again to %s, which has no branches: %s.", rep.Remote, count(len(rep.Sent), "change")))
 	case res.DryRun && rep.First:
 		list(fmt.Sprintf("Would send your setup to %s, which holds none yet: %s.", rep.Remote, count(len(rep.Sent), "change")), nil)
 	case res.DryRun && rep.Behind:
-		lines = append(lines, fmt.Sprintf("%s holds changes that this computer does not have. A dry run does not fetch them, so it cannot say what they are.", rep.Remote))
+		lines = append(lines, fmt.Sprintf("%s holds changes that this computer does not have. A dry run does not bring them into your setup.", rep.Remote))
 		if len(rep.Sent) > 0 {
 			list(fmt.Sprintf("Would then send %s of this computer:", count(len(rep.Sent), "change")), rep.Sent)
 		}
 	case res.DryRun && len(rep.Sent) > 0:
 		list(fmt.Sprintf("Would send %s to %s:", count(len(rep.Sent), "change"), rep.Remote), rep.Sent)
+	case rep.Restored:
+		lines = append(lines, fmt.Sprintf("Sent your whole setup again to %s: %s.", rep.Remote, count(len(rep.Sent), "change")))
 	case rep.First:
 		lines = append(lines,
 			fmt.Sprintf("Your setup is now at %s, with %s.", rep.Remote, count(len(rep.Sent), "change")),
@@ -700,6 +704,7 @@ type syncDocument struct {
 	Remote   string           `json:"remote"`
 	Branch   string           `json:"branch"`
 	First    bool             `json:"first"`
+	Restored bool             `json:"restored,omitempty"`
 	Combined bool             `json:"combined"`
 	Behind   bool             `json:"behind"`
 	Received []changeDocument `json:"received"`
@@ -747,7 +752,7 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	}
 	if rep := res.Sync; rep != nil {
 		doc.Sync = &syncDocument{
-			Remote: rep.Remote, Branch: rep.Branch, First: rep.First, Combined: rep.Combined, Behind: rep.Behind,
+			Remote: rep.Remote, Branch: rep.Branch, First: rep.First, Restored: rep.Restored, Combined: rep.Combined, Behind: rep.Behind,
 			Received: changeDocuments(rep.Received), Sent: changeDocuments(rep.Sent),
 		}
 	}

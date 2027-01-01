@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Result is what a call did.
@@ -81,8 +83,9 @@ type SetupOptions struct {
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
 	// that were changed by hand. Lodge copies each one to its backup
-	// directory first. Without it, Setup returns a *ConflictError and
-	// changes no file in the home directory.
+	// directory first. Without it, a file conflict returns a *ConflictError.
+	// It does not override a folder refusal or the checks on entry files
+	// when starting a new setup.
 	ReplaceExisting bool
 }
 
@@ -92,18 +95,15 @@ type SetupOptions struct {
 // or a repo other than the one the setup came from: Install adds a tool to
 // a setup.
 //
-// A dry run of a setup that comes from a repo cannot say what the repo
-// holds: it reports only that the source directory is free.
+// A dry run of an import checks for folders in the way using a temporary
+// checkout, without bringing the setup into the home.
 func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) {
 	if err := c.checkConfig(ctx); err != nil {
 		return nil, err
 	}
-	unlock, err := c.lockForChange()
-	if err != nil {
-		return nil, err
+	if opts.From != "" && (len(opts.Tools) > 0 || opts.Starter) {
+		return nil, errors.New("a setup that comes from a repo brings its own tools: leave out the tools and the starter setup, or leave out the repo")
 	}
-	defer unlock()
-
 	cat, err := loadCatalog()
 	if err != nil {
 		return nil, err
@@ -113,9 +113,34 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	if err != nil {
 		return nil, err
 	}
+	// These refusals must not leave even the lock file behind.
+	if !has {
+		if _, err := c.freeSourceMode(); err != nil {
+			return nil, err
+		}
+		if opts.From == "" {
+			if err := c.checkEntryFiles(); err != nil {
+				return res, err
+			}
+			if err := c.checkGenerated(Choices{}, cat); err != nil {
+				return res, err
+			}
+		} else if err := c.lookAtImport(ctx, opts.From, cat); err != nil {
+			return res, refusedImport(err)
+		}
+	}
+	unlock, err := c.lockForChange()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	// A setup could have appeared while we looked at the proposed files.
+	has, err = c.hasSetup()
+	if err != nil {
+		return nil, err
+	}
 	switch {
-	case opts.From != "" && (len(opts.Tools) > 0 || opts.Starter):
-		return nil, errors.New("a setup that comes from a repo brings its own tools: leave out the tools and the starter setup, or leave out the repo")
 	case has && (len(opts.Tools) > 0 || opts.Starter):
 		return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
 	case has && opts.From != "":
@@ -129,10 +154,12 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	case opts.From != "":
 		if c.dryRun {
 			res.DryRun = true
-			return res, c.requireFreeSource()
+			return res, nil
 		}
-		if err := c.clone(ctx, opts.From); err != nil {
-			return nil, err
+		if err := c.stageSource(func(staged *Client) error {
+			return staged.cloneAndCheck(ctx, opts.From, cat)
+		}); err != nil {
+			return res, refusedImport(err)
 		}
 	default:
 		if c.dryRun {
@@ -144,26 +171,60 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	// A setup that another release of Lodge wrote gets the files of this
 	// one, from the same choices.
-	if err := c.refresh(ctx, cat, opts.ReplaceExisting, res); err != nil {
-		return res, err
+	err = c.refresh(ctx, cat, opts.ReplaceExisting, res)
+	if err == nil {
+		if c.dryRun {
+			err = c.previewApply(ctx, opts.ReplaceExisting, res)
+		} else {
+			err = c.apply(ctx, opts.ReplaceExisting, res)
+		}
 	}
-	if c.dryRun {
-		return res, c.previewApply(ctx, opts.ReplaceExisting, res)
+	var folder *PathTypeError
+	if opts.From != "" && errors.As(err, &folder) {
+		err = fmt.Errorf("the setup repo is here, but this computer is not in line with it: %w (use the same repo address)", err)
 	}
-	return res, c.apply(ctx, opts.ReplaceExisting, res)
+	return res, err
 }
 
-// requireFreeSource fails when the source directory holds something: Lodge
-// does not take over a chezmoi repo it did not create (ADR-0004).
-func (c *Client) requireFreeSource() error {
-	empty, err := c.sourceIsEmpty()
+func refusedImport(err error) error {
+	var folder *PathTypeError
+	if errors.As(err, &folder) {
+		return fmt.Errorf("the setup repo hasn't been brought to this computer: %w (use the same repo address)", err)
+	}
+	return err
+}
+
+// lookAtImport looks for blocked paths without writing a setup into the home.
+func (c *Client) lookAtImport(ctx context.Context, from string, cat catalog) error {
+	look, clean, err := c.scratchSource()
 	if err != nil {
 		return err
 	}
-	if !empty {
-		return c.errForeignRepo()
+	defer clean()
+	return look.cloneAndCheck(ctx, from, cat)
+}
+
+// freeSourceMode accepts only a missing or empty source directory. It
+// returns the mode to give the finished repo.
+func (c *Client) freeSourceMode() (fs.FileMode, error) {
+	info, err := os.Lstat(c.source)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0o700, nil
 	}
-	return nil
+	if err != nil {
+		return 0, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return 0, fmt.Errorf("the setup directory %q is a symbolic link. Use an ordinary directory or leave the path unused", c.source)
+	}
+	entries, err := os.ReadDir(c.source)
+	if err != nil {
+		return 0, err
+	}
+	if len(entries) != 0 {
+		return 0, fmt.Errorf("%s already holds a chezmoi repo that Lodge did not create", c.source)
+	}
+	return info.Mode(), nil
 }
 
 // previewCreate fills res with what starting a new setup would do, and
@@ -171,9 +232,6 @@ func (c *Client) requireFreeSource() error {
 // return.
 func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
 	res.DryRun = true
-	if err := c.requireFreeSource(); err != nil {
-		return err
-	}
 	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
@@ -216,29 +274,50 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 	return nil
 }
 
-// sourceIsEmpty reports whether the source directory is missing or empty.
-func (c *Client) sourceIsEmpty() (bool, error) {
-	entries, err := os.ReadDir(c.source)
-	if errors.Is(err, fs.ErrNotExist) {
-		return true, nil
-	}
-	return len(entries) == 0, err
-}
-
-// errForeignRepo is the refusal to take over a chezmoi repo (ADR-0004).
-func (c *Client) errForeignRepo() error {
-	return fmt.Errorf("%s already holds a chezmoi repo that Lodge did not create", c.source)
-}
-
-// clone brings the setup at from into the source directory.
-func (c *Client) clone(ctx context.Context, from string) error {
-	if err := c.requireFreeSource(); err != nil {
+// stageSource builds or clones the repo beside its final location. The
+// source gets the whole repo in one rename. An interrupted call can leave
+// its staging directory behind; no other call uses or removes it.
+func (c *Client) stageSource(build func(*Client) error) (err error) {
+	mode, err := c.freeSourceMode()
+	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(c.source), 0o777); err != nil {
+	parent := filepath.Dir(c.source)
+	if err := os.MkdirAll(parent, 0o777); err != nil {
 		return err
 	}
-	if _, err := c.run(ctx, c.home, nil, c.git, "clone", "--quiet", "--", from, c.source); err != nil {
+	dir, err := os.MkdirTemp(parent, ".lodge-setup-")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.RemoveAll(dir))
+		}
+	}()
+	staged := *c
+	staged.source = dir
+	if err := build(&staged); err != nil {
+		return err
+	}
+	if err := os.Chmod(dir, mode); err != nil {
+		return err
+	}
+	// Unlike os.Rename, the kernel can replace an empty directory in
+	// the same operation. It refuses a nonempty directory or a link.
+	if err := syscall.Rename(dir, c.source); err != nil {
+		return &os.LinkError{Op: "rename", Old: dir, New: c.source, Err: err}
+	}
+	return nil
+}
+
+// cloneAndCheck checks the actual checkout before it can be put in place.
+// The remote or the home may have changed since the first look.
+func (c *Client) cloneAndCheck(ctx context.Context, from string, cat catalog) error {
+	if _, err := c.run(ctx, c.home, network, c.git, "clone", "--quiet", "--origin="+remoteName, "--", from, c.source); err != nil {
+		return err
+	}
+	if err := c.checkoutSetupBranch(ctx, from); err != nil {
 		return err
 	}
 	has, err := c.hasSetup()
@@ -246,22 +325,51 @@ func (c *Client) clone(ctx context.Context, from string) error {
 		return err
 	}
 	if !has {
-		// The clone went into a directory that was empty or missing a
-		// moment ago, so removing it loses nothing of the person's.
-		if err := os.RemoveAll(c.source); err != nil {
-			return err
-		}
 		return fmt.Errorf("%s is not a setup that Lodge created: it has no %s", from, choicesFile)
 	}
-	return nil
+	if _, _, _, err := c.sourceTargets(ctx); err != nil {
+		return err
+	}
+	choices, err := c.loadChoices(cat)
+	if err != nil {
+		return err
+	}
+	return c.checkGenerated(choices, cat)
+}
+
+const setupBranch = "main"
+
+// checkoutSetupBranch keeps the branch Git checked out. When the remote's
+// HEAD points to a branch that does not exist, use the main that a new
+// setup sends. Set the upstream here; do not change the remote's HEAD.
+func (c *Client) checkoutSetupBranch(ctx context.Context, from string) error {
+	if _, err := c.gitSource(ctx, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil {
+		return nil
+	} else {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return err
+		}
+	}
+	refs := "refs/remotes/" + remoteName + "/"
+	out, err := c.gitSource(ctx, nil, "for-each-ref", "--format=%(refname)", refs, "refs/tags/")
+	if err != nil {
+		return err
+	}
+	names := strings.Fields(out)
+	if slices.Contains(names, refs+setupBranch) {
+		_, err := c.gitSource(ctx, nil, "switch", "--quiet", "--track", "-c", setupBranch, refs+setupBranch)
+		return err
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("the repo at %s has no commits. Send your setup to it first, then try again", from)
+	}
+	return fmt.Errorf("the repo at %s has no default branch to check out and no %s branch. Set its default branch to the branch that holds your setup, then try again", from, setupBranch)
 }
 
 // create starts a new setup: a Git repo in the source directory with the
 // person's own startup files, Lodge's generated files and a first commit.
 func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
-	if err := c.requireFreeSource(); err != nil {
-		return err
-	}
 	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
@@ -270,21 +378,36 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	if err := c.scanEntryFiles(ctx); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(c.source, 0o777); err != nil {
+	var commit string
+	if err := c.stageSource(func(staged *Client) error {
+		var err error
+		commit, err = staged.buildSetup(ctx, choices, cat, res)
+		if err != nil {
+			return err
+		}
+		_, _, _, err = staged.sourceTargets(ctx)
+		return err
+	}); err != nil {
 		return err
 	}
-	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch=main"); err != nil {
-		return err
+	res.Created, res.Commit, res.Subject = true, commit, startSubject
+	return nil
+}
+
+// buildSetup prepares the initial commit in the staging directory.
+func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result) (string, error) {
+	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch); err != nil {
+		return "", err
 	}
 
 	// The person's own files: keep what they hold, and put Lodge's entry
-	// at the top. `chezmoi add` records them, so the apply sees no
-	// conflict.
+	// at the top, after a byte order mark if present. `chezmoi add`
+	// records them, so the apply sees no conflict.
 	var own []string
 	for _, f := range entryFiles {
 		b, err := c.adopt(f)
 		if err != nil {
-			return err
+			return "", err
 		}
 		if b != nil {
 			res.Backups = append(res.Backups, *b)
@@ -292,22 +415,76 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 		own = append(own, c.abs(f.rel))
 	}
 	if _, err := c.cz(ctx, append([]string{"add"}, own...)...); err != nil {
-		return err
+		return "", err
 	}
 	if err := c.writeGenerated(choices, cat); err != nil {
-		return err
+		return "", err
 	}
-	commit, err := c.commit(ctx, startSubject, changeSetup)
-	if err != nil {
-		return err
+	return c.commit(ctx, startSubject, changeSetup)
+}
+
+// checkEntryFiles refuses links and checks access without creating or
+// truncating anything.
+func (c *Client) checkEntryFiles() error {
+	for _, f := range entryFiles {
+		path := c.abs(f.rel)
+		refuse := func(problem, next string) error {
+			return fmt.Errorf("%q cannot be used for a new Lodge setup: %s. Nothing was changed. %s, then try again", path, problem, next)
+		}
+		info, err := os.Lstat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return refuse(fmt.Sprintf("it could not be inspected (%v)", err), "Check that you can access the path")
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			problem := "it is a symbolic link"
+			if target, err := os.Readlink(path); err == nil {
+				problem += fmt.Sprintf(" to %q", target)
+			}
+			err := refuse(problem, "Move the link aside and put a regular file there, or leave the path unused")
+			if referent, statErr := os.Stat(path); statErr == nil && referent.IsDir() {
+				return fmt.Errorf("%w. %w", err, &PathTypeError{Path: f.rel})
+			}
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			err := refuse(entryFileType(info.Mode()), "Move it aside and put a regular file there, or leave the path unused")
+			if info.IsDir() {
+				return fmt.Errorf("%w. %w", err, &PathTypeError{Path: f.rel})
+			}
+			return err
+		}
+		file, err := os.OpenFile(path, os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return refuse(fmt.Sprintf("it cannot be opened for read and write access (%v)", err), "Make sure you can read and write the file")
+		}
+		if err := file.Close(); err != nil {
+			return refuse(fmt.Sprintf("it could not be checked (%v)", err), "Make sure you can read and write the file")
+		}
 	}
-	res.Created, res.Commit, res.Subject = true, commit, startSubject
 	return nil
+}
+
+func entryFileType(mode fs.FileMode) string {
+	switch {
+	case mode.IsDir():
+		return "it is a directory"
+	case mode&os.ModeNamedPipe != 0:
+		return "it is a named pipe"
+	case mode&os.ModeSocket != 0:
+		return "it is a socket"
+	case mode&os.ModeDevice != 0:
+		return "it is a device"
+	default:
+		return "it is not a regular file"
+	}
 }
 
 // scanEntryFiles returns a *SecretFileError when a file that a new setup
 // takes into the repo, ~/.bashrc or ~/.gitconfig, holds a secret. It runs
-// before the setup changes anything.
+// before Setup creates the repo or changes those files.
 func (c *Client) scanEntryFiles(ctx context.Context) error {
 	var have []string
 	for _, f := range entryFiles {
@@ -323,8 +500,8 @@ const startSubject = "Start the setup"
 
 // Entry returns the lines that load Lodge's file from the person's own file
 // at rel, a path relative to the home directory such as ".bashrc". They
-// belong at the top of that file. It returns "" for a file that has no
-// entry.
+// belong at the top of that file, after a byte order mark if present.
+// It returns "" for a file that has no entry.
 func Entry(rel string) string {
 	for _, f := range entryFiles {
 		if f.rel == rel {
@@ -361,13 +538,15 @@ const snowLine = "[ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/
 
 // adopted returns the content of the person's file as a new setup keeps
 // it: without the lines that are f.drop, and with f.entry at the top
-// unless the file holds f.mark. A line is f.drop when it is that text from
-// its first character, with nothing but spaces and tabs after it.
+// after any UTF-8 byte order mark, unless the file holds f.mark. A line
+// is f.drop when it is that text from its first character, with nothing
+// but spaces and tabs after it.
 func (f entryFile) adopted(old string) string {
-	text := old
+	const bom = "\ufeff"
+	text, marked := strings.CutPrefix(old, bom)
 	if f.drop != "" {
 		var kept strings.Builder
-		for line := range strings.Lines(old) {
+		for line := range strings.Lines(text) {
 			if strings.TrimRight(line, " \t\r\n") != f.drop {
 				kept.WriteString(line)
 			}
@@ -376,6 +555,9 @@ func (f entryFile) adopted(old string) string {
 	}
 	if !strings.Contains(text, f.mark) {
 		text = f.entry + text
+	}
+	if marked {
+		return bom + text
 	}
 	return text
 }

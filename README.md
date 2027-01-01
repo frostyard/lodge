@@ -12,15 +12,15 @@ Lodge keeps your terminal, command-line tools and Git the same across Linux mach
 - **Start with a working terminal.** `lodge setup --starter` starts your setup with 10 tools, a prompt, 16 short Git commands and 7 common Git defaults. `lodge catalog` lists every tool that Lodge knows, by group. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Add a tool in one step.** `lodge install starship` installs Starship with a prompt that needs no special font. Outside the catalog, use a Homebrew core formula or a name from the mise registry, such as `lodge install htop`. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
-- **`brew` and `mise` that point to Lodge.** In your terminal, `brew install node` stops when Lodge installs `node` with mise, and `mise use -g bat` stops when Homebrew holds `bat`. Each prints the `lodge install` command to run, and how to go on anyway. [Design: pointing brew and mise the right way](docs/design/overview.md#pointing-brew-and-mise-the-right-way)
+- **Avoid two installers for one tool.** `brew install node` stops when Lodge installs `node` with mise. `mise use -g bat` stops when Lodge installs `bat` with Homebrew. Each tells you how to proceed. [Design: pointing brew and mise the right way](docs/design/overview.md#pointing-brew-and-mise-the-right-way)
 - **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
 - **Git set up with two switches.** `lodge git --aliases on --defaults on` adds 16 short Git commands, such as `git st` and `git lg`, and 7 common defaults. `gh` and `delta` bring their Git settings when you install them, and a line of your own in `~/.gitconfig` still wins. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Keep tools you already use.** `lodge status` lists formulae installed by Homebrew and tools requested by mise's own config that are not in your setup. `lodge add ripgrep` adds one of those tools to your setup without changing its installer. [Design: which installer](docs/design/overview.md#which-installer)
 - **Keep your own settings files.** `lodge add ~/.config/starship.toml` puts a file of yours in your setup, and `lodge save` records your later edits. Lodge refuses a file that usually holds a secret, and scans what it records. [Spec: the command](docs/specs/lodge-command.md#rules)
-- **The same setup on every computer.** `lodge sync` exchanges changes through your Git repo and stops if changes conflict. Lodge can run code from a setup repo, so bring only a setup you wrote or got from someone you trust. [Spec: the command](docs/specs/lodge-command.md#rules)
-- **See where your own lines replaced a tool's.** `lodge check` compares your shell with what the tools of your setup set up: an alias, function or key that you have another way, a tool that stopped working because a line of yours replaced `PROMPT_COMMAND`, and the keys that the tools bind. [Design: clash checks](docs/design/overview.md#clash-checks)
+- **The same setup on every computer.** `lodge sync` exchanges changes through your Git repo and stops if changes conflict. If the remote has no branches, Lodge sends the whole setup. Only bring a setup you trust: Lodge can run code from it. [Spec: the command](docs/specs/lodge-command.md#rules)
+- **Find shell clashes.** `lodge check` reports conflicts involving aliases, functions, keys and `PROMPT_COMMAND`. [Design: clash checks](docs/design/overview.md#clash-checks)
 - **Undo, and a look before you change.** `lodge history` lists changes in your chezmoi repo and says whether `lodge undo` can reverse the newest. `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
-- **A window for your setup.** Start or sync a setup, manage tools, check your shell, change Git settings or keep files. History lists changes and offers undo when Lodge can reverse the newest. [Design: the window](docs/design/overview.md#the-window)
+- **A window for your setup.** Start or sync a setup, manage tools, check your shell, change Git settings, keep files or view History. [Design: the window](docs/design/overview.md#the-window)
 
 ## Install
 
@@ -49,7 +49,9 @@ Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew 
 
 ## Use
 
-A new setup backs up existing `~/.bashrc` and `~/.gitconfig` before adding Lodge's entries. It removes Snow's loader from `~/.bashrc`, so tools enabled only in Snow Manager stop loading in Bash. [Restore the line from the backup](docs/stopping-with-lodge.md).
+A new setup stops if `~/.bashrc` or `~/.gitconfig` is a link or is not a regular file it can read and write. It backs up existing files before changing them and puts its entries after any UTF-8 byte order mark. It removes Snow's loader from `~/.bashrc`, so tools enabled only in Snow Manager stop loading in Bash. [Restore the line from the backup](docs/stopping-with-lodge.md).
+
+If a folder is in the way when Lodge applies a setup, move it and try again. `--replace` cannot override that refusal.
 
 ```sh
 lodge catalog                # the tools that Lodge knows, by group
@@ -68,8 +70,6 @@ lodge history                # the changes of your setup, the newest first
 lodge sync --to git@example.org:you/dotfiles.git   # send to an empty Git repo
 lodge sync                   # exchange changes
 ```
-
-`lodge --help` lists every command.
 
 ## Develop
 

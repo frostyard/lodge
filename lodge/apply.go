@@ -13,8 +13,7 @@ import (
 	"syscall"
 )
 
-// ConflictError lists files that stop a change. Nothing in the home
-// directory or the setup repo was changed when it is returned.
+// ConflictError lists files that stop a change without being replaced.
 type ConflictError struct {
 	// Existing are files that chezmoi never wrote and that the setup would
 	// replace or remove. Paths are relative to the home directory.
@@ -62,8 +61,9 @@ func parseStatus(out string) ([]statusEntry, error) {
 }
 
 // managed lists the targets chezmoi manages, as absolute paths.
-func (c *Client) managed(ctx context.Context, include string) ([]string, error) {
-	out, err := c.cz(ctx, "managed", "--include="+include, "--path-style=absolute")
+func (c *Client) managed(ctx context.Context, include string, under ...string) ([]string, error) {
+	args := append([]string{"managed", "--include=" + include, "--path-style=absolute", "--"}, under...)
+	out, err := c.cz(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -74,43 +74,6 @@ func (c *Client) managed(ctx context.Context, include string) ([]string, error) 
 		}
 	}
 	return paths, nil
-}
-
-// targets returns what Lodge lets chezmoi apply: every managed file, Lodge's
-// own directory, and each managed directory that does not exist yet. It
-// also returns the person's own files among them, relative to the home
-// directory.
-//
-// A managed directory that already exists is left out, because chezmoi
-// would change its permissions to its own default: with a plain
-// `chezmoi apply`, a ~/.config of mode 0700 becomes 0775 under umask 0002.
-// Lodge never changes a directory it did not create.
-func (c *Client) targets(ctx context.Context) (targets, own []string, err error) {
-	dirs, err := c.managed(ctx, "dirs")
-	if err != nil {
-		return nil, nil, err
-	}
-	files, err := c.managed(ctx, "files,symlinks")
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, file := range files {
-		if rel, ok := within(c.home, file); ok && !lodgeOwned(rel) {
-			own = append(own, rel)
-		}
-	}
-	slices.Sort(own)
-	lodges := c.abs(lodgeDir)
-	for _, dir := range dirs {
-		if dir == lodges {
-			targets = append(targets, dir)
-			continue
-		}
-		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-			targets = append(targets, dir)
-		}
-	}
-	return append(targets, files...), own, nil
 }
 
 // ownConfigDir creates ~/.config when the home directory has none, and
@@ -138,9 +101,8 @@ func (c *Client) abs(rel string) string {
 	return filepath.Join(c.home, filepath.FromSlash(rel))
 }
 
-// written returns the targets that chezmoi's state says it wrote, as a set
-// of absolute paths.
-func (c *Client) written(ctx context.Context) (map[string]bool, error) {
+// written returns chezmoi's last-written entry records, keyed by absolute path.
+func (c *Client) written(ctx context.Context) (map[string]json.RawMessage, error) {
 	out, err := c.cz(ctx, "state", "dump", "--format=json")
 	if err != nil {
 		return nil, err
@@ -151,11 +113,7 @@ func (c *Client) written(ctx context.Context) (map[string]bool, error) {
 	if err := json.Unmarshal([]byte(out), &state); err != nil {
 		return nil, fmt.Errorf("read chezmoi's state: %w", err)
 	}
-	set := make(map[string]bool, len(state.EntryState))
-	for path := range state.EntryState {
-		set[path] = true
-	}
-	return set, nil
+	return state.EntryState, nil
 }
 
 // lodgeOwned reports whether the target path, relative to the home
@@ -169,6 +127,7 @@ func lodgeOwned(rel string) bool {
 type findings struct {
 	// targets is what an apply may write, as absolute paths.
 	targets []string
+	plan    []targetPath
 	// own are the person's own files in the setup.
 	own []string
 	// unsaved are the person's own files, edited since chezmoi wrote them.
@@ -192,18 +151,21 @@ type findings struct {
 func (c *Client) inspect(ctx context.Context) (findings, error) {
 	var f findings
 	var err error
-	if f.targets, f.own, err = c.targets(ctx); err != nil {
+	if f.targets, f.own, f.plan, err = c.sourceTargets(ctx); err != nil {
 		return f, err
 	}
 	if len(f.targets) == 0 {
 		return f, nil
 	}
-	out, err := c.cz(ctx, append([]string{"status", "--exclude=scripts"}, f.targets...)...)
+	out, err := c.cz(ctx, append([]string{"status", "--recursive=false", "--exclude=scripts"}, f.targets...)...)
 	if err != nil {
 		return f, err
 	}
 	entries, err := parseStatus(out)
 	if err != nil {
+		return f, err
+	}
+	if err := c.checkTargets(f.plan); err != nil {
 		return f, err
 	}
 	written, err := c.written(ctx)
@@ -218,9 +180,7 @@ func (c *Client) inspect(ctx context.Context) (findings, error) {
 		}
 		own := lodgeOwned(e.path)
 		switch {
-		case exists && info.IsDir():
-			// Only Lodge's own directory can be here: targets leaves out
-			// every other directory that exists.
+		case exists && info.IsDir() && e.path == lodgeDir:
 			f.restore = append(f.restore, e.path)
 		case e.last == 'D' && own:
 			f.restore = append(f.restore, e.path)
@@ -230,7 +190,7 @@ func (c *Client) inspect(ctx context.Context) (findings, error) {
 			f.edited = append(f.edited, e.path)
 		case e.last != ' ':
 			f.unsaved = append(f.unsaved, e.path)
-		case exists && e.target != 'A' && !written[c.abs(e.path)]:
+		case exists && e.target != 'A' && written[c.abs(e.path)] == nil:
 			f.existing = append(f.existing, e.path)
 		default:
 			f.pending = append(f.pending, e.path)
@@ -271,48 +231,62 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 	}
 	res.Unsaved, res.Missing = f.unsaved, f.missing
 
-	force := slices.Clone(f.restore)
+	if err := c.checkTargets(f.plan); err != nil {
+		return err
+	}
+	approved := make(map[string]entryRecord)
+	for _, rel := range f.restore {
+		path := c.abs(rel)
+		t := targetPath{path: path, dir: rel == lodgeDir}
+		entry, err := c.approvedEntry(t)
+		if err != nil {
+			return err
+		}
+		if entry.Type != "remove" && (!t.dir || entry.Type != "dir") {
+			return &ConflictError{Existing: []string{rel}}
+		}
+		approved[path] = entry
+	}
 	keep := slices.Concat(f.unsaved, f.missing)
 	if conflict := f.conflict(); conflict != nil {
 		if !replace {
 			return conflict
 		}
 		for _, rel := range slices.Concat(f.existing, f.edited) {
+			path := c.abs(rel)
+			entry, err := c.approvedEntry(targetPath{path: path})
+			if err != nil {
+				return err
+			}
 			b, err := c.backup(rel)
 			if err != nil {
 				return err
 			}
 			res.Backups = append(res.Backups, b)
-			force = append(force, rel)
+			approved[path] = entry
 		}
 	}
 	if replace {
 		// The person asked for the setup's files: bring back the ones
 		// they deleted.
-		force = append(force, f.missing...)
+		for _, rel := range f.missing {
+			approved[c.abs(rel)] = entryRecord{Type: "remove"}
+		}
 		res.Missing, keep = nil, f.unsaved
 	}
 	if err := c.ownConfigDir(&f); err != nil {
 		return err
 	}
-	if len(force) > 0 {
-		args := []string{"apply", "--force", "--recursive=false", "--exclude=scripts"}
-		for _, rel := range force {
-			args = append(args, c.abs(rel))
-		}
-		if _, err := c.cz(ctx, args...); err != nil {
-			return fmt.Errorf("replace the files: %w", err)
-		}
-	}
-
 	targets := slices.DeleteFunc(slices.Clone(f.targets), func(t string) bool {
 		return slices.ContainsFunc(keep, func(rel string) bool { return c.abs(rel) == t })
 	})
-	if len(targets) > 0 {
-		args := append([]string{"apply", "--less-interactive", "--error-on-conflict", "--exclude=scripts"}, targets...)
-		if _, err := c.cz(ctx, args...); err != nil {
-			return fmt.Errorf("apply the files: %w", err)
-		}
+	// Recheck the plan, including paths not in status. chezmoi's own
+	// conflict check still runs after this, even for an approved file.
+	if err := c.checkTargets(f.plan); err != nil {
+		return err
+	}
+	if err := c.applyFiles(ctx, targets, approved, f.plan); err != nil {
+		return err
 	}
 	missing, err := c.missingTools(ctx)
 	if err != nil {
@@ -323,10 +297,16 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 			return err
 		}
 	}
-	out, err := c.czScript(ctx, "apply", "--include=scripts", "--error-on-conflict")
-	res.ScriptOutput = out
+	scripts, err := c.managed(ctx, "scripts")
 	if err != nil {
-		return fmt.Errorf("run the install script: %w", err)
+		return err
+	}
+	if len(scripts) > 0 {
+		out, err := c.czScript(ctx, append([]string{"apply", "--recursive=false", "--include=scripts", "--error-on-conflict"}, scripts...)...)
+		res.ScriptOutput = out
+		if err != nil {
+			return fmt.Errorf("run the install script: %w", err)
+		}
 	}
 	if len(missing) > 0 {
 		if res.NotInstalled, err = c.missingTools(ctx); err != nil {
@@ -451,6 +431,9 @@ type Backup struct {
 // backup directory of this moment.
 func (c *Client) backup(rel string) (Backup, error) {
 	src := c.abs(rel)
+	if _, err := c.checkTarget(targetPath{path: src}); err != nil {
+		return Backup{}, err
+	}
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return Backup{}, err

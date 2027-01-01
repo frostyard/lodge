@@ -51,15 +51,18 @@ A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
 defaults, which "lodge git" shows.
 
-A new setup adds an entry at the top of ~/.bashrc and ~/.gitconfig to load
-Lodge's files, backing up existing files before changing them. On Snow,
-Lodge removes the line in ~/.bashrc that loads Snow's terminal tools.
+A new setup needs ~/.bashrc and ~/.gitconfig to be absent or regular files
+that Lodge can read and write. It stops before making changes if either
+path is a link, even with --replace. Lodge backs up existing files before
+changing them and adds its entries after any UTF-8 byte order mark. Lodge
+removes the line in ~/.bashrc that loads Snow's terminal tools.
 A tool switched on only in Snow Manager no longer gets set up when Bash
 starts. The backup still has the line.
 
-On a computer that has a setup, "lodge setup" applies it again. A file that
-is in the way stops the setup; --replace lets Lodge write over it, and Lodge
-keeps a copy first.`,
+On a computer that has a setup, "lodge setup" applies it again. If a file
+can be replaced, --replace lets Lodge write over it after keeping a copy.
+If a folder is in the way, move it and try again; --replace cannot override
+that refusal.`,
 		Example: `  lodge setup --starter
   lodge setup --starter --tools node,jq
   lodge setup --tools bat,zoxide
@@ -87,7 +90,7 @@ keeps a copy first.`,
 	}
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
 	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
-	cmd.Flags().BoolVar(&replace, "replace", false, "write over files that are in the way; Lodge keeps a copy of each")
+	cmd.Flags().BoolVar(&replace, "replace", false, "back up and replace files that are in the way, not folders")
 	return withNoScan(cmd)
 }
 
@@ -355,11 +358,12 @@ them, and send the changes that this computer made.
 
 The first time, --to names the Git repo that keeps your setup: an empty repo
 that you made for it. A setup that "lodge setup <repo>" brought has one
-already.
+already. If the remote has no branches, Lodge sends the whole setup, even
+if it had sent it there before.
 
 When this computer and the repo both have changes, Lodge puts them
-together. It stops, and changes nothing, when both changed the same thing in
-two ways.
+together. It stops if both changed the same thing in two ways, or if a
+folder is in the way of applying the incoming setup.
 
 Anyone who can read that Git repo can read the files in your setup. Lodge
 scans the files it sends for secrets first, and stops when it finds one.

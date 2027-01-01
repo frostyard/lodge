@@ -260,8 +260,10 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 	mustSay(t, "a dry run of setup", stdout, "Dry run: nothing was changed.", "Would start a new setup",
 		"  ~/.config/lodge/shell.bash\n", "Would run the install script")
 	mustNotSay(t, "a dry run's progress", stderr, "brew stand-in")
-	stdout, _ = p.ok("setup", "some/repo", "-n")
-	mustSay(t, "a dry run of setup from a repo", stdout, "Would bring the setup at some/repo", "does not fetch it")
+	other := newPerson(t)
+	other.ok("setup")
+	stdout, _ = p.ok("setup", filepath.Join(other.home, ".local/share/chezmoi"), "-n")
+	mustSay(t, "a dry run of setup from a repo", stdout, "Would bring the setup at "+filepath.Join(other.home, ".local/share/chezmoi"))
 	stdout, _ = p.ok("setup", "--starter", "--dry-run")
 	mustSay(t, "a dry run of a starter setup", stdout, "Dry run: nothing was changed.", "Would start a new setup",
 		"It would have 10 tools: atuin, bat, eza, fd, fzf, gh, git-delta, ripgrep,\n                        starship, zoxide\n", "  ~/.config/lodge/starship.toml\n")
@@ -748,6 +750,25 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 	}
 }
 
+func TestSetupReportsAnUnusableEntryInARealAndDryRun(t *testing.T) {
+	p := newPerson(t)
+	const target = "dotfiles/gitconfig"
+	p.write(target, "# mine\n")
+	if err := os.Symlink(target, filepath.Join(p.home, ".gitconfig")); err != nil {
+		t.Fatal(err)
+	}
+	_, dry := p.fails("setup", "--dry-run")
+	_, live := p.fails("setup")
+	if dry != live {
+		t.Errorf("dry-run refusal %q differs from setup refusal %q", dry, live)
+	}
+	for _, text := range []string{".gitconfig", "symbolic link to", target, "Nothing was changed.", "try again"} {
+		if !strings.Contains(live, text) {
+			t.Errorf("the refusal %q does not contain %q", live, text)
+		}
+	}
+}
+
 func TestAPersonSyncsTwoComputers(t *testing.T) {
 	a := newPerson(t)
 	a.ok("setup", "--tools", "bat")
@@ -756,6 +777,7 @@ func TestAPersonSyncsTwoComputers(t *testing.T) {
 		"`lodge sync --to <address>` keeps it in a Git repo that you made for it")
 
 	repo := emptyRepo(t)
+	gitIn(t, repo, "symbolic-ref", "HEAD", "refs/heads/master")
 	stdout, _ := a.ok("sync", "--to", repo)
 	mustSay(t, "the first sync", stdout, "Your setup is now at "+repo+", with 1 change.\n",
 		"Anyone who can read that Git repo can read the files in your setup.\n")
@@ -839,7 +861,7 @@ func TestAPersonSyncsTwoComputers(t *testing.T) {
 	b.ok("install", "node", "--version", "20")
 	stdout, _ = b.ok("sync", "--dry-run")
 	mustSay(t, "a dry run with changes on both sides", stdout, "Dry run: nothing was changed.",
-		repo+" holds changes that this computer does not have. A dry run does not fetch them",
+		repo+" holds changes that this computer does not have. A dry run does not bring them into your setup",
 		"Would then send 1 change of this computer:\n  Install node 20 with mise\n")
 	before = b.snapshot()
 	_, stderr = b.fails("sync")
@@ -1018,5 +1040,39 @@ func TestBringingATrustedSetupRunsItsChezmoiScript(t *testing.T) {
 	b.ok("setup", filepath.Join(a.home, ".local/share/chezmoi"))
 	if got := b.read(".lodge-test-marker"); got != "from my setup\n" {
 		t.Fatalf("marker = %q, want 'from my setup'", got)
+	}
+}
+
+func TestReportsAFolderInTheWayAndResendsAMissingBranch(t *testing.T) {
+	a := newPerson(t)
+	a.ok("setup")
+	a.write("note", "setup version\n")
+	a.ok("add", "./note")
+	repo := emptyRepo(t)
+	a.ok("sync", "--to", repo)
+
+	b := newPerson(t)
+	b.write("note/keep", "only copy\n")
+	before := b.snapshot()
+	for _, args := range [][]string{{"setup", repo, "--replace", "-n"}, {"setup", repo, "--replace"}} {
+		_, err := b.fails(args...)
+		mustSay(t, "blocked import", err, "hasn't been brought to this computer", "Lodge doesn't replace a folder", "~/note", "same repo address")
+		if b.snapshot() != before {
+			t.Fatal("the blocked import changed the home")
+		}
+	}
+
+	gitIn(t, repo, "update-ref", "-d", "refs/heads/main")
+	out, _ := a.ok("sync", "-n")
+	mustSay(t, "dry run of sending again", out, "Would send your whole setup again", "2 changes")
+	out, _ = a.ok("sync", "-n", "--json")
+	mustSay(t, "JSON dry run of sending again", out, `"first": true`, `"restored": true`)
+	if got := gitIn(t, repo, "for-each-ref"); got != "" {
+		t.Fatalf("the dry run changed the remote: %s", got)
+	}
+	out, _ = a.ok("sync")
+	mustSay(t, "sending again", out, "Sent your whole setup again", "2 changes")
+	if got := gitIn(t, repo, "rev-parse", "main"); got != a.git("rev-parse", "HEAD") {
+		t.Fatalf("the actual sync did not restore the branch: %s", got)
 	}
 }

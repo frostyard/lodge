@@ -59,6 +59,12 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 	if err != nil {
 		return err
 	}
+	if _, _, _, err := c.sourceTargets(ctx); err != nil {
+		return err
+	}
+	if err := c.checkGenerated(choices, cat); err != nil {
+		return err
+	}
 	stale, err := c.stale(choices, cat)
 	if err != nil || len(stale) == 0 {
 		return err

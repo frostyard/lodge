@@ -76,9 +76,9 @@ func TestADryRunChangesNothing(t *testing.T) {
 	})
 
 	t.Run("a setup from a repo", func(t *testing.T) {
-		h := newHome(t)
+		a, h := setUp(t), newHome(t)
 		before := h.everything()
-		res, err := h.dry().Setup(ctx, lodge.SetupOptions{From: "/no/such/repo"})
+		res, err := h.dry().Setup(ctx, lodge.SetupOptions{From: a.source})
 		mustBeDry(t, "Setup", res, err, "")
 		if after := h.everything(); after != before {
 			t.Fatalf("a dry run changed the home directory:\nbefore:\n%s\nafter:\n%s", before, after)

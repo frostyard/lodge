@@ -38,6 +38,11 @@ is `Lodge`.
 A release builds the Debian package `frostyard-lodge-window` for amd64 and
 arm64
 ([ADR-0021](../adr/0021-package-the-window-alone-as-a-debian-package.md)).
+After attestation the release workflow requests APT publication for the
+repository and tag, without overriding the configured suites
+([ADR-0022](../adr/0022-request-apt-publication-for-the-window.md);
+[TestReleaseWorkflowRequestsAPTPublicationAfterAttestation](../../internal/repocheck/release_test.go)).
+See [design: releases](../design/overview.md#releases).
 
 | Path | Holds |
 | --- | --- |
@@ -274,12 +279,20 @@ Homebrew and mise.
     (`TestWritingOverAFileAsksFirst`,
     `TestCancelingTheQuestionChangesNothing`). A setup that a file stops
     leaves the file as it was, and Home lists it with the button
-    (`TestAFileInTheWayStopsTheSetupUntilThePersonAllowsIt`).
+    (`TestAFileInTheWayStopsTheSetupUntilThePersonAllowsIt`). A folder in
+    the way stops the window too, including in a dry run. Move the path
+    and try the button again; the replacement question cannot remove it
+    ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
+    `TestTheWindowRefusesAFolderInTheWay`).
 14. **A computer without a setup gets one from the window**: the starter
     setup, an empty one, or the one at an address
     (`TestStartingASetupFromTheWindow`,
     `TestAnEmptySetupWhenTheStarterIsOff`,
-    `TestSyncSendsASetupAndASecondComputerBringsIt`).
+    `TestSyncSendsASetupAndASecondComputerBringsIt`). If an unusable
+    `~/.bashrc` or `~/.gitconfig` stops **Start a setup**, the message strip
+    shows the engine's refusal, also in a dry run
+    ([setup repo spec](setup-repo.md#rules), rule 2;
+    `TestStartingASetupShowsTheUnusableEntryRefusal`).
 15. **Sync works from the window in both directions**: the first sync
     gives the setup its repo, and a later one receives and sends
     (`TestSyncSendsASetupAndASecondComputerBringsIt`).
@@ -392,8 +405,9 @@ Homebrew and mise.
 
 ## Not covered yet
 
-- Not checked here: installing the released package and seeing the entry
-  and the icon in a desktop's launcher.
+- An APT publication request is not proof that the package is available.
+  Not checked here: installation from Frostyard's APT repository, and the
+  entry and icon in a desktop's launcher.
 - History takes back no older change, and it shows no change's content.
 - A file chooser: the path of a file to keep is typed.
 - The aliases and functions of the shell: the page lists keys, and Git's

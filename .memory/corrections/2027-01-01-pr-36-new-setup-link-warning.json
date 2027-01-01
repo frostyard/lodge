@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "window wording",
+  "correction": "Scope the refusal of linked startup files to starting a new setup. The new-setup entry checks do not run when bringing an existing setup or applying it again.",
+  "evidence": "frostyard/lodge#36, build brief 1198 merge review: the What Lodge changes card for both starting and bringing a setup said Lodge stops if either startup path is a link.",
+  "promoted_to": "internal/window/change_test.go"
+}

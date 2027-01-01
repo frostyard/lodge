@@ -145,7 +145,7 @@ that can be seen working. Sizes are relative.
   that checks the release configuration. Checked on 2027-01-01 (UTC): that
   workflow passed `goreleaser check` and built a snapshot with both
   archives and the cask, in the run of pull request 15 at `c53b1bc`; no tag
-  was made, and `release.yml` has not run. `mise.toml` has pinned svu 3.4.1
+  was made in that run. `mise.toml` has pinned svu 3.4.1
   since 2026-12-31, so `make svu-version-check` passes. The maintainer
   pushes release tags; the tag workflow opens a pull request into the tap.
   Not built: the rolling `dev` prerelease and release notes from
@@ -214,8 +214,11 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
   saves, applies and syncs; Tools installs, removes and keeps a tool;
   Shell and Git changes the Git settings and checks the shell; Your files
   keeps a file and takes one out; History lists changes and offers undo
-  when the newest can be undone. A release builds the package
-  `frostyard-lodge-window` and attaches it to the GitHub release.
+  when the newest can be undone. A release builds `frostyard-lodge-window`
+  and attaches it to the GitHub release
+  ([window package spec](../specs/lodge-window.md#the-package)). After
+  attestation it asks `frostyard/apt-publisher` to publish the package
+  ([ADR-0022](../adr/0022-request-apt-publication-for-the-window.md)).
 - **Done when:** everything in Phase 2 can be done without a terminal, and the
   same choices made in the window and the command produce the same files.
 

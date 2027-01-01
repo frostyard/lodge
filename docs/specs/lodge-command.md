@@ -36,7 +36,7 @@ documents are.
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
 | `--starter` | `setup` | Start a new setup with the starter tools of the catalog and with both Git sets on (rule 17) |
-| `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept |
+| `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept; not folders |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
 | `--name <name>` | `git` | The name that Git puts on the person's commits. An empty value clears it |
@@ -62,9 +62,10 @@ command.
 | Standard error | What the install script prints while it runs, and the error of a failed command |
 
 The exit status is 0 for success, and for a command that had nothing to
-change. It is 1 for a failure. `lodge status` exits 0 whether or not this
-computer matches the setup; `clean` in its document says which. `lodge
-check` exits 0 whether or not it found a difference.
+change. It is 1 for a failure, including a path-type refusal from
+`lodge status` (rule 6). When `status` succeeds, `clean` in its document
+says whether this computer matches the setup. `lodge check` exits 0 when
+it compares shells, whether or not it finds a difference.
 
 ### The result document
 
@@ -90,7 +91,7 @@ a setting. A key with no value is left out, except `dry_run`.
 | `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
 | `script_output` | string | What the install script printed, on both streams |
 | `not_installed` | array of objects | The tools of the setup that their installer still does not hold after the install script ran for them, each as in `tool` above (rule 19) |
-| `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo held no setup yet; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
+| `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo had no branches; `restored`, present and true when it had no branches but this computer still had a tracking ref for its branch; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
 | `git` | object | After `git` with a change: the Git settings as the setup then holds them, or would hold them in a dry run, as [the Git document](#the-git-document) |
 
 ```json
@@ -278,7 +279,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 
 1. **The commands work in the order a person uses them.** Setup, install,
    save, remove, undo and apply each print what they did, and `status` ends
-   clean (`TestAPersonSetsUpInstallsSavesAndUndoes`).
+   clean (`TestAPersonSetsUpInstallsSavesAndUndoes`). If `setup` is killed
+   before it puts the new repo in place, the same command can be run again
+   ([setup repo spec](setup-repo.md#rules), rule 1;
+   `TestSetupRetriesAfterBeingKilled`, `TestSetupRetriesAfterCloneIsKilled`).
 2. **`--dry-run` changes nothing.** With it, every command leaves the home
    directory, the setup repo and the installers' record as they were, makes
    no commit and prints what it would do
@@ -297,15 +301,23 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 6. **An error says the next step** where Lodge knows it: for no setup, for
    files in the way, for an install that failed after the change was saved,
    for a chezmoi setting that does not fit, for a tool that nobody has, for
-   a computer without chezmoi, for a file that holds a secret, and for a
-   tool that is not on this computer
+   a computer without chezmoi, for a file that holds a secret, for an
+   unusable `~/.bashrc` or `~/.gitconfig` when starting a setup (also in a
+   dry run), and for a tool that is not on this computer
    (`TestAPersonSetsUpInstallsSavesAndUndoes`,
    `TestAFileInTheWaySaysWhatToDo`, `TestAFailedInstallSaysHowToFinish`,
    `TestAChezmoiSettingThatDoesNotFitStopsEveryCommand`,
    `TestAToolOutsideTheCatalog`,
    `TestWithoutChezmoiLodgeSaysWhatToInstall`,
    `TestAPersonKeepsAFileOfTheirs`, `TestASecretStaysOutOfTheSetup`,
-   `TestAPersonKeepsAToolThatIsAlreadyHere`).
+   `TestAPersonKeepsAToolThatIsAlreadyHere`,
+   `TestSetupReportsAnUnusableEntryInARealAndDryRun`).
+   A path of the wrong type is named in the error, including in `status`
+   and dry runs. `setup --replace` cannot remove a blocking folder. If a
+   folder blocks `setup <repo>`, the error says whether the repo is here
+   and to retry with the same address after moving the path
+   (`TestReportsAFolderInTheWayAndResendsAMissingBranch`,
+   `TestSetupDoesNotPublishAStagedRepoWithAFolderInTheWay`).
 7. **No test works on the real home directory.** Every run of the binary in
    `tests/e2e` sets `HOME` to a temporary directory.
 8. **`install` and `setup --tools` accept Homebrew core formulae and names
@@ -350,10 +362,17 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - The text lists the changes that came and the changes that went, says
       when Lodge put the changes of both sides together, and says after the
       first sync that anyone who can read the repo can read the files.
+    - `setup REPO` can bring a setup that `sync --to REPO` sent to an
+      empty bare repo whose default branch still does not exist
+      ([setup repo spec](setup-repo.md#rules), rules 1 and 37).
     - `--to` with a relative path names a repo from the working directory.
       A second address is refused.
-    - A dry run fetches nothing, adds no remote, and says when the repo
-      holds changes that this computer does not have.
+    - When the remote has no branches, Sync sends the whole setup, even
+      if the branch was there before. A dry run reports that resend but
+      sends nothing. It adds no remote and checks incoming target paths in
+      a temporary checkout, not the setup repo
+      ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
+      `TestReportsAFolderInTheWayAndResendsAMissingBranch`).
     - `undo` refuses the change that put two computers together.
     - Each of these errors says the next step: a setup that syncs with no
       repo, an edit that is not saved, a choice that both computers made in
@@ -543,7 +562,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
   settings. A formula of another tap, a cask and a mise tool named by its
   backend are not taken.
 - `remove` takes the name in the setup, not a Homebrew alias of it.
-- A dry run of `setup <repo>` does not fetch the repo, so it lists no files.
+- A dry run of `setup <repo>` checks for folders in the way using a
+  temporary checkout. It does not list the files an import would write.
 - `remove` does not offer to uninstall; it prints the command.
 - Shell completion and a manual page: the release tooling adds them.
 

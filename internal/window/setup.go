@@ -69,9 +69,8 @@ func address(home, typed string) string {
 
 // StartSetup starts a new setup on a computer without one.
 //
-// Neither this nor BringSetup writes over a file that is in the way: the
-// engine then stops with the setup in place and the files as they were,
-// Home lists them, and its button asks before Lodge writes over them.
+// Neither this nor BringSetup asks the engine to replace files. A folder
+// refusal is not a request to replace anything.
 func (m *Main) StartSetup() {
 	opts := lodge.SetupOptions{Starter: m.forms.starter.Peek()}
 	m.change("Start your setup", "setup",
@@ -128,7 +127,7 @@ func (m *Main) setupCards() {
 	})
 	frostui.Card().Children(func() {
 		frostui.CardHeader("What Lodge changes",
-			"A new setup adds an entry at the top of ~/.bashrc and ~/.gitconfig to load Lodge's files, backing up existing files first. On Snow, Lodge removes the line in ~/.bashrc that loads Snow's terminal tools. A tool switched on only in Snow Manager no longer gets set up when Bash starts. The backup still has the line. Lodge writes over no other file without asking: Home lists a file that is in the way.", nil)
+			"When you start a new setup, Lodge stops without changing anything if ~/.bashrc or ~/.gitconfig is a link. It backs up existing files before changing them and adds its entries after any UTF-8 byte order mark. Lodge removes the line in ~/.bashrc that loads Snow's terminal tools. A tool switched on only in Snow Manager no longer gets set up when Bash starts. The backup still has the line.", nil)
 	})
 }
 

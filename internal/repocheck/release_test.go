@@ -13,8 +13,9 @@ import (
 
 // The release rules of ADR-0018: `make bump` is the only way to a tag, the
 // first version is v0.8.0, and a pushed tag builds the command with
-// GoReleaser and proposes a cask to the Homebrew tap. The Makefile targets
-// run here against a repository in a temporary directory, with a stand-in
+// GoReleaser and proposes a cask to the Homebrew tap. ADR-0022 adds the APT
+// publication request for the window. The Makefile targets run here
+// against a repository in a temporary directory, with a stand-in
 // for svu. No test runs the real `make bump`.
 
 // releaseRepo is a clone with the Makefile of this repository, and the bare
@@ -529,6 +530,9 @@ func TestReleaseWorkflowChecksTheTagAndTheSourceBeforeItPublishes(t *testing.T) 
 	for _, step := range []string{
 		`run: TAG="$GITHUB_REF_NAME" make tag-check` + "\n",
 		"Require the Homebrew tap token",
+		"      - name: Require the APT publication token\n" +
+			"        env:\n          APT_PUBLISH_TOKEN: ${{ secrets.APT_PUBLISH_TOKEN }}\n" +
+			"        run: |\n          if [ -z \"$APT_PUBLISH_TOKEN\" ]; then\n",
 		textRuntime,
 		"run: make ci\n",
 		"goreleaser/goreleaser-action@",
@@ -551,15 +555,32 @@ func TestReleaseWorkflowChecksTheTagAndTheSourceBeforeItPublishes(t *testing.T) 
 		}
 	}
 	slices.Sort(secrets)
-	// The window's package goes to the GitHub release only: nothing asks
-	// frostyard/apt-publisher to publish it (ADR-0021).
-	for _, never := range []string{"repository-dispatch", "publish-deb", "APT_PUBLISH_TOKEN"} {
-		if strings.Contains(workflow, never) {
-			t.Errorf("release.yml holds %q; publication in APT is a decision of its own (ADR-0021)", never)
-		}
-	}
-	if want := []string{"GITHUB_TOKEN", "GORELEASER_KEY", "HOMEBREW_TAP_TOKEN"}; !slices.Equal(secrets, want) {
+	if want := []string{"APT_PUBLISH_TOKEN", "GITHUB_TOKEN", "GORELEASER_KEY", "HOMEBREW_TAP_TOKEN"}; !slices.Equal(secrets, want) {
 		t.Errorf("release.yml reads the secrets %v, want %v", secrets, want)
+	}
+}
+
+func TestReleaseWorkflowRequestsAPTPublicationAfterAttestation(t *testing.T) {
+	workflow := readRepoFile(t, ".github/workflows/release.yml")
+	const dispatch = "      - name: Request APT publication\n"
+	before, step, found := strings.Cut(workflow, dispatch)
+	if !found || !strings.Contains(before, "      - uses: actions/attest-build-provenance@") {
+		t.Fatal("release.yml does not request APT publication after attestation (ADR-0022)")
+	}
+	// The template gate checks the SHA pin. The request uses the publisher's
+	// configured suites, so the payload holds only the repository and tag.
+	action, inputs, _ := strings.Cut(step, "\n")
+	if !strings.HasPrefix(action, "        uses: peter-evans/repository-dispatch@") {
+		t.Errorf("release.yml uses the wrong action for the APT publication request: %s", action)
+	}
+	const want = `        with:
+          token: ${{ secrets.APT_PUBLISH_TOKEN }}
+          repository: frostyard/apt-publisher
+          event-type: publish-deb
+          client-payload: '{"repo": "${{ github.repository }}", "tag": "${{ github.ref_name }}"}'
+`
+	if inputs != want {
+		t.Errorf("release.yml must end with the APT publication request inputs:\n%s", want)
 	}
 }
 

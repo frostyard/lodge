@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -291,6 +292,7 @@ func TestStartingASetupFromTheWindow(t *testing.T) {
 	p.look()
 	tt := p.window()
 	hasAll(t, tt, "There is no setup here yet", "Start a new setup", "Bring your setup here",
+		"When you start a new setup, Lodge stops without changing anything if ~/.bashrc or ~/.gitconfig is a link.",
 		"removes the line in ~/.bashrc that loads Snow's terminal tools", "A tool switched on only in Snow Manager no longer gets set up when Bash starts.", "The backup still has the line.")
 	hasNone(t, tt, "Everything else in those files stays yours.")
 	click(t, tt, "Start a setup")
@@ -305,6 +307,33 @@ func TestStartingASetupFromTheWindow(t *testing.T) {
 	sameSetup(t, p, q)
 	if len(p.status().Tools) == 0 {
 		t.Error("the starter setup has no tools")
+	}
+}
+
+func TestStartingASetupShowsTheUnusableEntryRefusal(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		name := "start"
+		if dry {
+			name = "dry run"
+		}
+		t.Run(name, func(t *testing.T) {
+			p := newPersonWith(t, Options{DryRun: dry})
+			path := filepath.Join(p.home, ".gitconfig")
+			if err := os.Symlink("dotfiles/gitconfig", path); err != nil {
+				t.Fatal(err)
+			}
+			p.look()
+			tt := p.window()
+			click(t, tt, "Start a setup")
+			p.done(tt)
+			want := fmt.Sprintf("%q cannot be used for a new Lodge setup: it is a symbolic link to %q. Nothing was changed. Move the link aside and put a regular file there, or leave the path unused, then try again.", path, "dotfiles/gitconfig")
+			if !tt.HasExactText(want) {
+				t.Errorf("the refusal is not shown as its own text: %q", tt.Texts())
+			}
+			if p.m.snap.HasSetup {
+				t.Error("a refused start left a setup")
+			}
+		})
 	}
 }
 
@@ -447,7 +476,9 @@ func TestADryRunFromTheWindowChangesNothing(t *testing.T) {
 		click(t, tt, "Start a setup")
 		p.done(tt)
 		hasAll(t, tt, "Dry run: nothing was changed. Would start a new setup")
-		typeInto(t, tt, "The address of your setup's Git repo", emptyRepo(t))
+		other := newPerson(t)
+		other.setup()
+		typeInto(t, tt, "The address of your setup's Git repo", other.eng.Source())
 		click(t, tt, "Bring it here")
 		p.done(tt)
 		hasAll(t, tt, "Dry run: nothing was changed. Would bring the setup at")
@@ -596,5 +627,32 @@ func TestNothingToChangeIsNotAFailure(t *testing.T) {
 	hasAll(t, tt, "Nothing to change: no file of yours has an edit to save.")
 	if p.m.shell.Console.IsOpen() {
 		t.Error("the console opened although nothing failed")
+	}
+}
+
+func TestTheWindowRefusesAFolderInTheWay(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		p := newPersonWith(t, Options{DryRun: dry})
+		p.setup()
+		p.look()
+		tt := p.window()
+		p.m.Apply()
+		p.done(tt)
+		// Keep the window's last look, as if the folder arrived while the
+		// person was looking at Home.
+		const rel = ".config/lodge/shell.bash"
+		if err := os.Remove(filepath.Join(p.home, rel)); err != nil {
+			t.Fatal(err)
+		}
+		p.write(rel+"/keep", "only copy\n")
+		before := p.snapshot()
+		p.m.Apply()
+		p.done(tt)
+		if o := p.m.outcome; o == nil || !o.Failed || !strings.Contains(o.Headline, "~/"+rel) || !strings.Contains(o.Headline, "move it away and try again") {
+			t.Errorf("dry run %v: outcome = %+v, want the folder refusal", dry, o)
+		}
+		if p.snapshot() != before {
+			t.Fatalf("dry run %v: the window changed the home", dry)
+		}
 	}
 }

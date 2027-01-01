@@ -34,6 +34,8 @@ Docs are split by the question they answer:
 - [0019 — Ask the installers whether they hold the setup's tools, and install a lost tool with apply](adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
 - [0020 — Build the window in one package on frostui, and run every call of the engine as a job](adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md)
 - [0021 — Package the window alone, as a Debian package that a release builds](adr/0021-package-the-window-alone-as-a-debian-package.md)
+- [0022 — Request APT publication for the window](adr/0022-request-apt-publication-for-the-window.md)
+- [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 
 ### Org-wide decisions
 

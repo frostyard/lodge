@@ -157,9 +157,9 @@ design doc as intent.
   contract: add a key, never rename or remove one. The contract is
   [docs/specs/lodge-command.md](docs/specs/lodge-command.md).
 - **A call that changes something has a dry run.** `Options.DryRun` makes it
-  check and report; it writes nothing and takes no lock
+  check and report; it changes nothing in the home or setup repo and takes no lock
   (`Client.lockForChange`, `TestADryRunChangesNothing`). A new call returns
-  before its first write when `c.dryRun` is set, and gets a case in that
+  before its first write to either when `c.dryRun` is set, and gets a case in that
   test.
 - **The module path is `github.com/frostyard/lodge`, and no top-level package
   is named `kit`.** Go's module index holds versions of the archived Lodge
@@ -179,21 +179,21 @@ design doc as intent.
   and on a test in `tests/e2e` that runs the binary without setting its
   environment. A test in `cmd/lodge` runs no subcommand in the test process:
   the handlers work on the real home.
-- **The engine runs chezmoi and Git, and nothing else writes to a home.**
+- **chezmoi applies the setup; Git tracks it.**
   `Client.cz` gives chezmoi the source, the destination, `--no-tty` and an
   empty standard input, so a question is an error and not a hang. Every call
   reads chezmoi's configuration first and stops on a setting that does not
   fit (`Client.checkConfig`,
   [ADR-0008](docs/adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
-  A call that changes a setup then takes the lock, and checks before it
-  writes (`Client.begin`). The contract, with the test for each rule, is
+  `Client.begin` takes the lock and checks existing setups before a
+  change. `Setup` has its own checks for starting or bringing a setup. The contract, with the test for each rule, is
   [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
   the commit that changes the behaviour.
 - **No secret goes into a setup repo**
   ([ADR-0010](docs/adr/0010-keep-secrets-out-of-the-setup-repo.md)). A call
   that puts the content of a file of the person's into the repo runs
-  `Client.scan` on it before its first write, and in a dry run: `AddFile`,
-  `Save` and a new `Setup` do. `chezmoi re-add` records a secret and only
+  `Client.scan` on it before it changes the repo or the person's files, and
+  in a dry run: `AddFile`, `Save` and a new `Setup` do. `chezmoi re-add` records a secret and only
   warns, and a plain `chezmoi add` warns too. `Options.SkipSecretScan`
   (`--no-scan`) skips the scan, never the names in `lodge/files.go`. A test
   puts a secret-shaped string together at run time (`madeUpKey` and
@@ -207,13 +207,26 @@ design doc as intent.
   so a test reads the copy under either name (`repoBashrc`). Run a new
   engine test under umask 0077, 0022 and 0002 before its pull request: CI
   runs one umask.
+- **Check a new setup's entry files before taking the lock.**
+  `Client.checkEntryFiles` accepts missing paths or regular files it can
+  open for reading and writing. A refusal creates no lock file, source
+  repo or backup, even with `ReplaceExisting`; the dry run gives the same
+  refusal.
+- **Put only a complete new repo at the source path.** `Client.stageSource`
+  uses a fresh directory beside the source. It moves a new repo into place
+  after its first commit, or a clone after checking it for the setup
+  marker. Check the staged repo's targets before that move, even if an
+  earlier check found nothing in the way. A call that fails before the
+  move removes only its own staging directory. A retry does not use or
+  remove one left by a kill.
 - **A new setup takes one line out of `~/.bashrc`: Snow Manager's.**
   `snowLine` in `lodge/setup.go` is a copy of the line that
   frostyard/chairlift's `internal/shellsetup` writes (snosi ADR-0064). A
   change of that line there needs the same change here and in
   `TestSetupTakesSnowsLineOutOfBashrc`, which writes the line out again.
   `entryFile.adopted` alone decides what a new setup makes of a person's
-  file: the write and the dry run both call it. No other call takes a line
+  file: the write and the dry run both call it. A UTF-8 byte order mark
+  stays before Lodge's entry in either file. No other call takes a line
   out of a file of the person's. Setup help and the window's setup card
   warn about the removed line before setup starts; keep those words in
   line with rule 2 of the [setup repo spec](docs/specs/setup-repo.md#rules).
@@ -236,20 +249,25 @@ design doc as intent.
   `miseQuestion` sets `MISE_OFFLINE=1`: without it mise asks the network.
   `Status.NotInstalled` counts for `Clean`. `Client.apply` calls
   `forgetScript` when a tool is not installed: the only code that changes
-  chezmoi's record, and it deletes the install script's key and no other.
+  the install script's record; it deletes that script's key and no other.
   Never install from the engine: the script stays the one place. The
   stand-ins in `internal/testhome` remember what they installed, and
   `testhome.Lose` takes a tool away as an uninstall does; a new stand-in
   command keeps that record true.
-- **Only `Sync` talks to another repo, and it never forces**
-  ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). It works
-  with the remote `origin` and the repo's branch. Every Git call that
-  reaches the other repo gets `network` (`GIT_TERMINAL_PROMPT=0`) as its
-  environment. `Sync` starts only when the person's edits are saved
-  (`ErrUnsaved`), and scans their files before it sends a commit. Two
-  computers' changes become one merge commit of kind `sync`: Git merges the
-  person's files, `mergeChoices` merges `.lodge.toml`, and `writeGenerated`
-  writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
+- **`Setup` clones, and only `Sync` pushes; it never forces**
+  ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). A clone
+  without a checked-out commit takes `main` if it exists, without changing
+  the remote. `Sync` works with `origin` and the local repo's branch. Git
+  calls that talk to the remote get `network` (`GIT_TERMINAL_PROMPT=0`).
+  `Sync` runs those calls from the setup repo, even when the incoming path
+  check fetches into a temporary object store (`Client.incomingSource`).
+  `Sync` starts only when the person's edits are saved (`ErrUnsaved`), and
+  scans their files before it sends a commit. If the remote has no branches,
+  it sends every commit even when a tracking ref is left over from the last
+  sync (ADR-0023). Two computers' changes become one merge commit of kind
+  `sync`: Git merges the person's files, `mergeChoices` merges `.lodge.toml`,
+  and `writeGenerated` writes Lodge's files again, so a new key of
+  `.lodge.toml` needs a case in
   `mergeChoices` and in `TestMergeChoicesTakesEachSidesChange` (the two
   switches of `[git]` have `TestMergeChoicesTakesASwitchFromTheSideThatChangedIt`). A clash
   returns a `*DivergedError` and leaves no half-made merge. `Undo` refuses a
@@ -260,10 +278,15 @@ design doc as intent.
   `cmd/lodge/commands.go`): a `/`, or a leading `.` or `~`, makes it a file,
   and a bare name is a tool, also when a file of that name is in the working
   directory.
-- **Never hand chezmoi a directory that exists** (`Client.targets`). chezmoi
-  sets the permissions of every directory it applies; a plain apply changed
-  a `~/.config` of mode 0700 to 0775. The only exception is Lodge's own
-  `~/.config/lodge`.
+- **Check target types before an apply.** `sourceTargets` leaves out existing
+  directories except `~/.config/lodge`, because chezmoi applies permissions
+  as well as contents. A mismatched type or a folder that an exact-directory
+  removal would take out stops the change, including `--replace` and dry
+  runs. File applies stay non-recursive and use `--less-interactive` with
+  `--error-on-conflict`, not `--force`. An approved replacement or repair
+  records the particular state that chezmoi may change (`applyFiles`), not
+  permission to write over whatever arrives at the path. See
+  [ADR-0023](docs/adr/0023-check-folder-types-before-applying-a-setup.md).
 - **Lodge's files are generated whole, from `.lodge.toml` and the catalog**
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
   into `lodgeOwned` and into the spec's path table. A catalog entry is
@@ -486,14 +509,18 @@ baseline B17, rules R1 to R12).
   that tag only. `mise.toml` pins svu 3.4.1, the fleet's. The repository
   tests check the tag and push steps as text.
 - **What a tag does:** `.github/workflows/release.yml` runs on a pushed `v*`
-  tag: `make tag-check` on the tag's name, `make ci` on the tagged source,
+  tag: `make tag-check` on the tag's name, checks that `HOMEBREW_TAP_TOKEN`
+  and `APT_PUBLISH_TOKEN` are nonempty, `make ci` on the tagged source,
   then GoReleaser Pro (`.goreleaser.yaml`: the linux amd64 and arm64 archives
   of the command, the window's Debian package `frostyard-lodge-window` for
   both, and `checksums.txt`), build-provenance attestation, and a pull
   request with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask
   depends on the formulae `chezmoi` and `mise`. The command has no Debian
-  package. There is no rolling `dev` prerelease and no release notes from
-  `changelog.d/` yet.
+  package. After attestation, the workflow asks `frostyard/apt-publisher`
+  to publish the window's package
+  ([ADR-0022](docs/adr/0022-request-apt-publication-for-the-window.md)). A request
+  is not a publication. There is no rolling `dev` prerelease and no
+  release notes from `changelog.d/` yet.
 - **The release configuration is checked by a workflow, not by `make ci`.**
   `.github/workflows/release-config.yml` runs `goreleaser check` and builds
   a snapshot when a pull request changes `.goreleaser.yaml` or one of the

@@ -130,10 +130,13 @@ func TestHelpExplainsToolNamesAndSetupTrust(t *testing.T) {
 		{"add", []string{"mise when ~/.config/mise/config.toml asks for it"}, "installs nothing new"},
 		{"setup", []string{
 			"Lodge can run code from a setup repo", "setup you wrote or got from someone you trust",
+			"It stops before making changes if either path is a link, even with --replace.",
+			"If a folder is in the way, move it and try again; --replace cannot override that refusal.",
 			"removes the line in ~/.bashrc that loads Snow's terminal tools",
 			"A tool switched on only in Snow Manager no longer gets set up when Bash starts.",
 			"The backup still has the line.",
 		}, "everything else in those files stays yours"},
+		{"sync", []string{"If the remote has no branches, Lodge sends the whole setup, even if it had sent it there before."}, "a dry run does not fetch"},
 	} {
 		stdout, stderr, err := run(t, tc.command, "--help")
 		if err != nil {

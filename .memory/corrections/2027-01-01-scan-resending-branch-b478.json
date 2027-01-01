@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "sync",
+  "correction": "Use the current remote branch state to decide when to resend a whole setup. A stale tracking ref cannot skip the scan or the push when the remote has no branches.",
+  "evidence": "2027-01-01 readiness review, engine finding E5; deleted-branch and recreated-repo regressions in the PR that fixes it.",
+  "promoted_to": "docs/specs/setup-repo.md"
+}
