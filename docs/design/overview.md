@@ -818,6 +818,18 @@ runner, which GitHub dates 2027-01-01 (UTC):
 | With `svu = "3.4.1"` in `mise.toml`, `make svu-version-check` passed and `make bump-version` printed `v0.8.0`. `mise lock svu` wrote the entry of `mise.lock` and installed nothing | The branch `phase-2-svu-pin` at `bc28014`, without a tag, 1 run each |
 | `lodge status` on the owner's computer printed its lists and changed nothing: 7 tools in the setup, 29 formulae and 5 mise tools outside it, 5 second copies, 2 files that the newer Lodge writes differently, and 1 change in the setup repo that is not committed | The binary built from `main` at `49591c7`, 1 run |
 
+After the eleventh slice, the owner's computer was moved to Lodge. Observed
+on 2026-12-31 on that computer (Debian forky, Homebrew 7.0.25, mise 2026.12.23), with the `lodge` built from `main` at `dfe4662`:
+
+| Observed | How |
+| --- | --- |
+| The setup repo held 20 more commits, made between 22:58 and 23:04 EST: the Snow shell line removed, Lodge's files written again, the Git settings, 16 tools kept with Homebrew, and `go` installed with mise. `lodge status` listed 24 tools and said that the computer matched the setup | `git log` in the setup repo and `lodge status`, 1 run each. Who ran the commands is not recorded there |
+| mise's own config no longer named `bat`, `direnv`, `eza`, `fd`, `fzf`, `gh`, `ripgrep` and `starship`, but mise still held a copy of each with its shim. The session's `PATH` has the shims before Homebrew, so each name started mise's copy. `lodge status` listed no second copy | `command -v` for each name, `mise ls` and `lodge status`, 1 run each |
+| `mise prune --dry-run` named those 8 copies and no other. After `mise uninstall` of the 8, each name started Homebrew's program, and the shims were gone | 1 run each |
+| `make ci` failed once in `TestStarshipTakesLodgesPromptSettings`: the test took `starship` from the `PATH`, found mise's shim, and the shim failed in the test's empty home with `starship is not a valid shim`. With 5 such shims first on the `PATH`, that test at `151a18a` failed the same way, and the 5 tests that start a real program passed with `realPath` | `make ci` at `67f4767`, then `go test` with a folder of 5 links to mise first on the `PATH`, 1 run each |
+| `lodge check` printed that the shell has everything the tools set up, and no clash, before and after the owner's shortcuts were added to `~/.bashrc`. A new interactive Bash had `mkcd`, `gcom`, `extract`, the alias `..`, and Lodge's `brew` and `mise` | `lodge check` 2 runs; `bash -i` under `script`, 1 run |
+| `lodge add ~/.gitignore_global` and `lodge save` made 2 commits. Without the lines that Lodge's Git file already holds, `~/.gitconfig` changed 2 settings that Git reads: `merge.conflictStyle` from `diff3` to `zdiff3`, and the GitHub login helper lost the line that clears earlier helpers | `git config --includes --list` on the file before and after, 1 run each |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -860,6 +872,11 @@ above).
   Homebrew on Linux installs a cask that depends on formulae. The pull
   request into the tap, and whether this repository has
   `HOMEBREW_TAP_TOKEN`.
+- The owner's setup on a Git host: the setup repo there has no remote, and
+  no sync to a Git host has run.
+- Whether `lodge status` should list a copy that mise still holds after
+  its line left mise's config: it reads mise's config, not what mise has
+  installed, and listed none on the owner's computer.
 - Whether a three-line hook after Starship still restores the prompt marks
   (`OSC 133;A` and `B`), which the prototype showed: not run again, and
   not built (ADR-0017).
