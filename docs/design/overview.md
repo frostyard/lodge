@@ -263,6 +263,11 @@ can keep ([spec](../specs/setup-repo.md#the-git-settings), rules 51 to 55).
   terminal's own startup script loaded (on Snow forky,
   `/etc/profile.d/vte-2.91.sh`) and requires that the window title and the
   last command's exit status reach the terminal as they do without Lodge.
+  It also requires no fewer prompt marks than a new account's Bash sends.
+  That is none: the `~/.bashrc` of a new account sets the prompt after the
+  terminal's script marked it, so Lodge does not put the marks back after
+  Starship
+  ([ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md)).
 - **With the person's files:** `lodge check` starts Bash twice, with a time
   limit: once with only the tools' lines, and once with the person's startup
   files. It compares aliases, functions, keys and prompt commands. A clash
@@ -762,6 +767,17 @@ The ninth slice added Lodge's own lines for `brew` and `mise`. Observed on
 | In a person's interactive Bash with stand-ins for both installers, each of 6 calls stopped and reached no installer, each of 10 went on, a script reached both programs, and the lists followed `lodge install` and `lodge remove` | `TestBrewAndMiseSayWhichInstallerHoldsATool`, the built binary in a temporary home |
 | Each of 112 rules, broken on purpose in a copy of the code, made a test fail: 78 in the lines that ship (each flag that `mise use` reads, which of `--global`, `--path` and `--env` wins, the home directory, a version and options in a name, `--cask`, what the message says and where it goes, what a name was before), 22 in the engine's code (the three lists, the part's place and name, a setup with only Lodge's lines in `Check`) and 12 in the command (how the text names the part) | Scratch copies of `cmd`, `lodge`, `internal` and `tests`, `go test` on the tests of this slice, 1 run each. A first run caught 103 of 107: two of the four were lines that changed nothing, which are removed, and two were a missing test case and a break that did not compile |
 
+The tenth slice settled the prompt marks. Observed on 2026-12-31, same
+machine, on the branch `phase-2-prompt-marks` from commit `49591c7`, in a
+scratch home, with `libvte-2.91-common` 0.84.3-2 and the system's Bash
+5.3.15:
+
+| Observed | How |
+| --- | --- |
+| A Bash that read the terminal's script alone, or `/etc/bash.bashrc` alone, sent 6 prompt marks `A` and `B`, 3 marks `D`, 3 window titles and the exit statuses 0, 7, 0. A Bash that read `/etc/bash.bashrc` and then a copy of `/etc/skel/.bashrc` sent 0 marks, 6 window titles and the same exit statuses | util-linux's `script` with `VTE_VERSION` set and the commands `(exit 7)`, `true` and `exit`, 1 run each |
+| With Lodge's lines for every catalog tool, the terminal got 0 prompt marks, as from a new account's Bash, and 6 with the terminal's script only | `TestTerminalStillGetsItsTitleAndTheExitStatus` with only Homebrew's folder, `/usr/bin` and `/bin` on the `PATH` and `LODGE_TEST_REAL_TOOLS=require`, 1 run |
+| Each of 3 rules, broken on purpose in a copy of the code, made a test fail: a tool's lines that set `PS1`, Lodge's own lines that set `PS0`, and a comparison with a Bash that has the marks | Scratch copies of `cmd`, `lodge`, `internal` and `tests`, 1 run each |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -800,7 +816,8 @@ above).
   home. A login shell's files, a Bash older than 5.3, and other releases of
   the 5 programs and of the terminal's script.
 - Whether a three-line hook after Starship still restores the prompt marks
-  (`OSC 133;A` and `B`), which the prototype showed: not run again.
+  (`OSC 133;A` and `B`), which the prototype showed: not run again, and
+  not built (ADR-0017).
 - Removing mise's copy of a tool that both installers hold, so that
   Homebrew's runs: neither `brew uninstall` nor deleting a line in mise's
   config was run. Whether `mise unuse` removes an installed version that
