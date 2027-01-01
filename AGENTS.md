@@ -11,8 +11,8 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
 `undo`, `apply`, `sync`), for
 the 26 tools of the catalog and for any other tool that Homebrew or mise has.
-The window (`lodge-window`) has its shell and a read-only Home page; its
-actions and its other pages are intent
+The window (`lodge-window`) has its shell and its Home page, which starts
+or brings a setup, saves, applies and syncs; its other pages are intent
 ([window spec](docs/specs/lodge-window.md)).
 Nothing is released. The design is intent until its roadmap phase lands.
 
@@ -81,6 +81,15 @@ design doc as intent.
   - Every call of the engine runs in a job of `Main.jobs`, never on the UI
     thread and never on a goroutine of your own. A method that the window
     calls goes into `window.Engine`.
+  - A call that changes a setup goes through `Main.change`: a job that
+    cannot be stopped, that reads the computer again and leaves a message
+    (`outcome`). Its button goes into
+    `TestADryRunFromTheWindowChangesNothing`, and a test compares its
+    files with the engine's own call (`sameSetup`).
+  - Only `Main.Replace` passes `ReplaceExisting`, after its question.
+  - The window's words name a button, never a `lodge` command: `said.go`
+    and `explain.go` write them, and `cmd/lodge/output.go` stays the
+    command's.
   - No file of the two packages imports `os/exec`
     (`TestTheWindowRunsNoProgramItself`).
   - A test gets its window from `newPerson` in

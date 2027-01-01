@@ -14,6 +14,11 @@ type Engine interface {
 	Source() string
 	HasSetup() (bool, error)
 	Status(ctx context.Context) (*lodge.Status, error)
+
+	Setup(ctx context.Context, opts lodge.SetupOptions) (*lodge.Result, error)
+	Apply(ctx context.Context) (*lodge.Result, error)
+	Save(ctx context.Context) (*lodge.Result, error)
+	Sync(ctx context.Context, opts lodge.SyncOptions) (*lodge.Result, error)
 }
 
 var _ Engine = (*lodge.Client)(nil)

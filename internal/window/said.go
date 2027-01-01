@@ -1,0 +1,164 @@
+package window
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/frostyard/lodge/lodge"
+)
+
+// The functions here write what a call did, in the words of the window:
+// they name a button where the command's text names a command.
+
+// short is a commit as a person reads it.
+func short(commit string) string {
+	if len(commit) > 7 {
+		return commit[:7]
+	}
+	return commit
+}
+
+// inHomeList writes paths relative to the home directory as one list.
+func inHomeList(rels []string) string {
+	out := make([]string, len(rels))
+	for i, rel := range rels {
+		out[i] = inHome(rel)
+	}
+	return strings.Join(out, ", ")
+}
+
+// subjects lists the first line of each change.
+func subjects(changes []lodge.Change) string {
+	out := make([]string, len(changes))
+	for i, ch := range changes {
+		out[i] = ch.Subject
+	}
+	return strings.Join(out, "; ")
+}
+
+func applySaid(res *lodge.Result) string {
+	switch {
+	case len(res.NotInstalled) > 0:
+		return "This computer has the files of your setup, but not all of its tools."
+	case res.DryRun && len(res.Would) == 0:
+		return "This computer is already in line with your setup."
+	case res.DryRun:
+		return "Would bring this computer in line with your setup."
+	}
+	return "This computer is in line with your setup."
+}
+
+func saveSaid(res *lodge.Result) string {
+	if res.DryRun {
+		return fmt.Sprintf("Would save your edits to %s.", inHomeList(res.Saved))
+	}
+	return fmt.Sprintf("Saved your edits to %s.", inHomeList(res.Saved))
+}
+
+// setupSaid says what a setup on a computer without one did. from is the
+// address the person gave, or empty for a new setup.
+func setupSaid(from, source string) func(*lodge.Result) string {
+	return func(res *lodge.Result) string {
+		switch {
+		case res.Created && res.DryRun:
+			return fmt.Sprintf("Would start a new setup in %s.", source)
+		case res.Created:
+			return fmt.Sprintf("Started your setup in %s.", source)
+		case res.DryRun:
+			return fmt.Sprintf("Would bring the setup at %s to this computer. A dry run does not fetch it, so it cannot say what it holds.", from)
+		}
+		return fmt.Sprintf("Brought the setup at %s to this computer.", from)
+	}
+}
+
+// syncSaid says what a sync received and sent.
+func syncSaid(res *lodge.Result) string {
+	rep := res.Sync
+	if rep == nil {
+		return "Synced."
+	}
+	var parts []string
+	switch {
+	case res.DryRun && rep.First:
+		parts = append(parts, fmt.Sprintf("Would send your setup to %s, which holds none yet: %s.", rep.Remote, count(len(rep.Sent), "change")))
+	case res.DryRun && rep.Behind:
+		parts = append(parts, fmt.Sprintf("%s holds changes that this computer does not have. A dry run does not fetch them, so it cannot say what they are.", rep.Remote))
+		if len(rep.Sent) > 0 {
+			parts = append(parts, fmt.Sprintf("Would then send %s of this computer: %s.", count(len(rep.Sent), "change"), subjects(rep.Sent)))
+		}
+	case res.DryRun && len(rep.Sent) > 0:
+		parts = append(parts, fmt.Sprintf("Would send %s to %s: %s.", count(len(rep.Sent), "change"), rep.Remote, subjects(rep.Sent)))
+	case res.DryRun:
+		parts = append(parts, fmt.Sprintf("Nothing to send to %s.", rep.Remote))
+	case rep.First:
+		parts = append(parts,
+			fmt.Sprintf("Your setup is now at %s, with %s.", rep.Remote, count(len(rep.Sent), "change")),
+			"Anyone who can read that Git repo can read the files in your setup.")
+	case len(rep.Received)+len(rep.Sent) == 0:
+		parts = append(parts, fmt.Sprintf("Nothing is new here or at %s.", rep.Remote))
+	default:
+		if len(rep.Received) > 0 {
+			parts = append(parts, fmt.Sprintf("Received %s from %s: %s.", count(len(rep.Received), "change"), rep.Remote, subjects(rep.Received)))
+		}
+		if rep.Combined {
+			parts = append(parts, "This computer had changes too, so Lodge put both together.")
+		}
+		if len(rep.Sent) > 0 {
+			parts = append(parts, fmt.Sprintf("Sent %s to %s: %s.", count(len(rep.Sent), "change"), rep.Remote, subjects(rep.Sent)))
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// resultLines says the rest of what a call did, or what a dry run found
+// it would do: the change in the setup repo, the files, the copies Lodge
+// kept and what it left alone.
+func resultLines(home string, res *lodge.Result) []string {
+	var lines []string
+	switch {
+	case res.Commit != "":
+		lines = append(lines, fmt.Sprintf("Change %s in your setup repo: %s", short(res.Commit), res.Subject))
+	case res.DryRun && res.Subject != "":
+		lines = append(lines, "Would make this change in your setup repo: "+res.Subject)
+	}
+	if res.Created && len(res.Tools) > 0 {
+		names := make([]string, len(res.Tools))
+		for i, t := range res.Tools {
+			names[i] = t.Name
+		}
+		has := "It has"
+		if res.DryRun {
+			has = "It would have"
+		}
+		lines = append(lines, fmt.Sprintf("%s %s: %s", has, count(len(names), "tool"), strings.Join(names, ", ")))
+	}
+	var files []string
+	script := false
+	for _, entry := range res.Would {
+		if entry == lodge.InstallScript {
+			script = true
+			continue
+		}
+		files = append(files, entry)
+	}
+	if len(files) > 0 {
+		lines = append(lines, "Would write: "+inHomeList(files))
+	}
+	if script {
+		lines = append(lines, "Would run the install script, which calls Homebrew and mise.")
+	}
+	for _, backup := range res.Backups {
+		lines = append(lines, fmt.Sprintf("Kept a copy of %s at %s", inHome(backup.Path), tilde(home, backup.Copy)))
+	}
+	if len(res.Unsaved) > 0 {
+		lines = append(lines, fmt.Sprintf("Left as it is, because it has edits of yours: %s. Save your edits keeps them in your setup.", inHomeList(res.Unsaved)))
+	}
+	if len(res.Missing) > 0 {
+		lines = append(lines, fmt.Sprintf("Not brought back, because it is gone from this computer: %s. Home has a button that brings it back.", inHomeList(res.Missing)))
+	}
+	if len(res.NotInstalled) > 0 {
+		lines = append(lines, fmt.Sprintf("Still not installed: %s. The install script ran and did not install %s; the console has what it printed.",
+			strings.Join(withInstaller(res.NotInstalled), ", "), itOrThem(len(res.NotInstalled))))
+	}
+	return lines
+}
