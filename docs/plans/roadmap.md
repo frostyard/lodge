@@ -142,12 +142,16 @@ that can be seen working. Sizes are relative.
   [design](../design/overview.md#releases)): `.svu.yml`; `make bump`, which
   tags v0.8.0 first and refuses a lower version; `.goreleaser.yaml` with
   the cask and its two dependencies; the release workflow; and a workflow
-  that checks the release configuration. Open, and each the owner's step:
+  that checks the release configuration. Checked on 2027-01-01 (UTC): that
+  workflow passed `goreleaser check` and built a snapshot with both
+  archives and the cask, in the run of pull request 15 at `c53b1bc`; no tag
+  was made, and `release.yml` has not run. Open, and each the owner's step:
   the svu pin in `mise.toml` (`mise lock`), without which `make bump`
-  refuses; the secrets `GORELEASER_KEY` and `HOMEBREW_TAP_TOKEN` for this
-  repository; a public repository; private vulnerability reporting; and
-  the first tag, which opens the tap's first pull request. Not built: the
-  rolling `dev` prerelease, and release notes from `changelog.d/`.
+  refuses; the secret `HOMEBREW_TAP_TOKEN` for this repository (it has
+  `GORELEASER_KEY`: that run used it); a public repository; private
+  vulnerability reporting; and the first tag, which opens the tap's first
+  pull request. Not built: the rolling `dev` prerelease, and release notes
+  from `changelog.d/`.
 - [ ] Move the owner's machine over: a new dotfiles repo, the table below, one
   installer for each of the 10 tools that Homebrew and mise both hold, and a
   choice for each of the 25 Homebrew tools that the old repo does not list.
@@ -155,7 +159,14 @@ that can be seen working. Sizes are relative.
   2026-12-31, against a setup of `bat`, `zoxide` and `node`, it listed 33
   formulae and 8 mise tools, with 7 names in both lists, and 2 mise tools
   that Lodge does not take yet
-  ([design](../design/overview.md#what-the-prototypes-showed)).
+  ([design](../design/overview.md#what-the-prototypes-showed)). Later that
+  day, against the owner's setup of 7 catalog tools, `lodge status` at
+  `49591c7` listed 29 formulae and 5 mise tools, with 4 names in both lists;
+  5 tools of the setup with a second copy in mise's own config; the same 2
+  mise tools that Lodge does not take; 2 files that the newer Lodge writes
+  differently; and 1 change in the setup repo that is not committed, which
+  stops every change of Lodge's until the owner commits or reverts it. The
+  steps that are left are the owner's to run on that computer.
 - **Done when:** the owner's machine is moved over and `lodge status` comes
   back clean.
 

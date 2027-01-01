@@ -368,10 +368,11 @@ baseline B17, rules R1 to R12).
   with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask depends on
   the formulae `chezmoi` and `mise`. There is no Debian package, no rolling
   `dev` prerelease and no release notes from `changelog.d/` yet.
-- **What a release needs first, and does not have:** the secrets
-  `GORELEASER_KEY` and `HOMEBREW_TAP_TOKEN` in this repository, a public
-  repository (the cask names the archives by their GitHub address), and the
-  svu pin.
+- **What a release needs first, and does not have:** a public repository
+  (the cask names the archives by their GitHub address), the svu pin, and
+  the secret `HOMEBREW_TAP_TOKEN`, which is not known to be there. The
+  repository has `GORELEASER_KEY`: the release-config run of pull request
+  15 used it.
 - **The release configuration is checked by a workflow, not by `make ci`.**
   `.github/workflows/release-config.yml` runs `goreleaser check` and builds
   a snapshot when a pull request changes `.goreleaser.yaml` or one of the

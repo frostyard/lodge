@@ -803,6 +803,19 @@ scratch home, with `libvte-2.91-common` 0.84.3-2 and the system's Bash
 | With Lodge's lines for every catalog tool, the terminal got 0 prompt marks, as from a new account's Bash, and 6 with the terminal's script only | `TestTerminalStillGetsItsTitleAndTheExitStatus` with only Homebrew's folder, `/usr/bin` and `/bin` on the `PATH` and `LODGE_TEST_REAL_TOOLS=require`, 1 run |
 | Each of 3 rules, broken on purpose in a copy of the code, made a test fail: a tool's lines that set `PS1`, Lodge's own lines that set `PS0`, and a comparison with a Bash that has the marks | Scratch copies of `cmd`, `lodge`, `internal` and `tests`, 1 run each |
 
+The eleventh slice added the release tooling
+([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md)).
+Observed on 2026-12-31 on the same machine, except for the run on GitHub's
+runner, which GitHub dates 2027-01-01 (UTC):
+
+| Observed | How |
+| --- | --- |
+| `make bump-version` printed `v0.8.0`. `TAG=v0.7.2 make tag-check` failed and named the module index. `make svu-version-check` failed with `mise.toml pins no svu`. svu 3.4.1 printed `v0.1.0` for `svu next` | The branch `phase-2-release` at `c53b1bc`, without a tag, 1 run each |
+| GNU make 4.4.1 ran a `$(shell touch ...)` that `TAG` held when `TAG` was an argument of make, and not when it came from the environment | A scratch directory with a copy of the Makefile, 1 run each |
+| GoReleaser Pro v2.20.6 passed `goreleaser check`. A snapshot built `lodge_linux_amd64.tar.gz`, `lodge_linux_arm64.tar.gz` and `checksums.txt`; the built command printed `Built by: goreleaser`; and the cask had `binary "lodge"` and `depends_on formula: ["chezmoi", "mise"]` | GitHub's runner: run 53083779937 of the `Release configuration` workflow, for pull request 15 at `c53b1bc`, 1 run |
+| Each of 63 rules, broken on purpose in a copy, made a test fail: 30 in the Makefile and `.svu.yml`, 14 in `.goreleaser.yaml`, 13 in `release.yml` and 6 in `release-config.yml`. A first run was not valid: the copies held `mise.toml`, so `go` did not start there and every break looked caught | Scratch copies of the release files, `cmd` and `internal`, `go test ./internal/repocheck/`, 1 run each |
+| `lodge status` on the owner's computer printed its lists and changed nothing: 7 tools in the setup, 29 formulae and 5 mise tools outside it, 5 second copies, 2 files that the newer Lodge writes differently, and 1 change in the setup repo that is not committed | The binary built from `main` at `49591c7`, 1 run |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -840,6 +853,11 @@ above).
   of the 5 programs, so they skip there. `lodge check` on the owner's real
   home. A login shell's files, a Bash older than 5.3, and other releases of
   the 5 programs and of the terminal's script.
+- The release: `release.yml` runs only on a tag, and no tag exists. The
+  part of `make bump` after the gate, which tags and pushes. Whether
+  Homebrew on Linux installs a cask that depends on formulae. The pull
+  request into the tap, and whether this repository has
+  `HOMEBREW_TAP_TOKEN`.
 - Whether a three-line hook after Starship still restores the prompt marks
   (`OSC 133;A` and `B`), which the prototype showed: not run again, and
   not built (ADR-0017).
