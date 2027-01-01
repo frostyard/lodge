@@ -12,8 +12,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 `undo`, `apply`, `sync`), for
 the 26 tools of the catalog and for any other tool that Homebrew or mise has.
 The window (`lodge-window`) has its shell and the pages Home (start or
-bring a setup, save, apply, sync) and Tools (install, remove, keep); its
-other pages are intent
+bring a setup, save, apply, sync), Tools (install, remove, keep) and
+Shell and Git (the Git settings, the check of the shell); its other
+pages are intent
 ([window spec](docs/specs/lodge-window.md)).
 Nothing is released. The design is intent until its roadmap phase lands.
 
@@ -90,6 +91,13 @@ design doc as intent.
     (`sameSetup`).
   - A page other than Home starts with `Main.ready`, which draws the
     states without an answer: still looking, an error, no setup.
+  - A field that shows a value of the setup follows the setup only while
+    the person has not changed it (`Main.adopt`): the window looks again
+    whenever it gets the focus.
+  - Only `Main.CheckShell` calls `Check`, from its button. A test of the
+    window never runs the real `Check`, which reads the startup files of
+    the computer: it gives the window `cannedCheck`
+    (`internal/window/shell_test.go`), or a dry run.
   - Only `Main.Replace` passes `ReplaceExisting`, after its question.
   - The window's words name a button, never a `lodge` command: `said.go`
     and `explain.go` write them, and `cmd/lodge/output.go` stays the

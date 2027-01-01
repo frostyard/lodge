@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/frostui"
+	"github.com/frostyard/lodge/lodge"
 )
 
 // The desktop identity: the Wayland app ID and the name of the .desktop
@@ -67,6 +68,9 @@ type Main struct {
 	outcome *outcome
 	// forms holds what the person typed and switched.
 	forms forms
+	// check is what the last check of the shell found, or nil: none was
+	// asked for since the setup last changed.
+	check *checked
 
 	// toaster shows a toast in the window; toasts holds the ones that came
 	// before the window drew, and the tests read them.
@@ -92,6 +96,7 @@ const homeID = "home"
 var pages = []page{
 	{nav: frostui.NavItem{ID: homeID, Title: "Home", Icon: "go-home", Shortcut: "Alt+1"}, key: ui.Key1, view: (*Main).homePage},
 	{nav: frostui.NavItem{ID: "tools", Title: "Tools", Icon: "applications-utilities", Shortcut: "Alt+2"}, key: ui.Key2, view: (*Main).toolsPage},
+	{nav: frostui.NavItem{ID: "shell", Title: "Shell and Git", Icon: "utilities-terminal", Shortcut: "Alt+3"}, key: ui.Key3, view: (*Main).shellPage},
 }
 
 // NewMain returns the window's state for eng. post hands work to the UI
@@ -142,10 +147,34 @@ func (m *Main) Refresh() {
 			return snap.Err
 		},
 		Done: func(error) {
-			m.snap = snap
+			m.adopt(snap)
 			m.changed()
 		},
 	})
+}
+
+// adopt makes snap what the pages show. It runs on the UI thread.
+//
+// A field of a form that shows a value of the setup follows the setup,
+// unless the person changed it: the window looks again whenever it gets
+// the focus back, and that must not take away what someone is typing.
+func (m *Main) adopt(snap snapshot) {
+	was, now := gitOf(m.snap), gitOf(snap)
+	if m.forms.gitName.Peek() == was.Name {
+		m.forms.gitName.Set(now.Name)
+	}
+	if m.forms.gitEmail.Peek() == was.Email {
+		m.forms.gitEmail.Set(now.Email)
+	}
+	m.snap = snap
+}
+
+// gitOf returns what a snapshot says about Git, or nothing.
+func gitOf(snap snapshot) lodge.GitSettings {
+	if snap.Git == nil {
+		return lodge.GitSettings{}
+	}
+	return *snap.Git
 }
 
 // Busy reports whether a job runs or waits.

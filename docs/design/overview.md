@@ -14,7 +14,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 Order of work: [roadmap](../plans/roadmap.md).
 
 **State on 2027-01-01:** the engine and 12 commands are built, and the
-window has its shell and the pages Home and Tools. The catalog
+window has its shell and the pages Home, Tools, and Shell and Git. The catalog
 has 26 tools, and any other tool of Homebrew or mise installs without
 settings (see [Architecture](#architecture)). A section under
 [Design](#design) says what of it is built; the rest is intent until its
@@ -463,7 +463,7 @@ package as the command, so it can do nothing the command cannot
 | --- | --- | --- |
 | Home | built | What is different on this computer, with a choice for each |
 | Tools | built | The catalog, with switches, and who installs each tool |
-| Shell and Git | intent | Options, and a list of every key and alias with its owner |
+| Shell and Git | built | Options, and a list of every key and alias with its owner |
 | Your files | intent | Files the person owns, with edits waiting to be saved |
 | History | intent | Each change, with undo for the latest |
 
@@ -479,6 +479,14 @@ installs it, off takes it out of the setup. Under the catalog are the
 setup's tools from outside it, a form that installs any tool by the name
 Homebrew or mise has for it, and the tools that this computer has outside
 the setup, each with a button that keeps it.
+
+**Shell and Git** has the person's name and email address for Git, a
+switch for each of the two sets of Git settings, and the settings of each
+set and of the tools. It lists every key that a tool of the setup binds,
+with the tool that has it. A button checks the shell
+([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)): the
+check runs the person's startup files, so nothing but the button starts
+it.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the
