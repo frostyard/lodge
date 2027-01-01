@@ -118,6 +118,7 @@ func (m *Main) setupCards() {
 		})
 		frostui.Card().Style(s.Grow(1), s.Basis(0), s.MinWidth(360)).Children(func() {
 			frostui.CardHeader("Bring your setup here", "From the Git repo that keeps it", nil)
+			frostui.Muted("Only bring a setup you trust: Lodge can run code from it.").Style(s.Wrap(true))
 			ui.TextInput(m.forms.from).Placeholder("git@github.com:you/dotfiles.git").OnSubmit(m.BringSetup).
 				Label("The address of your setup's Git repo")
 			ui.Row().Style(s.Justify(s.End)).Children(func() {

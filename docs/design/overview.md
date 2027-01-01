@@ -507,8 +507,11 @@ package as the command, so it can do nothing the command cannot
 bar with a command palette, rail, console, status bar) and Home. Home shows
 each list of `Status` that has an entry, with a button for each list that a
 call brings in line: save, apply, sync, and write the files again. On a computer
-without a setup it starts one or brings one from a Git repo. Lodge writes
-over a file only after a question that lists the files.
+without a setup it starts one or brings one from a Git repo. The **Bring your
+setup here** card [warns about running code from the repo](../specs/lodge-window.md#rules).
+Home also lists tools outside the setup and says that keeping one from the
+Tools page may install it. Lodge writes over a file only after a question
+that lists the files.
 
 **Tools** shows the catalog by group, with a switch for each tool: on
 installs it, off takes it out of the setup. Under the catalog are the

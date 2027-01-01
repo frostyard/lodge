@@ -83,7 +83,7 @@ make ci        # what CI runs
 ## Where to go next
 
 - [AGENTS.md](AGENTS.md): the rules for agents and contributors.
-- [docs/README.md](docs/README.md): the decisions, designs, specs and plans.
+- [Docs index](docs/README.md) and [window trust warning](docs/specs/lodge-window.md#rules).
 - [docs/design/vision.md](docs/design/vision.md): who Lodge is for, and what is out of scope (a draft).
 - [SECURITY.md](SECURITY.md): report a vulnerability privately.
 - [LICENSE](LICENSE): MIT.
