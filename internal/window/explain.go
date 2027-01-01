@@ -42,7 +42,7 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 	case errors.Is(err, lodge.ErrLocked):
 		advice = "The lodge command in a terminal, or a second window, is at work. Try again when it is done."
 	case errors.As(err, &diverged) && len(diverged.Files) > 0:
-		advice = "Change those lines here so that both computers have the same, save your edits, and sync again."
+		advice = "Change those lines here so that both computers have the same lines, save your edits, and sync again."
 	case errors.As(err, &diverged):
 		advice = "Make the same choice here that the other computer made, and sync again."
 	case errors.As(err, &send):
@@ -64,7 +64,7 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 	case errors.As(err, &secret):
 		advice = "A setup repo can be public: keep a secret in a password manager."
 	case errors.As(err, &conflict):
-		advice = "These files are as they were. Home lists them, and Lodge writes over one only when you ask it to, after it kept a copy."
+		advice = "These files are as they were. Home lists them. Lodge writes over one only when you ask it to, and it keeps a copy first."
 	case errors.As(err, &config):
 		advice = "Lodge changes no setting of yours: change these in your chezmoi configuration."
 	case errors.Is(err, lodge.ErrNoSetup):
@@ -72,9 +72,9 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 	case errors.Is(err, lodge.ErrHasSetup):
 		advice = "Look again: this computer has a setup now."
 	case received:
-		advice = "Bring in line tries again, and Sync then sends your changes."
+		advice = "Try again with Bring in line. Sync then sends your changes."
 	case saved:
-		advice = "Bring in line tries again."
+		advice = "Try again with Bring in line."
 	default:
 		advice = "The console has what Lodge ran."
 	}

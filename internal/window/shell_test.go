@@ -247,7 +247,7 @@ func TestTheShellIsCheckedOnlyOnRequest(t *testing.T) {
 	}
 	hasAll(t, tt,
 		"fzf (atuin binds it too, and fzf loads later); your shell has it another way",
-		"Your shell has these another way than the tool set them up",
+		"Your shell does not have these as the tool set them up",
 		"Bash's reverse-search-history, not fzf's binding",
 		"your alias, not Lodge's function",
 		"starship_precmd (PROMPT_COMMAND)",

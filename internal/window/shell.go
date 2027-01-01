@@ -213,7 +213,7 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 func (m *Main) shellPage() {
 	busy := m.jobs.Busy()
 	frostui.PageHeader("Shell and Git", "What your setup adds to Git and to your shell", nil)
-	if !m.ready("Git and the shell are set up in a setup.") {
+	if !m.ready("Your Git settings and your shell's lines are part of a setup.") {
 		return
 	}
 	g := gitOf(m.snap)
@@ -370,7 +370,7 @@ func (m *Main) checkResult() {
 			name, line := clashLine(clash)
 			rows[i] = frostui.KeyValue{Key: name, Value: line}
 		}
-		finding("Your shell has these another way than the tool set them up",
+		finding("Your shell does not have these as the tool set them up",
 			"Your lines come after Lodge's, so yours is the one in use. Change your line if you want the tool's.", rows)
 	}
 	if len(rep.LostHooks) > 0 {

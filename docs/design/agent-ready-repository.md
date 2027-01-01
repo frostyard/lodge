@@ -11,11 +11,11 @@ This repository uses the structure of [bketelsen/agentic-template](https://githu
 
 Agents succeed when the repository answers their questions before they ask:
 
-- **One law, every agent.** `AGENTS.md` is the canonical instruction file; `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, and `.github/copilot-instructions.md` are symlinks to it, so Claude Code, Copilot, Gemini, Cursor, and whatever comes next all read the same rules. Skills live once in `.agents/skills/` (`.claude/skills` is a symlink). No drift, ever.
-- **Docs split by the question they answer.** `docs/adr/` (why — immutable), `docs/design/` (how — living), `docs/specs/` (what exactly — testable contracts), `docs/plans/` (when — phases with "Done when" outcomes). An agent that needs rationale, mechanism, contract, or sequence knows exactly where to look — and where to write.
-- **Templates as enforcement.** Every category has a `TEMPLATE.md`; every new doc starts from it. Structure you don't have to think about is structure that stays consistent.
+- **One law, every agent.** `AGENTS.md` is the canonical instruction file; `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, and `.github/copilot-instructions.md` are symlinks to it, so Claude Code, Copilot, Gemini, Cursor, and whatever comes next all read the same rules. Skills live once in `.agents/skills/` (`.claude/skills` is a symlink).
+- **Docs split by the question they answer.** `docs/adr/` (why — immutable), `docs/design/` (how — living), `docs/specs/` (what exactly — testable contracts), `docs/plans/` (when — phases with "Done when" outcomes). An agent that needs rationale, mechanism, contract, or sequence knows exactly where to look, and where to write.
+- **Templates as enforcement.** Every category has a `TEMPLATE.md`; every new doc starts from it. A structure that no one has to think about stays consistent.
 - **Mandatory cross-linking.** ADRs link the designs they shape; designs link their ADRs, specs, and roadmap phase; specs link back. A doc without its links is defined as incomplete, so the graph stays navigable from any entry point.
-- **Live conventions only.** AGENTS.md's code-conventions section describes the code *as it is* — rules graduate in when the enforcing code lands. Agents following stale rules produce broken work; this structure makes stale rules a category error.
+- **Live conventions only.** AGENTS.md's code-conventions section describes the code *as it is*: rules graduate in when the enforcing code lands, because agents that follow stale rules produce broken work.
 - **Skills over improvisation.** Multi-step procedures that repeat become `.agents/skills/<name>/SKILL.md` files with a frontmatter description agents can select on. Explaining a procedure twice means it should become a skill.
 - **A verify gate protects the template.** `make verify` checks the canonical surfaces, documentation index, risk paths, action pins, corrections inbox, root README and vendored copies. The risk-path list gives every path a level, and the caller labels pull requests with it; the corrections inbox turns blocking reviews into guards.
 

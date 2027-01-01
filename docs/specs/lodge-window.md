@@ -82,9 +82,9 @@ setup. The folders are Go's `os.UserConfigDir` and `os.UserCacheDir`:
 
 | Path | Holds | Written |
 | --- | --- | --- |
-| `~/.config/org.frostyard.Lodge/logs/crash.log` | Go's report of a panic or a fatal error that ends the program, with the stacks of its goroutines. Empty until the program crashes | At every start, also with `--dry-run`: the file is made empty, and starts over when it is above 1 MiB |
+| `~/.config/org.frostyard.Lodge/logs/crash.log` | Go's report of a panic or a fatal error that ends the program, with the stacks of its goroutines. Empty until the program crashes | At every start, also with `--dry-run`: the file is created when it is missing, and starts over when it is above 1 MiB |
 | `~/.cache/mygo/fonts/<hash>.font` | The two font files of frostui, Inter upright and italic, which fontconfig reads from there | When the window first draws. A file that is there is not written again |
-| `~/.cache/mygo/vulkan/<device>.bin` | The compiled drawing pipelines of the graphics device, so that the next start does not compile them again | While the window draws with Vulkan: after it made pipelines, and when it closes, unless the file holds the same bytes. `MYGO_VULKAN_CACHE=0` in the environment turns it off |
+| `~/.cache/mygo/vulkan/<device>.bin` | The compiled drawing pipelines of the graphics device, so that the next start does not compile them again | While the window draws with Vulkan: after it has made pipelines, and when it closes, unless the file holds the same bytes. `MYGO_VULKAN_CACHE=0` in the environment turns it off |
 
 How each is known, on 2027-01-01, for MyGo v1.0.0-beta.15 and frostui
 v0.13.1:
@@ -135,7 +135,7 @@ Home's buttons, and the call that each makes:
 
 | Button | Where | Call |
 | --- | --- | --- |
-| Start a setup | A computer without a setup | `Setup` with `Starter` as the switch says, which starts on |
+| Start a setup | A computer without a setup | `Setup` with `Starter` as the switch says; the switch starts on |
 | Bring it here | A computer without a setup | `Setup` with `From`, the address in the field |
 | Save your edits | `Unsaved` | `Save` |
 | Bring in line | `Pending`, `NotInstalled`, `Outdated` | `Apply` |
@@ -144,7 +144,7 @@ Home's buttons, and the call that each makes:
 | Send it there | A setup without a repo | `Sync` with `To`, the address in the field |
 
 `NotLoaded`, `Uncommitted`, `Copies` and `NotInSetup` have no button here:
-the first three need the person's own hand, and the Tools page will keep a
+the first three need the person's own hand, and the Tools page keeps a
 tool.
 
 An address is what the person typed without the spaces around it, and
@@ -175,7 +175,7 @@ Shell and Git's controls, and the call that each makes:
 | Git defaults | `SetGit` with `Defaults` |
 | Check your shell | `Check`, as a job that can be stopped |
 
-The keys come from the catalog until a check ran: a key that two tools
+The keys come from the catalog until a check has run: a key that two tools
 bind then names both. After a check they are `ShellReport.Keys`, which
 names the tool that loads later. The page shows a check's findings until
 the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
@@ -308,8 +308,8 @@ Homebrew and mise.
     and a name that `AddTool` does not take has no button
     (`TestKeepingAToolOfThisComputer`, with `sameSetup`;
     `TestKeepingAToolStaysWithMise`).
-22. **A page but Home needs a setup**, and says so on a computer without
-    one (`TestToolsNeedsASetup`).
+22. **A page other than Home needs a setup**, and says so on a computer
+    without one (`TestToolsNeedsASetup`).
 23. **A dry run changes nothing from any control of Tools**
     (`TestADryRunOfToolsChangesNothing`).
 
@@ -385,13 +385,13 @@ Homebrew and mise.
 - The package is not in an APT repository: a release attaches it to the
   GitHub release (ADR-0021). Not checked: an install of the built package,
   and the entry and the icon in a desktop's launcher.
-- History undoes the newest change only, as the engine: it takes back no
-  older change, and it shows no change's content.
+- History undoes the newest change only, as the engine does: it takes
+  back no older change, and it shows no change's content.
 - A file chooser: the path of a file to keep is typed.
 - The aliases and functions of the shell: the page lists keys, and Git's
   aliases. A check names an alias or a function only when the person's
   shell has it another way.
-- The window uninstalls no tool, as the engine: a removal names the
+- Like the engine, the window uninstalls no tool: a removal names the
   command that does.
 - `Options.SkipSecretScan`: the window always scans.
 - A setup that is brought from a repo asks Git for it with no terminal:

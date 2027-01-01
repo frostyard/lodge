@@ -120,7 +120,7 @@ func (m *Main) toolsPage() {
 			ui.SearchField(m.forms.toolFilter).Placeholder("Find a tool").Label("Find a tool").Style(s.Width(260))
 		}
 	})
-	if !m.ready("Tools are chosen in a setup.") {
+	if !m.ready("You choose tools in a setup.") {
 		return
 	}
 	busy := m.jobs.Busy()
@@ -186,7 +186,7 @@ func (m *Main) toolsPage() {
 		})
 	}
 
-	frostui.SectionHeader(frostui.SectionHead{Title: "Any other tool", Note: "By the name that Homebrew or mise knows it by"})
+	frostui.SectionHeader(frostui.SectionHead{Title: "Any other tool", Note: "Under the name that Homebrew or mise knows it by"})
 	frostui.Card().Key("typed").Children(func() {
 		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.End), s.Wrap(true)).Children(func() {
 			field("Name", 220, func() {

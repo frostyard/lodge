@@ -115,7 +115,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	switch {
 	case opts.From != "" && (len(opts.Tools) > 0 || opts.Starter):
-		return nil, errors.New("a setup that comes from a repo brings its own tools: name a repo, or tools and the starter setup, not both")
+		return nil, errors.New("a setup that comes from a repo brings its own tools: leave out the tools and the starter setup, or leave out the repo")
 	case has && (len(opts.Tools) > 0 || opts.Starter):
 		return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
 	case has && opts.From != "":

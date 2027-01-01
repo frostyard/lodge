@@ -81,11 +81,11 @@ func differences(st *lodge.Status) []difference {
 		Action: "Bring them back", Run: (*Main).Replace})
 	add(difference{ID: "edited", Icon: "dialog-warning", Items: paths(st.Edited),
 		Title:  "These files are Lodge's, and someone changed them by hand",
-		Note:   "Lodge can write its version back, after it kept a copy of yours.",
+		Note:   "Lodge can write its version back, and it keeps a copy of yours first.",
 		Action: "Write Lodge's version", Run: (*Main).Replace})
 	add(difference{ID: "existing", Icon: "dialog-warning", Items: paths(st.Existing),
 		Title:  "These files are in the way. Lodge did not write them",
-		Note:   "Lodge can write over them, after it kept a copy of each.",
+		Note:   "Lodge can write over them, and it keeps a copy of each first.",
 		Action: "Write over them", Run: (*Main).Replace})
 	var pending []item
 	for _, entry := range st.Pending {
@@ -324,5 +324,5 @@ func readAdvice(err error) string {
 	case errors.As(err, &config):
 		return "Lodge changes no setting of yours: change these in your chezmoi configuration, then look again."
 	}
-	return "The console has what Lodge ran. Look again after you fixed it."
+	return "The console has what Lodge ran. Look again after you fix it."
 }

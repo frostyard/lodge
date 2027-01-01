@@ -221,8 +221,8 @@ tools of the middle column and with both Git sets on; `--tools` adds more
 ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
 It is a way to start, not a state: the setup holds plain choices, and
 nothing records where they came from. `lodge setup` without the flag still
-starts with the tools it is given. The window is to offer the same set with
-its switches on.
+starts with the tools it is given. The window offers the same set: its
+switch for the starter tools starts on.
 
 `keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
@@ -270,7 +270,8 @@ can keep ([spec](../specs/setup-repo.md#the-git-settings), rules 51 to 55).
 - **Inside the catalog:** a test starts a real Bash with each entry loaded and
   records the keys, aliases, functions and prompt commands it adds. Two tools
   that set the same one fail the test, except Ctrl+R, which fzf and Atuin
-  both bind and Atuin gets. So does an entry whose stated keys are wrong.
+  both bind and Atuin gets. An entry whose stated keys are wrong fails it
+  too.
 - **With the terminal:** a test runs a Bash on a pseudo-terminal with the
   terminal's own startup script loaded (on Snow forky,
   `/etc/profile.d/vte-2.91.sh`) and requires that the window title and the
@@ -443,7 +444,7 @@ not uninstall: `lodge remove` prints the command that does. It leaves a file
 of the person's as it is, and it does not reverse a save, because that would
 write over the person's file with older content.
 
-Steps 1 to 8 are built and tested; the
+Steps 1 to 9 are built and tested; the
 [spec](../specs/setup-repo.md#rules) names the test for each rule.
 
 ### Apps outside the terminal
@@ -471,8 +472,8 @@ package as the command, so it can do nothing the command cannot
 
 **Built:** the program `lodge-window`, frostui's command-center shell (top
 bar with a command palette, rail, console, status bar) and Home. Home shows
-each list of `Status` that has an entry, with a button for each that a call
-brings in line: save, apply, sync, and write the files again. On a computer
+each list of `Status` that has an entry, with a button for each list that a
+call brings in line: save, apply, sync, and write the files again. On a computer
 without a setup it starts one or brings one from a Git repo. Lodge writes
 over a file only after a question that lists the files.
 
@@ -722,7 +723,7 @@ No release exists. The tooling for one does
 Not there yet: the secret `HOMEBREW_TAP_TOKEN`, which is not known to be
 in the repository; a public repository; a first run of `make bump`, which
 `mise.toml`'s svu pin now allows; the rolling `dev`
-prerelease of core ADR-0012, release notes from `changelog.d/`, and the
+prerelease of core ADR-0012; release notes from `changelog.d/`; and the
 publication of the window's package in Frostyard's APT repository, which
 needs a row for Lodge in `frostyard/apt-publisher` (ADR-0021).
 
@@ -891,7 +892,7 @@ The ninth slice added Lodge's own lines for `brew` and `mise`. Observed on
 | --- | --- |
 | `mise activate bash` defined a function `mise` that runs the program's output in the shell for `deactivate`, `shell` and `sh`, and the program by its full path otherwise. The output of `mise deactivate` ended the function with `unset -f mise` | `declare -f mise` and `command mise deactivate` in a scratch home with `env -i`, 1 run each |
 | With mise's lines and then Lodge's in one real Bash: `__lodge_mise` held mise's function; `mise use -g bat` and `mise use -g node@22` stopped with status 1 and wrote no config; `mise deactivate` ended with status 0, emptied `PROMPT_COMMAND`, and left `mise` as the program | `TestLodgesOwnLinesWrapTheRealMise` with only Homebrew's folder, `/usr/bin` and `/bin` on the `PATH` and `LODGE_TEST_REAL_TOOLS=require`, and once by hand |
-| With `lodge setup --tools bat,zoxide` and the real Homebrew and mise, a `bash -i` that read `~/.bashrc` stopped `brew install node@22` and `mise use -g bat` with status 1, and ran `brew --version` and `mise --version`. `mise use -g go`, for a language that the setup does not hold, went on to mise, which installed Go 1.27.5 into the throwaway home and wrote its global config there. `lodge check` found nothing | The built binary of the working tree, 1 run each. The run of `mise use -g go` was a slip of the hand run, which was meant to install nothing; the home was deleted afterwards |
+| With `lodge setup --tools bat,zoxide` and the real Homebrew and mise, a `bash -i` that read `~/.bashrc` stopped `brew install node@22` and `mise use -g bat` with status 1, and ran `brew --version` and `mise --version`. `mise use -g go`, for a language that the setup does not hold, went on to mise, which installed Go 1.27.5 into the throwaway home and wrote its global config there. `lodge check` found nothing | The built binary of the working tree, 1 run each. The run of `mise use -g go` was a slip in the run by hand, which was meant to install nothing; the home was deleted afterwards |
 | `brew info --json=v2 --formula nodejs golang python3` named the formulae `node`, `go` and `python@3.15`: Homebrew has other names for a formula that Lodge's lines do not know | 1 run against the real Homebrew, which changes nothing |
 | The 5 tests with the real programs of the earlier slices passed with Lodge's lines as the last part: the keys, no clash between the parts, the title and the exit status, the installers' names, and Starship's settings. The prompt marks came 6 times without Lodge's lines and 0 times with them, as before | `go test` with `LODGE_TEST_REAL_TOOLS=require`, 1 run |
 | In a person's interactive Bash with stand-ins for both installers, each of 6 calls stopped and reached no installer, each of 10 went on, a script reached both programs, and the lists followed `lodge install` and `lodge remove` | `TestBrewAndMiseSayWhichInstallerHoldsATool`, the built binary in a temporary home |

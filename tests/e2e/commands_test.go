@@ -684,7 +684,7 @@ func TestAPersonKeepsAToolThatIsAlreadyHere(t *testing.T) {
 		"`lodge add htop` keeps the copy that is here")
 	_, stderr = p.fails("add", "aqua:openai/codex")
 	mustSay(t, "add of a mise tool named by its backend", stderr,
-		"there is no file at aqua:openai/codex, and Lodge does not take a formula from a tap or a mise tool that is named by its backend yet")
+		"there is no file at aqua:openai/codex, and Lodge does not yet take a formula from a tap or a mise tool that is named by its backend")
 	if got := p.read(".config/mise/config.toml"); got != config {
 		t.Fatalf("lodge add changed mise's own config:\n%s", got)
 	}
@@ -777,7 +777,7 @@ func TestAPersonSyncsTwoComputers(t *testing.T) {
 	before := b.snapshot()
 	_, stderr = b.fails("sync")
 	mustSay(t, "sync with an edit that is not saved", stderr, "files of yours have edits that are not saved: .bashrc",
-		"`lodge save` records them, then run this again")
+		"Run `lodge save` to record them, then run this again")
 	if b.snapshot() != before {
 		t.Fatal("a sync that was refused changed something")
 	}

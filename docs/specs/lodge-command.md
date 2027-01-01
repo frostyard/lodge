@@ -36,7 +36,7 @@ documents are.
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
 | `--starter` | `setup` | Start a new setup with the starter tools of the catalog and with both Git sets on (rule 17) |
-| `--replace` | `setup` | Write over files that are in the way, after a copy of each was kept |
+| `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
 | `--name <name>` | `git` | The name that Git puts on the person's commits. An empty value clears it |
@@ -274,7 +274,7 @@ chezmoi and with stand-ins for Homebrew and mise. Rule 15 also names two
 tests in `cmd/lodge`, which write the text and the advice from a report
 that no single shell gives, and rule 16 names four there, which write the
 text and the document from settings that no single setup holds. Rule 17
-names five there, for the same reason.
+names five there, for the same reason, and rules 18 and 20 name one each.
 
 1. **The commands work in the order a person uses them.** Setup, install,
    save, remove, undo and apply each print what they did, and `status` ends
@@ -381,7 +381,7 @@ names five there, for the same reason.
       put back.
     - Each of these errors says the next step: no setup, a shell that ends
       before its startup files are through, a shell that takes longer than
-      the limit, and shell lines on this computer that are not the setup's
+      the limit, and shell lines on this computer that are not the setup's.
 
     (`TestAPersonChecksTheirShell`, `TestCheckTextNamesEachKindOfFinding`,
     `TestCheckErrorsSayWhatToDo`).

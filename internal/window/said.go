@@ -151,10 +151,10 @@ func resultLines(home string, res *lodge.Result) []string {
 		lines = append(lines, fmt.Sprintf("Kept a copy of %s at %s", inHome(backup.Path), tilde(home, backup.Copy)))
 	}
 	if len(res.Unsaved) > 0 {
-		lines = append(lines, fmt.Sprintf("Left as it is, because it has edits of yours: %s. Save your edits keeps them in your setup.", inHomeList(res.Unsaved)))
+		lines = append(lines, fmt.Sprintf("Left unchanged, because of edits of yours: %s. Save your edits to keep them in your setup.", inHomeList(res.Unsaved)))
 	}
 	if len(res.Missing) > 0 {
-		lines = append(lines, fmt.Sprintf("Not brought back, because it is gone from this computer: %s. Home has a button that brings it back.", inHomeList(res.Missing)))
+		lines = append(lines, fmt.Sprintf("Gone from this computer, and not brought back: %s. Home has a button that brings back what is gone.", inHomeList(res.Missing)))
 	}
 	if len(res.NotInstalled) > 0 {
 		lines = append(lines, fmt.Sprintf("Still not installed: %s. The install script ran and did not install %s; the console has what it printed.",

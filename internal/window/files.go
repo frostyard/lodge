@@ -105,7 +105,7 @@ func keepFileSaid(res *lodge.Result) string {
 	if res.DryRun {
 		return fmt.Sprintf("Would keep %s in your setup.", inHome(f.Path))
 	}
-	said := fmt.Sprintf("%s is in your setup. Save your edits records the edits you make to it.", inHome(f.Path))
+	said := fmt.Sprintf("%s is in your setup. After you edit it, save your edits to keep them in your setup.", inHome(f.Path))
 	if f.After != f.Before {
 		said += fmt.Sprintf(" Its permissions changed from %04o to %04o: chezmoi sets them from your umask.", f.Before, f.After)
 	}

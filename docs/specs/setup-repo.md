@@ -4,8 +4,9 @@ This contract governs the chezmoi repo that Lodge creates (the setup repo),
 the `.lodge.toml` file in it, the files that Lodge generates from it, and
 what each call of the Go package `github.com/frostyard/lodge/lodge` does to
 the repo and to the home directory. The `lodge` command calls that package
-([command spec](lodge-command.md)), and the window will; a person can read
-the repo with plain chezmoi and Git.
+([command spec](lodge-command.md)), and so does the window
+([window spec](lodge-window.md)); a person can read the repo with plain
+chezmoi and Git.
 
 Phase 1 of the [roadmap](../plans/roadmap.md#phase-1--the-engine-medium)
 built it, with three catalog tools. Phase 2 added the choice of installer
@@ -521,7 +522,7 @@ has them (rule 50). The
 
 | Artifact | Derivation |
 | --- | --- |
-| The six generated files | `render` in `lodge/render.go`, from `.lodge.toml` and the catalog |
+| The generated files | `render` in `lodge/render.go`, from `.lodge.toml` and the catalog |
 | The `lodge/**` entry of `.github/risk-paths.json` | This package writes to a home directory |
 
 23. **Lodge asks the installers for a tool outside the catalog**, and keeps
@@ -712,7 +713,7 @@ has them (rule 50). The
       `tools` by name, each key of `[installer]` and `[versions]`, and
       `name`, `email`, `aliases` and `defaults` of `[git]`. A value that one
       side changed is that side's; a value that both changed in the same way
-      is that.
+      takes that change.
     - Lodge's files are written again from the merged choices (rule 12).
     - `Result.Commit` and `Result.Subject` are the merge commit's, and
       `Sync.Combined` is `true`
@@ -1186,7 +1187,7 @@ has them (rule 50). The
       change: the lock, a file in the way, a commit that Git does not
       make.
     - Without a setup it returns `ErrNoSetup`, and a chezmoi setting that
-      does not fit stops it as every call (rule 19).
+      does not fit stops it as it stops every call (rule 19).
 
     (`TestHistoryListsTheChangesNewestFirst`,
     `TestHistorySaysWhyUndoWouldRefuse`, `TestHistoryNeedsASetup`,

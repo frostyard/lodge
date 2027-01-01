@@ -39,7 +39,7 @@ func TestCheckTextNamesEachKindOfFinding(t *testing.T) {
 	}
 	const want = "Lodge compared a Bash that has only the lines of your setup's tools with one that reads your startup files.\n" +
 		"\n" +
-		"Your shell has these another way than the tool set them up:\n" +
+		"Your shell does not have these as the tool set them up:\n" +
 		"  Ctrl+T              not bound, where fzf bound it\n" +
 		"  Ctrl+R (vi-insert)  the command mine, not atuin's binding\n" +
 		"  \\C-x\\C-a            the keys \"abc\", not atuin's binding\n" +
@@ -84,7 +84,7 @@ func TestCheckErrorsSayWhatToDo(t *testing.T) {
 	}{
 		"your shell took too long": {
 			&sdk.ShellError{Yours: true, TimedOut: true, Limit: 10 * time.Second},
-			"within 10s, so Lodge stopped it\nA line of your startup files waits for something. Open a new terminal: it takes as long to show its prompt",
+			"within 10s, so Lodge stopped it\nA line of your startup files waits for something. Open a new terminal: it takes that long to show its prompt",
 		},
 		"your shell ended early": {
 			&sdk.ShellError{Yours: true, Err: errors.New("exit status 3"), Output: "bye"},
@@ -156,7 +156,7 @@ func TestCheckTextNamesLodgesOwnLines(t *testing.T) {
 			}},
 			"Lodge compared a Bash that has only the lines of your setup's tools with one that reads your startup files.\n" +
 				"\n" +
-				"Your shell has these another way than the tool set them up:\n" +
+				"Your shell does not have these as the tool set them up:\n" +
 				"  mise  your function, not Lodge's function\n" +
 				"  brew  nothing, where Lodge set up a function\n" +
 				"Your lines come after Lodge's, so yours is the one in use. Change your line if you want the tool's.\n",

@@ -128,7 +128,7 @@ func (m *Main) setupCards() {
 	})
 	frostui.Card().Children(func() {
 		frostui.CardHeader("What Lodge changes",
-			"It puts one entry at the top of ~/.bashrc and of ~/.gitconfig that loads its own files, after it kept a copy of each. Everything else in those files stays yours. Lodge writes over no other file without asking: Home lists a file that is in the way.", nil)
+			"At the top of ~/.bashrc and of ~/.gitconfig, it puts one entry that loads Lodge's files, and it keeps a copy of each file first. Everything else in those files stays yours. Lodge writes over no other file without asking: Home lists a file that is in the way.", nil)
 	})
 }
 

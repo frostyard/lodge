@@ -21,7 +21,7 @@ the keys it binds, Git settings, or a settings file.
 
 "starter" marks the tools that "lodge setup --starter" puts in a new setup.
 Any other tool that Homebrew or mise has can be installed too, without
-settings. It changes nothing.`,
+settings. "lodge catalog" changes nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
