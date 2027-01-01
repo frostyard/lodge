@@ -56,8 +56,8 @@ lodge window ──┘        │             └─► install script ─► br
 
 1. **One layout.** Lodge manages only repos it created (ADR-0004).
 2. **Your file loads ours.** `~/.bashrc` and `~/.gitconfig` are the person's.
-   One entry at the top loads Lodge's part. The person's lines come after it,
-   so they win.
+   An entry before the person's lines loads Lodge's part, so the person's
+   lines win. Any UTF-8 byte order mark stays first.
 3. **Lodge's files are generated whole.** Nobody edits them by hand, and
    Lodge can always write them again.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
@@ -87,8 +87,16 @@ lodge window ──┘        │             └─► install script ─► br
 `exact_` is chezmoi's marker for "remove anything here that the repo does not
 hold". It makes turning a tool off, and undo, clean up on every machine.
 
-The entry at the top of `~/.bashrc` sources `~/.config/lodge/shell.bash`. The
-entry at the top of `~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`.
+The entry in `~/.bashrc` sources `~/.config/lodge/shell.bash`. The entry in
+`~/.gitconfig` is `[include] path = ~/.config/lodge/gitconfig`. Before a new
+setup takes its lock, it checks that both paths are missing or regular files
+it can read and write. A link or other unusable path stops the setup without
+changing the home, also in a dry run ([setup repo spec](../specs/setup-repo.md#rules), rule 2).
+
+A new repo or clone takes shape in a fresh directory beside the source.
+Lodge renames it into place after the first commit or after checking the
+clone for `.lodge.toml`. A retry ignores the unfinished directory a killed
+process may leave ([setup repo spec](../specs/setup-repo.md#rules), rule 1).
 
 The [setup repo spec](../specs/setup-repo.md) is the exact contract for the
 part that is built: every path, every key and what each call does.
@@ -343,8 +351,12 @@ logins, and `add`, `save` and a new `setup` scan the files they record.
 `--no-scan` skips the scan for a finding that is not a secret.
 
 `lodge sync` works with one Git repo, the remote `origin` of the setup repo
-([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). It starts
-only when the person's edits are saved, and scans the files it sends. When
+([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). A new setup
+sends `main`. When a bare repo still points to a branch that does not exist,
+`lodge setup REPO` checks out and tracks `main` if it is there, without
+changing the remote ([setup repo spec](../specs/setup-repo.md#rules), rules
+1 and 37). `sync` starts only when the person's edits are saved, and scans
+the files it sends. When
 two computers both changed the setup, it makes one merge commit: Git merges
 the person's own files, and Lodge merges the choices in `.lodge.toml` and
 writes its own files again from them. A plain `git merge` of two installs
@@ -432,9 +444,9 @@ and a switch in `.lodge.toml`.
    stops the call before the lock (ADR-0008).
 8. **Scan what goes into the repo.** Before `add`, `save` or a new `setup`
    records a file of the person's, chezmoi scans it for secrets, in a dry
-   run against an empty directory. A finding stops the call before anything
-   changes (ADR-0010). `sync` scans the person's files again before it
-   sends a commit.
+   run against an empty directory. A finding stops the call before it
+   writes the repo or the person's files (ADR-0010). `sync` scans the
+   person's files again before it sends a commit.
 9. **Never leave a merge half-made.** `sync` checks the choices of both
    computers before Git touches the working tree, and takes a merge back
    when Git cannot merge a file. It never forces a push (ADR-0012).
@@ -653,8 +665,8 @@ Each of these cost a failed prototype run:
   runs a rebase. So `sync` merges the choices itself and writes Lodge's
   files again (ADR-0012).
 - **A remote's branch can be missing while the repo is not empty.** A push
-  would put the setup beside the branches there, where `lodge setup <repo>`
-  does not find it. `sync` refuses such a repo (spec rule 37).
+  would put the setup beside the branches already there. `sync` refuses
+  such a repo (spec rule 37).
 - **Git asks on the terminal when it has no password.** `sync` runs Git
   with `GIT_TERMINAL_PROMPT=0`, so a missing password is an error (spec
   rule 43).

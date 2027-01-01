@@ -164,8 +164,7 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		return nil, fmt.Errorf("ask %s for its last change: %w", remote, err)
 	}
 	if there == "" && len(others) > 0 {
-		// A new branch beside the ones there would be a setup that
-		// `lodge setup <repo>` does not find.
+		// Do not start a setup alongside branches the repo already holds.
 		return nil, fmt.Errorf("the repo at %s holds something other than this setup: it has no branch %s, and it has %s",
 			remote, branch, strings.Join(others, ", "))
 	}

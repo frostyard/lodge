@@ -191,8 +191,8 @@ design doc as intent.
 - **No secret goes into a setup repo**
   ([ADR-0010](docs/adr/0010-keep-secrets-out-of-the-setup-repo.md)). A call
   that puts the content of a file of the person's into the repo runs
-  `Client.scan` on it before its first write, and in a dry run: `AddFile`,
-  `Save` and a new `Setup` do. `chezmoi re-add` records a secret and only
+  `Client.scan` on it before it changes the repo or the person's files, and
+  in a dry run: `AddFile`, `Save` and a new `Setup` do. `chezmoi re-add` records a secret and only
   warns, and a plain `chezmoi add` warns too. `Options.SkipSecretScan`
   (`--no-scan`) skips the scan, never the names in `lodge/files.go`. A test
   puts a secret-shaped string together at run time (`madeUpKey` and
@@ -206,13 +206,24 @@ design doc as intent.
   so a test reads the copy under either name (`repoBashrc`). Run a new
   engine test under umask 0077, 0022 and 0002 before its pull request: CI
   runs one umask.
+- **Check a new setup's entry files before taking the lock.**
+  `Client.checkEntryFiles` accepts missing paths or regular files it can
+  open for reading and writing. A refusal creates no lock file, source
+  repo or backup, even with `ReplaceExisting`; the dry run gives the same
+  refusal.
+- **Put only a complete new repo at the source path.** `Client.stageSource`
+  uses a fresh directory beside the source. It moves a new repo into place
+  after its first commit, or a clone into place after checking it for the
+  setup marker. A call that fails before that move removes only its own
+  staging directory. A retry does not use or remove one left by a kill.
 - **A new setup takes one line out of `~/.bashrc`: Snow Manager's.**
   `snowLine` in `lodge/setup.go` is a copy of the line that
   frostyard/chairlift's `internal/shellsetup` writes (snosi ADR-0064). A
   change of that line there needs the same change here and in
   `TestSetupTakesSnowsLineOutOfBashrc`, which writes the line out again.
   `entryFile.adopted` alone decides what a new setup makes of a person's
-  file: the write and the dry run both call it. No other call takes a line
+  file: the write and the dry run both call it. A UTF-8 byte order mark
+  stays before Lodge's entry in either file. No other call takes a line
   out of a file of the person's.
 - **Lodge reads what the installers hold, and changes none of it**
   ([ADR-0011](docs/adr/0011-keep-an-installed-tool-with-the-installer-that-holds-it.md)).
@@ -238,15 +249,16 @@ design doc as intent.
   stand-ins in `internal/testhome` remember what they installed, and
   `testhome.Lose` takes a tool away as an uninstall does; a new stand-in
   command keeps that record true.
-- **Only `Sync` talks to another repo, and it never forces**
-  ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). It works
-  with the remote `origin` and the repo's branch. Every Git call that
-  reaches the other repo gets `network` (`GIT_TERMINAL_PROMPT=0`) as its
-  environment. `Sync` starts only when the person's edits are saved
-  (`ErrUnsaved`), and scans their files before it sends a commit. Two
-  computers' changes become one merge commit of kind `sync`: Git merges the
-  person's files, `mergeChoices` merges `.lodge.toml`, and `writeGenerated`
-  writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
+- **`Setup` clones, and only `Sync` pushes; it never forces**
+  ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). A clone
+  without a checked-out commit takes `main` if it exists, without changing
+  the remote. `Sync` works with `origin` and the local repo's branch. Every
+  Git call that reaches the other repo gets `network`
+  (`GIT_TERMINAL_PROMPT=0`) as its environment. `Sync` starts only when the
+  person's edits are saved (`ErrUnsaved`), and scans their files before it
+  sends a commit. Two computers' changes become one merge commit of kind
+  `sync`: Git merges the person's files, `mergeChoices` merges `.lodge.toml`,
+  and `writeGenerated` writes Lodge's files again, so a new key of `.lodge.toml` needs a case in
   `mergeChoices` and in `TestMergeChoicesTakesEachSidesChange` (the two
   switches of `[git]` have `TestMergeChoicesTakesASwitchFromTheSideThatChangedIt`). A clash
   returns a `*DivergedError` and leaves no half-made merge. `Undo` refuses a
