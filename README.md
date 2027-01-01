@@ -1,7 +1,7 @@
 <!-- readme-kind: tool -->
 # Lodge
 
-Lodge is a command, and later a window, for people on Linux who want their terminal, command-line tools and Git set up the same way on every machine. It keeps your choices in an ordinary chezmoi repo and installs tools with Homebrew or mise, so the repo still sets up a machine that has no Lodge.
+Lodge is a command and a window for people on Linux who want their terminal, command-line tools and Git set up the same way on every machine. It keeps your choices in an ordinary chezmoi repo and installs tools with Homebrew or mise, so the repo still sets up a machine that has no Lodge.
 
 **Status:** pre-release. Nothing is released; the catalog holds 26 tools, and any other Homebrew or mise tool installs without settings.
 
@@ -22,14 +22,15 @@ Built:
 - **The same setup on every computer.** `lodge sync` brings the changes of your other computers here and sends yours, through a Git repo that you made for it. When two computers both changed the setup, it puts the changes together, and stops when both changed the same thing in two ways. [Spec: the command](docs/specs/lodge-command.md#rules)
 - **See where your own lines replaced a tool's.** `lodge check` compares your shell with what the tools of your setup set up: an alias, function or key that you have another way, a tool that stopped working because a line of yours replaced `PROMPT_COMMAND`, and the keys that the tools bind. [Design: clash checks](docs/design/overview.md#clash-checks)
 - **Undo, and a look before you change.** Each change is one commit in your chezmoi repo, `lodge history` lists them, `lodge undo` takes the last one back, and `--dry-run` shows what a command would do. [Design: changing files safely](docs/design/overview.md#changing-files-safely)
+- **A window, for the same things without a terminal.** `lodge-window` has five pages: Home starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; Tools installs and removes tools; Shell and Git sets your Git settings and checks your shell; Your files keeps a settings file of yours; History lists each change and undoes the newest. [Design: the window](docs/design/overview.md#the-window)
 
 Still to come, in the order of the [roadmap](docs/plans/roadmap.md):
 
-- **A window**, for the same things without a terminal. `lodge-window` opens today with its five pages: Home starts a setup or brings yours, shows how this computer differs from it, and saves, applies and syncs; Tools installs and removes tools; Shell and Git sets your Git settings and checks your shell; Your files keeps a settings file of yours; History lists each change and undoes the newest. A release will bring it as a Debian package. [Design: the window](docs/design/overview.md#the-window)
+- **A release**: the command as a Homebrew cask, the window as a Debian package. [Design: releases](docs/design/overview.md#releases)
 
 ## Install
 
-There is no release yet. Build the command from source, with the Go release that `go.mod` names:
+There is no release yet. Build both programs from source, with the Go release that `go.mod` names:
 
 ```sh
 make build
