@@ -206,8 +206,13 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
 ## Phase 3 — The window (medium)
 
 - Build the five pages of [the window](../design/overview.md#the-window) on
-  frostui, starting with Home.
+  frostui, starting with Home
+  ([ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md);
+  [window spec](../specs/lodge-window.md)).
 - Package the window as a `.deb`, published like Snow Manager's.
+- **State on 2027-01-01:** the program `lodge-window`, the shell and a
+  read-only Home page are built. The actions, the other four pages and the
+  package are not.
 - **Done when:** everything in Phase 2 can be done without a terminal, and the
   same choices made in the window and the command produce the same files.
 
@@ -245,5 +250,7 @@ tmux and Neovim settings. Fonts. Secrets. Taking over an existing chezmoi repo.
 - Decisions: [ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),
   [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
-  [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md)
-- Contracts: [setup repo spec](../specs/setup-repo.md)
+  [ADR-0007](../adr/0007-give-desktop-apps-mises-tools-through-environment-d.md),
+  [ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md)
+- Contracts: [setup repo spec](../specs/setup-repo.md),
+  [window spec](../specs/lodge-window.md)

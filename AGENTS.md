@@ -1,7 +1,7 @@
 # Lodge
 
 Lodge sets up a person's terminal, command-line tools and Git, and keeps that
-setup the same on every machine. It is a Go command, and later a window, over
+setup the same on every machine. It is a Go command and a window over
 an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/README.md](docs/README.md); the architecture is in
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
@@ -11,6 +11,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
 `undo`, `apply`, `sync`), for
 the 26 tools of the catalog and for any other tool that Homebrew or mise has.
+The window (`lodge-window`) has its shell and a read-only Home page; its
+actions and its other pages are intent
+([window spec](docs/specs/lodge-window.md)).
 Nothing is released. The design is intent until its roadmap phase lands.
 
 This file (`AGENTS.md`) is the CANONICAL agent instructions — `CLAUDE.md`,
@@ -23,11 +26,17 @@ the canonical paths; keep content tool-agnostic.
 
 - `mise install` — the pinned Node.js, golangci-lint and chezmoi. Go comes
   from `go.mod`'s `go` line, the only Go pin.
-- `make build` — `build/lodge`, with `CGO_ENABLED=0`.
+- `make build` — `build/lodge` and `build/lodge-window`, both with
+  `CGO_ENABLED=0`. The window is MyGo's production build (`-tags
+  mygo_noinspector`, `-X github.com/egoist/mygo.production=1`).
 - `make test` — `go test ./...`, the end-to-end tests included. The tests of
-  `lodge/` run the pinned chezmoi and need Git, Bash and `sh`; they fail,
-  not skip, when chezmoi is missing. `LODGE_TEST_CHEZMOI=<path>` runs them
-  against another chezmoi.
+  `lodge/` and of `internal/window/` run the pinned chezmoi and need Git,
+  Bash and `sh`; they fail, not skip, when chezmoi is missing.
+  `LODGE_TEST_CHEZMOI=<path>` runs them against another chezmoi. The tests
+  of `internal/window/` draw without a display and need Pango with cairo
+  and one font (Debian: `libpangocairo-1.0-0`, `fonts-dejavu-core`); CI
+  installs both. `LODGE_SNAPSHOT_DIR=<dir>` makes them write PNGs of the
+  pages there.
 - `make fmt` — `gofmt -s -w` on the Go files.
 - `make verify` — the credential-free gate that changes no file: the template
   gate (`make verify-template`), `go mod tidy -diff`, `go vet`, the gofmt
@@ -35,7 +44,8 @@ the canonical paths; keep content tool-agnostic.
 - `make check` — `make fmt`, then `make verify`.
 - `make ci` — `make verify`, the corrections comparison when `BASE` is set
   (`make ci BASE=origin/main`), the race detector, and the linux amd64 and
-  arm64 builds into `build/ci-linux-<arch>/`. The CI job `verify` runs it.
+  arm64 builds of the command and the window into `build/ci-linux-<arch>/`.
+  The CI job `verify` runs it.
 - `make bump-version` — prints the version that `make bump` would tag, and
   changes nothing. `TAG=v0.8.0 make tag-check` fails for a name that is not
   `vMAJOR.MINOR.PATCH` or is below v0.8.0.
@@ -61,6 +71,27 @@ design doc as intent.
   runs the root command through `clix.App`
   ([ADR-0006](docs/adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md)).
   `lodge/` never imports a `cmd/` package. Example: `cmd/lodge/commands.go`.
+- **The window calls `lodge/` too, and starts no program of its own**
+  ([ADR-0020](docs/adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md);
+  [spec](docs/specs/lodge-window.md)). `internal/window` holds the state,
+  the pages and the app's wiring; `cmd/lodge-window/main.go` reads the
+  options. The rules for a change there:
+  - A page draws from `Main.snap`, what the engine last said, and changes
+    it nowhere: a job builds a new snapshot (`load`) and hands it over.
+  - Every call of the engine runs in a job of `Main.jobs`, never on the UI
+    thread and never on a goroutine of your own. A method that the window
+    calls goes into `window.Engine`.
+  - No file of the two packages imports `os/exec`
+    (`TestTheWindowRunsNoProgramItself`).
+  - A test gets its window from `newPerson` in
+    `internal/window/person_test.go`: a temporary home with the real
+    engine, and a `frostuitest.Loop` for the UI thread. Wait with
+    `person.settle`, not with frostuitest's `RunUntil`: the engine runs
+    the real chezmoi, and `RunUntil` gives up after 5 seconds. No test
+    calls `window.Run` or `window.NewEngine`, which work on the real home
+    (`TestWindowTestsNeverOpenTheRealHome`).
+  - MyGo and frostui are bumped together, to the pair that a frostui
+    release names in its `go.mod`.
 - **Every command honours `--dry-run`, `--json` and `--silent`**, which clix
   puts on all of them. A handler gets its client from `newClient`, which
   passes `--dry-run` to the engine, and ends in `finish` or `failure`, which
@@ -340,8 +371,9 @@ and the review; `promoted_to`: the test or the rule). See `.memory/README.md`.
 which means the high risk tier. Add a path when you add a file of that kind
 (signing, auth, publish, secrets, destructive operations, CI), with a `why`
 that names its category. Code that writes to a person's home directory is a
-destructive operation: `lodge/**` and `cmd/**` are L2 for that reason, and a
-new package that writes to a home goes on the list in the same PR. The
+destructive operation: `lodge/**`, `cmd/**` and `internal/window/**` are L2
+for that reason, and a new package that writes to a home goes on the list in
+the same PR. The
 release files are L1 (publication): `.svu.yml`, `.goreleaser.yaml` and
 `.github/workflows/release.yml`. The gate requires
 schema version 2.
@@ -417,7 +449,9 @@ baseline B17, rules R1 to R12).
 - **Go dependencies** (take versions from `go.mod`, never from prose):
   `github.com/frostyard/clix` (the entry point: version string, common flags),
   `github.com/spf13/cobra` and `github.com/pelletier/go-toml/v2` (reads
-  `.lodge.toml` and the catalog). Dependabot groups Go updates monthly with
+  `.lodge.toml` and the catalog); for the window only,
+  `github.com/egoist/mygo` and `github.com/frostyard/frostui`, which are
+  bumped together (ADR-0020). Dependabot groups Go updates monthly with
   the prefix `build`.
 - **Tools Lodge drives:** chezmoi and Git, from `lodge/`; Homebrew and mise,
   from the install script that chezmoi runs. `mise.toml` pins the chezmoi
