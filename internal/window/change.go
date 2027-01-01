@@ -11,7 +11,7 @@ import (
 	"github.com/frostyard/lodge/lodge"
 )
 
-// outcome is how the last change ended, as the pages show it until the
+// outcome is how the last change ended, as the window shows it until the
 // person closes it or asks for the next change.
 type outcome struct {
 	// Title is what was asked, as the button says it.
@@ -62,13 +62,6 @@ func (m *Main) change(title, key string, call func(ctx context.Context) (*lodge.
 			// What a check found is about the setup before this change.
 			m.check = nil
 			m.outcome = m.outcomeOf(title, res, callErr, said)
-			// The message is at the top of the page, which the person may
-			// have scrolled: a toast says the same wherever they are.
-			kind := ""
-			if m.outcome.Failed {
-				kind = "error"
-			}
-			m.toast(ui.Toast{ID: "outcome", Title: title, Description: m.outcome.Headline, Type: kind})
 			m.changed()
 		},
 	})
@@ -99,8 +92,17 @@ func (m *Main) outcomeOf(title string, res *lodge.Result, err error, said func(*
 	return o
 }
 
-// outcomeCard draws how the last change ended, above the page.
-func (m *Main) outcomeCard() {
+// outcomeMaxHeight is the most of the window that the report of a change
+// takes: a third of the least height of the window. A longer report
+// scrolls in its strip.
+const outcomeMaxHeight = 200
+
+// outcomeStrip draws how the last change ended, in a strip under the
+// shell. The strip is outside the page's scroller, so the report shows
+// wherever the person scrolled the page, and the page stays where it is
+// when the report comes and when it goes: the page area only gets shorter
+// at its lower edge.
+func (m *Main) outcomeStrip() {
 	o := m.outcome
 	if o == nil {
 		return
@@ -109,22 +111,26 @@ func (m *Main) outcomeCard() {
 	if o.Failed {
 		tone, icon = frostui.Danger, "dialog-error"
 	}
-	frostui.Card().Key("outcome").Role(ui.RoleAlert).Label(o.Title).Children(func() {
-		ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
-			frostui.IconTile(icon, tone, 32)
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceXS)).Children(func() {
-				frostui.Caption(o.Title)
-				frostui.Heading(o.Headline).Style(s.Wrap(true)).Selectable()
-				for _, line := range o.Lines {
-					frostui.Body(line).Style(s.Wrap(true)).Selectable()
-				}
-				if o.Advice != "" {
-					frostui.Muted(o.Advice).Style(s.Wrap(true))
-				}
-			})
-			frostui.QuietIconButton("window-close", "Close this message").OnClick(func() {
-				m.outcome = nil
-				m.changed()
+	ui.Box().Style(s.Height(1), s.Background(s.Palette.Border))
+	ui.ScrollView().Style(s.MaxHeight(outcomeMaxHeight), s.Padding(frostui.SpaceM, frostui.SpaceXL), s.Align(s.Stretch),
+		s.Background(s.Palette.Background)).Children(func() {
+		frostui.Card().Key("outcome").Style(s.NoShrink(true)).Role(ui.RoleAlert).Label(o.Title).Children(func() {
+			ui.Row().Style(s.Gap(frostui.SpaceM), s.Align(s.Start)).Children(func() {
+				frostui.IconTile(icon, tone, 32)
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(frostui.SpaceXS)).Children(func() {
+					frostui.Caption(o.Title)
+					frostui.Heading(o.Headline).Style(s.Wrap(true)).Selectable()
+					for _, line := range o.Lines {
+						frostui.Body(line).Style(s.Wrap(true)).Selectable()
+					}
+					if o.Advice != "" {
+						frostui.Muted(o.Advice).Style(s.Wrap(true))
+					}
+				})
+				frostui.QuietIconButton("window-close", "Close this message").OnClick(func() {
+					m.outcome = nil
+					m.changed()
+				})
 			})
 		})
 	})

@@ -503,8 +503,10 @@ otherwise the page says why not.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the
-engine about the computer again, and a message above the page says what the
-call did or why it failed, with the next step. The words are the window's
+engine about the computer again, and a message in a strip under the status
+bar says what the call did or why it failed, with the next step. The strip
+is outside the page, so the message shows wherever the page is scrolled and
+the page does not move. The words are the window's
 own: they name a button where the command's text names a command.
 
 **How it works.** `internal/window` keeps one state: the shell, a job

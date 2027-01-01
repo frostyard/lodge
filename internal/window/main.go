@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/frostyard/frostui"
@@ -224,16 +225,25 @@ func (m *Main) View() {
 		m.toaster(t)
 	}
 	m.toasts = nil
-	m.shell.View(frostui.Frame{
+	frame := frostui.Frame{
 		Nav:        func() []frostui.NavSection { return []frostui.NavSection{{Title: "Your setup", Items: m.nav()}} },
 		Actions:    m.actions,
 		Menu:       m.menu,
 		RailFooter: func() { frostui.JobCard(m.jobs) },
 		Content: func() {
+			// The shell has one scroller for every page, and it keeps its
+			// place when the page changes. top marks the scroller's upper
+			// edge, above the shell's padding of the page, so that a page
+			// opens at its top with that padding above it.
+			top := ui.Box().Style(s.Position(s.Absolute), s.Top(-frostui.SpaceXL), s.Width(0), s.Height(0))
+			first := true
 			ui.DynamicOn(m.shell.Selected, func(id string) {
+				if !first {
+					top.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, NearestContainer: true})
+				}
+				first = false
 				ui.Dynamic(func() {
 					m.version()
-					m.outcomeCard()
 					for _, p := range pages {
 						if p.nav.ID == id {
 							p.view(m)
@@ -248,6 +258,16 @@ func (m *Main) View() {
 		Status:      m.status,
 		StatusEnd:   m.statusEnd,
 		ConsoleData: m.console,
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { m.shell.View(frame) })
+		// The report of a change has a strip of its own under the shell:
+		// in the page it would be out of view on a page that is scrolled,
+		// and would move what the person looks at.
+		ui.Dynamic(func() {
+			m.version()
+			m.outcomeStrip()
+		})
 	})
 }
 

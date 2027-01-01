@@ -62,7 +62,7 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Rail | The pages. Home's badge counts the differences |
 | Page without a setup | Every page but Home says that this computer has no setup, with a button to Home |
 | Console | What the install script prints while it runs, and each job's start and end. It opens when a job fails |
-| Message | How the last change ended, above the page and as a toast: what it did, the change in the setup repo, the copies Lodge kept, or the engine's error with the next step. It stays until the person closes it or asks for the next change |
+| Message | How the last change ended, in a strip of its own under the status bar: what it did, the change in the setup repo, the copies Lodge kept, or the engine's error with the next step. It shows wherever the page is scrolled, and the page does not move when it comes or goes (rule 39). It stays until the person closes it or asks for the next change |
 | Status bar | The running job, or how this computer compares with the setup; at its end, `Dry run` and the setup repo's folder |
 
 | Action | Key | What it does |
@@ -70,7 +70,47 @@ palette, a rail with the pages, the page, the console and a status bar.
 | Look again | Ctrl+R | Asks the engine about this computer again (rule 2) |
 | Command palette | Ctrl+K | Lists the actions and the pages |
 | Console | Ctrl+J | Opens and closes the console |
-| Go to a page | Alt+1 and up | Shows that page: Home, Tools, Shell and Git, Your files |
+| Go to a page | Alt+1 and up | Shows that page from its top (rule 38): Home, Tools, Shell and Git, Your files, History |
+
+### The files outside the setup
+
+The window's own code writes no file: the engine writes the setup's. MyGo
+and frostui, which draw the window, write three kinds of file into the
+folders of the person who runs the program. None holds anything of the
+setup. The folders are Go's `os.UserConfigDir` and `os.UserCacheDir`:
+`$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME`, or `~/.config` and `~/.cache`.
+
+| Path | Holds | Written |
+| --- | --- | --- |
+| `~/.config/org.frostyard.Lodge/logs/crash.log` | Go's report of a panic or a fatal error that ends the program, with the stacks of its goroutines. Empty until the program crashes | At every start, also with `--dry-run`: the file is made empty, and starts over when it is above 1 MiB |
+| `~/.cache/mygo/fonts/<hash>.font` | The two font files of frostui, Inter upright and italic, which fontconfig reads from there | When the window first draws. A file that is there is not written again |
+| `~/.cache/mygo/vulkan/<device>.bin` | The compiled drawing pipelines of the graphics device, so that the next start does not compile them again | While the window draws with Vulkan: after it made pipelines, and when it closes, unless the file holds the same bytes. `MYGO_VULKAN_CACHE=0` in the environment turns it off |
+
+How each is known, on 2027-01-01, for MyGo v1.0.0-beta.15 and frostui
+v0.13.1:
+
+- Read in the source: `logCrashes` in MyGo's `crash.go`, which `App.Run`
+  calls, opens `crash.log` in `App.Path(PathLogs)` and gives it to
+  `debug.SetCrashOutput`. The folder's name is the app ID, which `Run` in
+  `internal/window/app.go` sets with `mygo.App.SetName`. A program that
+  `go run` or `go test` built writes no crash log.
+- Read in the source: `register` in MyGo's `internal/text/pango_linux.go`
+  writes a font that `ui.RegisterFont` gets, and `registerInter` in
+  frostui's `fonts.go` registers the two files.
+- Read in the source: `saveCache` in MyGo's
+  `internal/gpu/vulkan/shared.go` writes the file, whose name is the
+  device's UUID.
+- Observed: `build/lodge-window --dry-run` ran for 10 seconds under Xvfb
+  with an empty temporary directory as `HOME`. Afterwards the directory
+  held the empty `crash.log`, two `.font` files and one `.bin` file, at
+  the paths above, and nothing of a setup. It also held files that
+  libraries under MyGo wrote: `.cache/fontconfig` (fontconfig),
+  `.cache/mesa_shader_cache` and `.cache/radv_builtin_shaders` (the Mesa
+  graphics driver), `.cache/dconf/user` (dconf) and `.config/ibus/bus`
+  (IBus). Which of these a computer gets depends on its graphics driver
+  and its desktop.
+- Not checked: a crash that fills `crash.log`, a Wayland session, and a
+  computer without Vulkan.
 
 ### The pages
 
@@ -209,7 +249,10 @@ Homebrew and mise.
     `Run` or `NewEngine` (`TestWindowTestsNeverOpenTheRealHome` in
     `internal/repocheck`). A run of the program in `tests/e2e` sets `HOME`
     to a temporary directory
-    (`TestCommandTestsSetTheirEnvironment`).
+    (`TestCommandTestsSetTheirEnvironment`). A test that draws a window
+    writes MyGo's fonts into a cache folder of the tests' own, which
+    `TestMain` of `internal/window` names in `XDG_CACHE_HOME`
+    (`TestDrawingWritesIntoTheTestsOwnCache`).
 
 11. **A change is a job that cannot be stopped**, and the window does
     not close while one runs. The job asks the engine about this computer
@@ -321,6 +364,19 @@ Homebrew and mise.
     `TestTheDesktopEntryStartsTheWindowUnderItsAppID`, in
     `internal/repocheck`; the workflow `release-config.yml` reads the built
     package).
+
+38. **A page opens at its top.** The shell has one scroller for all
+    pages: when another page is chosen, from the rail, with the keys or by
+    a button, the window scrolls it to the top. Looking again leaves a
+    page where the person scrolled it (`TestAPageOpensAtItsTop`).
+39. **The report of a change shows wherever the page is scrolled, and
+    moves nothing of the page.** It is in a strip under the shell, outside
+    the page's scroller: the page keeps its place when the report comes
+    and when the person closes it
+    (`TestTheReportOfAChangeShowsWhereThePersonIs`). The strip takes at
+    most 200 DIPs of the window's height, a third of the least height, and
+    a longer report scrolls in it (`TestALongReportLeavesThePageItsRoom`).
+    No toast repeats the report.
 
 ## Not covered yet
 

@@ -93,6 +93,13 @@ design doc as intent.
     (`sameSetup`).
   - A page other than Home starts with `Main.ready`, which draws the
     states without an answer: still looking, an error, no setup.
+  - The shell has one scroller for every page, and `Main.View` scrolls it
+    to the top when the page changes (`TestAPageOpensAtItsTop`). A page
+    draws nothing above its header that comes and goes: the report of a
+    change is `Main.outcomeStrip`, in a strip under the shell, where it
+    shows on a scrolled page and moves nothing
+    (`TestTheReportOfAChangeShowsWhereThePersonIs`). frostui's toast
+    draws its title only, so a toast is no place for a report.
   - A field that shows a value of the setup follows the setup only while
     the person has not changed it (`Main.adopt`): the window looks again
     whenever it gets the focus.
@@ -116,9 +123,15 @@ design doc as intent.
     `person.settle`, not with frostuitest's `RunUntil`: the engine runs
     the real chezmoi, and `RunUntil` gives up after 5 seconds. No test
     calls `window.Run` or `window.NewEngine`, which work on the real home
-    (`TestWindowTestsNeverOpenTheRealHome`).
+    (`TestWindowTestsNeverOpenTheRealHome`). A window that draws makes
+    MyGo write into the cache folder of the person who runs it, so
+    `TestMain` gives the tests a cache folder of their own
+    (`TestDrawingWritesIntoTheTestsOwnCache`).
   - MyGo and frostui are bumped together, to the pair that a frostui
-    release names in its `go.mod`.
+    release names in its `go.mod`. They write the crash log and two
+    caches outside the setup: after a bump, read those places in their
+    source again and change the spec's table
+    ([The files outside the setup](docs/specs/lodge-window.md#the-files-outside-the-setup)).
   - The package holds the window only (ADR-0021): `data/` has its
     desktop entry and icons. A new file of the package goes into the
     `nfpms` section of `.goreleaser.yaml`, into the package check of
