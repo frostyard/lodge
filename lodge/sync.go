@@ -195,8 +195,12 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		if err := c.checkIgnoredIncoming(ctx, look, cat, there); err != nil {
 			return nil, err
 		}
-		if _, err := c.gitSource(ctx, objects, "merge-base", "HEAD", there); err != nil && !c.dryRun {
-			return nil, fmt.Errorf("the repo at %s holds something other than this setup", remote)
+		if _, err := c.gitSource(ctx, objects, "merge-base", "HEAD", there); err != nil {
+			if !c.dryRun {
+				return nil, fmt.Errorf("the repo at %s holds something other than this setup", remote)
+			}
+		} else if err := look.checkSetupKeys(); err != nil {
+			return nil, fmt.Errorf("the setup at %s is not one that this Lodge reads: %w", remote, err)
 		}
 	}
 	// Never use a tracking ref to decide what the destination has.

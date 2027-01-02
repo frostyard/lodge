@@ -329,6 +329,8 @@ func (m *Main) readAdvice(err error) string {
 		return fmt.Sprintf("Install %s, then look again.", missing.Program)
 	case errors.As(err, &config):
 		return "Lodge changes no setting of yours: change these in your chezmoi configuration, then look again."
+	case errors.Is(err, lodge.ErrUnsupportedChoices):
+		return unsupportedChoicesAdvice
 	}
 	return "The console has what Lodge ran. Look again after you fix it."
 }

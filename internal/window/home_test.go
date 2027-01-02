@@ -170,6 +170,41 @@ func TestHomeSaysWhyItCouldNotRead(t *testing.T) {
 	}
 }
 
+func TestHomeGivesUpdateAdviceForAnUnknownSetting(t *testing.T) {
+	p := newPerson(t)
+	p.setup()
+	const choices = ".local/share/chezmoi/.lodge.toml"
+	p.write(choices, p.read(choices)+"\n[git]\nalaises = true\n")
+	before, err := testhome.Snapshot(p.home, p.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	hasAll(t, p.window(), "git.alaises", ".lodge.toml", "Update Snow if a newer Lodge", "check for a typo")
+	after, err := testhome.Snapshot(p.home, p.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Fatal("looking changed the home or setup repo")
+	}
+}
+
+func TestHomeGivesUpdateAdviceForASetupFromANewerLodge(t *testing.T) {
+	p := newPerson(t)
+	p.setup()
+	const choices = ".local/share/chezmoi/.lodge.toml"
+	for _, tc := range []struct{ contents, detail string }{
+		{"version = 2\ntools = []\n", "version 2"},
+		{"version = 1\ntools = ['future-tool']\n", "future-tool is not in the catalog"},
+		{"version = 1\ntools = ['bat']\n[installer]\nbat = 'nix'\n", `bat = "nix"`},
+	} {
+		p.write(choices, tc.contents)
+		p.look()
+		hasAll(t, p.window(), tc.detail, "Update Snow if a newer Lodge", "check for a typo")
+	}
+}
+
 // TestADryRunSaysSo shows the dry run in the status bar and the console.
 func TestADryRunSaysSo(t *testing.T) {
 	p := newPersonWith(t, Options{DryRun: true})

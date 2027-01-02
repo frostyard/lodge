@@ -46,6 +46,13 @@ func (c *Client) planBashAdditions(ctx context.Context) (*BashOffer, error) {
 	if err := c.requireSetup(); err != nil {
 		return nil, err
 	}
+	cat, err := loadCatalog()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := c.loadChoices(cat); err != nil {
+		return nil, err
+	}
 	rc, info, data, err := c.bashStartup(unix.O_RDONLY)
 	if rc == nil {
 		return nil, err

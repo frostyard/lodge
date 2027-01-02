@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -54,33 +55,97 @@ type GitChoices struct {
 // names, such as "python@3.13", and the short names of mise's registry.
 var toolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+@-]*$`)
 
+// ErrUnsupportedChoices marks errors in .lodge.toml that may be due to a
+// newer Lodge: unrecognized keys, a higher version, an unknown catalog tool
+// without an installer, or an unrecognized installer.
+var ErrUnsupportedChoices = errors.New("unsupported setup choices")
+
+type unsupportedChoiceError struct{ error }
+
+func (unsupportedChoiceError) Unwrap() error { return ErrUnsupportedChoices }
+
+// UnknownSettingError names the keys in .lodge.toml that this Lodge does not read.
+type UnknownSettingError struct {
+	Keys []string
+}
+
+func (e *UnknownSettingError) Error() string {
+	if len(e.Keys) == 1 {
+		return fmt.Sprintf("This Lodge does not recognize %s in %s.", e.Keys[0], choicesFile)
+	}
+	return fmt.Sprintf("This Lodge does not recognize these settings in %s: %s.", choicesFile, strings.Join(e.Keys, ", "))
+}
+
+func (*UnknownSettingError) Unwrap() error { return ErrUnsupportedChoices }
+
 // parseChoices reads a .lodge.toml. A key this Lodge does not know is an
 // error: writing the file back would drop it.
 func parseChoices(data []byte) (Choices, error) {
 	var c Choices
 	if err := decodeStrict(data, &c); err != nil {
+		var strict *toml.StrictMissingError
+		if errors.As(err, &strict) {
+			unknown := &UnknownSettingError{}
+			for _, field := range strict.Errors {
+				var parts []string
+				for _, part := range field.Key() {
+					parts = append(parts, tomlKey(part))
+				}
+				unknown.Keys = append(unknown.Keys, strings.Join(parts, "."))
+			}
+			return Choices{}, unknown
+		}
+		// The strict decoder stops at a type error before reporting unknown
+		// keys. Check the keys independently when the TOML can still be read.
+		var raw map[string]any
+		if toml.Unmarshal(data, &raw) == nil {
+			keys := unknownChoiceKeys(raw, reflect.TypeFor[Choices](), "")
+			if len(keys) != 0 {
+				return Choices{}, &UnknownSettingError{Keys: keys}
+			}
+		}
 		return c, fmt.Errorf("read %s: %w", choicesFile, err)
 	}
 	return c, nil
 }
 
-// decodeStrict reads TOML into v, and fails on a key that v has no field
-// for. The error names the key.
+func unknownChoiceKeys(table map[string]any, schema reflect.Type, prefix string) []string {
+	fields := make(map[string]reflect.Type, schema.NumField())
+	for i := range schema.NumField() {
+		f := schema.Field(i)
+		fields[strings.ToLower(f.Tag.Get("toml"))] = f.Type
+	}
+	var keys []string
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		field := fields[strings.ToLower(key)]
+		path := prefix + tomlKey(key)
+		if field == nil {
+			keys = append(keys, path)
+		} else if field.Kind() == reflect.Struct {
+			// Fixed tables such as [git] have known keys; map fields such
+			// as [installer] take tool names, not fixed keys.
+			child, _ := table[key].(map[string]any)
+			keys = append(keys, unknownChoiceKeys(child, field, path+".")...)
+		}
+	}
+	return keys
+}
+
+// decodeStrict reads TOML into v, and fails on a key that v has no field for.
 func decodeStrict(data []byte, v any) error {
 	dec := toml.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	err := dec.Decode(v)
-	var strict *toml.StrictMissingError
-	if errors.As(err, &strict) {
-		return fmt.Errorf("a key this Lodge does not know: %s", strings.TrimSpace(strict.String()))
-	}
-	return err
+	return dec.Decode(v)
 }
 
 // validate checks c against the catalog and puts Tools in order.
 func (c *Choices) validate(cat catalog) error {
 	if c.Version != choicesVersion {
-		return fmt.Errorf("%s has version %d; this Lodge reads version %d", choicesFile, c.Version, choicesVersion)
+		err := fmt.Errorf("%s has version %d; this Lodge reads version %d", choicesFile, c.Version, choicesVersion)
+		if c.Version > choicesVersion {
+			return unsupportedChoiceError{err}
+		}
+		return err
 	}
 	slices.Sort(c.Tools)
 	for i, name := range c.Tools {
@@ -91,7 +156,7 @@ func (c *Choices) validate(cat catalog) error {
 			return fmt.Errorf("%s lists %s twice", choicesFile, name)
 		}
 		if _, ok := cat[name]; !ok && c.Installer[name] == "" {
-			return fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)
+			return unsupportedChoiceError{fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)}
 		}
 	}
 	for name, installer := range c.Installer {
@@ -99,7 +164,7 @@ func (c *Choices) validate(cat catalog) error {
 			return fmt.Errorf("[installer] names %s, which is not in tools", name)
 		}
 		if installer != Brew && installer != Mise {
-			return fmt.Errorf("[installer] %s = %q: the installer is %q or %q", name, installer, Brew, Mise)
+			return unsupportedChoiceError{fmt.Errorf("[installer] %s = %q: the installer is %q or %q", name, installer, Brew, Mise)}
 		}
 	}
 	for name, version := range c.Versions {
@@ -253,13 +318,29 @@ func tomlKey(key string) string {
 	return strconv.Quote(key)
 }
 
-// loadChoices reads and validates the setup's .lodge.toml.
-func (c *Client) loadChoices(cat catalog) (Choices, error) {
+func (c *Client) readChoices() (Choices, error) {
 	data, err := os.ReadFile(filepath.Join(c.source, choicesFile))
 	if err != nil {
 		return Choices{}, err
 	}
-	choices, err := parseChoices(data)
+	return parseChoices(data)
+}
+
+// checkSetupKeys rejects unknown settings even for changes that would not
+// otherwise read the choices, such as Save. Other errors still belong to
+// the normal checks for the operation (there may be no setup yet).
+func (c *Client) checkSetupKeys() error {
+	_, err := c.readChoices()
+	var unknown *UnknownSettingError
+	if errors.As(err, &unknown) {
+		return err
+	}
+	return nil
+}
+
+// loadChoices reads and validates the setup's .lodge.toml.
+func (c *Client) loadChoices(cat catalog) (Choices, error) {
+	choices, err := c.readChoices()
 	if err != nil {
 		return choices, err
 	}

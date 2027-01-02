@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 )
@@ -30,13 +32,27 @@ var ErrCannotUndo = errors.New("there is no change to undo")
 // ErrHistoryChanged means the newest change is not the one named for undo.
 var ErrHistoryChanged = errors.New("the newest change is different now; Lodge did not undo it")
 
-// lockForChange takes the lock for a call that changes the setup. A dry
+// lockForChange takes the lock and refuses unknown setup settings. A dry
 // run changes nothing, so it takes no lock, just as Status takes none.
 func (c *Client) lockForChange() (unlock func(), err error) {
 	if c.dryRun {
-		return func() {}, nil
+		return func() {}, c.checkSetupKeys()
 	}
-	return c.lock()
+	// An unreadable setup brought here by Git may not have a lock file yet.
+	if _, err := os.Stat(c.abs(lockFile)); errors.Is(err, fs.ErrNotExist) {
+		if err := c.checkSetupKeys(); err != nil {
+			return nil, err
+		}
+	}
+	unlock, err = c.lock()
+	if err != nil {
+		return nil, err
+	}
+	if err := c.checkSetupKeys(); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
 }
 
 // begin takes the lock and checks that a change can start: chezmoi's

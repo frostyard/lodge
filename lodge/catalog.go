@@ -130,6 +130,10 @@ func readCatalog(fsys fs.FS, dir string) (catalog, error) {
 		case ".toml":
 			var t Tool
 			if err := decodeStrict(data, &t); err != nil {
+				var strict *toml.StrictMissingError
+				if errors.As(err, &strict) {
+					return nil, fmt.Errorf("catalog entry %s: a key this Lodge does not know: %s", name, strings.TrimSpace(strict.String()))
+				}
 				return nil, fmt.Errorf("catalog entry %s: %w", name, err)
 			}
 			if err := t.check(base); err != nil {

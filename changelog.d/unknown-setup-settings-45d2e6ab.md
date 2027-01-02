@@ -1,0 +1,2 @@
+### Fixed
+- Lodge names unrecognized setup keys, even alongside a setting with the wrong type. Save and Bash additions refuse an unknown key without writing. Unknown keys, a higher setup version, catalog tools this Lodge does not know, and unrecognized installers get the same advice when reported: update Lodge (or Snow for the window) if a newer Lodge wrote the setup, or check for a typo after a hand edit.

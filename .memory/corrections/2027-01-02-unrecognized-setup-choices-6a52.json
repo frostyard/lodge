@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "setup repo",
+  "correction": "Give update or typo advice for unrecognized setup choices, not just keys. Do not let a type error hide an unknown key from Save, and validate the setup before offering or adding local Bash files.",
+  "evidence": "Blocking review of c5f327bb and its merge with 6a67da8, ticket 1357: valid TOML with a wrong Git value type hid an unknown Git key from Save, and apply --bash-additions wrote despite an unknown key.",
+  "promoted_to": "tests/e2e/unknown_settings_test.go"
+}

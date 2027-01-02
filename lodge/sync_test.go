@@ -649,6 +649,35 @@ func TestSyncRefusesASetupThatThisLodgeCannotRead(t *testing.T) {
 	}
 }
 
+func TestSyncRejectsUnknownIncomingSettingsBeforeUpdatingRefs(t *testing.T) {
+	a, b, _ := twoComputers(t, "bat")
+	choices := filepath.Join(a.source, ".lodge.toml")
+	data, err := os.ReadFile(choices)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(choices, append(data, []byte("\n[git]\nalaises = true\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.git("commit", "--quiet", "-am", "An unknown setting")
+	a.git("push", "--quiet", "origin", "main")
+	before, refs := b.everything(), b.git("show-ref")
+	for _, dry := range []bool{false, true} {
+		client := b.Client
+		if dry {
+			client = b.dry()
+		}
+		_, err := client.Sync(t.Context(), lodge.SyncOptions{})
+		var unknown *lodge.UnknownSettingError
+		if !errors.As(err, &unknown) || !slices.Equal(unknown.Keys, []string{"git.alaises"}) {
+			t.Fatalf("Sync (dry run: %v) = %v, want an error naming git.alaises", dry, err)
+		}
+		if b.everything() != before || b.git("show-ref") != refs {
+			t.Fatalf("refused Sync (dry run: %v) changed the home or setup repo", dry)
+		}
+	}
+}
+
 func TestSyncStopsAtAFileInTheWay(t *testing.T) {
 	ctx := t.Context()
 	a, b, _ := twoComputers(t, "bat")

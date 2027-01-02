@@ -1,6 +1,7 @@
 package lodge
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,13 +17,29 @@ func mustCatalog(t *testing.T) catalog {
 }
 
 func TestParseChoicesRejectsAKeyItDoesNotKnow(t *testing.T) {
-	_, err := parseChoices([]byte("version = 1\ntools = []\nfuture = true\n"))
-	if err == nil || !strings.Contains(err.Error(), "future") {
-		t.Fatalf("parseChoices: %v, want an error that names the key", err)
+	_, err := parseChoices([]byte("version = 1\ntools = []\nfuture = 'some value'\n\n[git]\nsigning = true\n"))
+	var unknown *UnknownSettingError
+	if !errors.As(err, &unknown) || !reflect.DeepEqual(unknown.Keys, []string{"future", "git.signing"}) {
+		t.Fatalf("parseChoices: %v, want an unknown setting error naming both keys", err)
 	}
-	_, err = parseChoices([]byte("version = 1\ntools = []\n\n[git]\nsigning = true\n"))
-	if err == nil || !strings.Contains(err.Error(), "signing") {
-		t.Fatalf("parseChoices: %v, want an error that names the key", err)
+	if strings.Contains(err.Error(), "some value") {
+		t.Fatalf("parseChoices included the setting's value: %v", err)
+	}
+	_, err = parseChoices([]byte("tools = [\n"))
+	if err == nil || errors.As(err, &unknown) {
+		t.Fatalf("parseChoices: %v, want a syntax error, not an unknown setting", err)
+	}
+}
+
+func TestParseChoicesKeepsTypeErrorsWhenTheKeysAreKnown(t *testing.T) {
+	for _, data := range []string{
+		"version = 1\ntools = []\n[Git]\nDefaults = 'all'\n",
+		"version = 1\ntools = ['bat']\n[installer]\nbat = true\n",
+	} {
+		_, err := parseChoices([]byte(data))
+		if err == nil || errors.Is(err, ErrUnsupportedChoices) {
+			t.Errorf("parseChoices: %v; want a type error without update advice", err)
+		}
 	}
 }
 

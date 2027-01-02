@@ -115,6 +115,8 @@ func explain(err error, res *sdk.Result) error {
 		advice = "`brew install chezmoi` installs it"
 	case errors.As(err, &missing):
 		advice = fmt.Sprintf("install %s, then run this again", missing.Program)
+	case errors.Is(err, sdk.ErrUnsupportedChoices):
+		advice = "Update Lodge if a newer Lodge wrote this setup. If you edited .lodge.toml by hand, check for a typo."
 	case errors.As(err, &unknown) && unknown.MiseMissing:
 		advice = sdk.MiseInstallAdvice
 	case errors.As(err, &unknown):
