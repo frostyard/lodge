@@ -164,15 +164,15 @@ nfpms:
     formats:
       - deb
 
-# GoReleaser v2.20.6 omits a blank line before the formula dependencies
-# and indents their array two spaces too far. The single checksum file runs
+# GoReleaser v2.20.6 renders the single formula as an array without a
+# preceding blank line. The single checksum file runs
 # this hook once, after the cask is rendered and before the tap PR is opened.
 before_publish:
   - artifacts:
       - checksum
     cmd: sed -i -z -f scripts/format-lodge-cask.sed dist/homebrew/Casks/lodge.rb
 
-# The command reaches people as a cask in frostyard/homebrew-tap (ADR-0018).
+# The command reaches people as a cask in frostyard/homebrew-tap (ADR-0018, ADR-0024).
 # The tap's main branch takes changes only through a reviewed pull request,
 # so each release pushes a branch of its own and opens one.
 homebrew_casks:
@@ -185,7 +185,6 @@ homebrew_casks:
     # Lodge drives chezmoi, and its install script runs Homebrew and mise.
     dependencies:
       - formula: chezmoi
-      - formula: mise
     repository:
       owner: frostyard
       name: homebrew-tap

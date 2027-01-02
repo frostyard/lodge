@@ -2,6 +2,8 @@ package window
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -317,4 +319,21 @@ func TestADryRunOfToolsChangesNothing(t *testing.T) {
 	if !slices.Equal(names, []string{"bat", "sk"}) {
 		t.Errorf("the setup has %v after a dry run, want bat and sk", names)
 	}
+}
+
+func TestMissingMiseIsReportedAfterInstallAndOnHome(t *testing.T) {
+	p := newPerson(t)
+	p.setup()
+	if err := os.Remove(filepath.Join(filepath.Dir(p.home), "bin", "mise")); err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	tt := p.window()
+	p.open(tt, "tools")
+	click(t, tt, switchLabel("node"))
+	p.done(tt)
+	hasAll(t, tt, "node is in your setup but is not installed.", "Not installed on this computer: mise is missing.", lodge.MiseInstallAdvice)
+	p.open(tt, "home")
+	hasAll(t, tt, "These tools of your setup are not installed on this computer", "node lts (mise)", lodge.MiseInstallAdvice)
+	hasNone(t, tt, "This computer matches your setup")
 }

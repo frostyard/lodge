@@ -108,6 +108,9 @@ func (m *Main) outcomeOf(title string, res *lodge.Result, err error, said func(*
 	case errors.Is(err, lodge.ErrNoChange):
 		// The engine says what already is as the person asked.
 		o.Headline = sentence(err.Error())
+		if res != nil && res.MiseMissing {
+			o.Lines = []string{"mise is not installed. " + lodge.MiseInstallAdvice}
+		}
 	case err != nil:
 		o.Failed = true
 		o.Headline, o.Advice = explain(err, res)

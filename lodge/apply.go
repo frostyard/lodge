@@ -292,6 +292,7 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 	if err != nil {
 		return err
 	}
+	res.MiseMissing = c.miseMissingFor(missing)
 	if len(missing) > 0 {
 		if err := c.forgetScript(ctx); err != nil {
 			return err
@@ -313,6 +314,7 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 			return err
 		}
 	}
+	res.MiseMissing = c.miseMissingFor(res.NotInstalled)
 	// The diagnostic must not turn an applied setup into a failed apply.
 	res.NotLoaded, _ = c.notLoaded(nil)
 	return nil
@@ -324,8 +326,8 @@ const scriptTarget = ".chezmoiscripts/lodge-install.sh"
 
 // forgetScript takes the install script out of chezmoi's record, so that
 // the next apply runs it. chezmoi runs a run_onchange script when its text
-// differs from the text in that record, and the text changes only with one
-// of the two lists.
+// differs from the text in that record. The rendered text includes a
+// digest of each install list.
 //
 // It reads the key from the record itself: chezmoi writes the home
 // directory there by the name it knows it by.
@@ -381,7 +383,18 @@ func (c *Client) previewApply(ctx context.Context, replace bool, res *Result) er
 		if err != nil {
 			return err
 		}
+		res.MiseMissing = c.miseMissingFor(missing)
 		script = len(missing) > 0
+	} else if !c.hasMise() {
+		cat, err := loadCatalog()
+		if err != nil {
+			return err
+		}
+		choices, err := c.loadChoices(cat)
+		if err != nil {
+			return err
+		}
+		res.MiseMissing = c.miseMissingFor(choices.setupTools(cat))
 	}
 	if script {
 		would = append(would, InstallScript)

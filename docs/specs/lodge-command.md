@@ -8,7 +8,9 @@ Each subcommand is a thin handler over one call of the Go package
 the [setup repo spec](setup-repo.md) says what each call does.
 
 The wording of the text output is not part of the contract. The JSON
-documents are.
+documents are. When setup, install or status reports missing mise, it
+shows mise's own install command as advice, not as a step Lodge runs
+([ADR-0024](../adr/0024-install-mise-separately.md), `TestMiseAdviceAndRetryWithoutChangingPath`).
 
 ## Interface
 
@@ -94,6 +96,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
 | `script_output` | string | What the install script printed, on both streams |
 | `not_installed` | array of objects | The tools of the setup that their installer still does not hold after the install script ran for them, each as in `tool` above (rule 19) |
+| `mise_install_advice` | string | Advice when the setup needs mise but Lodge cannot find it, including in setup and install previews |
 | `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo had no branches; `restored`, present and true when it had no branches but this computer still had a tracking ref for its branch; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
 | `git` | object | After `git` with a change: the Git settings as the setup then holds them, or would hold them in a dry run, as [the Git document](#the-git-document) |
 
@@ -120,6 +123,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | --- | --- | --- |
 | `clean` | boolean | `true` when every list below except `tools`, `files`, `not_in_setup`, `copies` and `unsent` is empty |
 | `not_installed` | array of objects | Each tool of the setup that its installer does not hold on this computer, as in `tool` above (rule 19) |
+| `mise_install_advice` | string | Advice when the setup needs mise but Lodge cannot find it; omitted otherwise |
 | `outdated` | array of strings | Lodge's files in the setup repo that this Lodge writes differently from the same choices, as paths in the repo (rule 17) |
 | `source` | string | The setup repo's directory |
 | `tools` | array of objects | Each tool, as in `tool` above |
@@ -510,12 +514,15 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - `status` prints "These tools of your setup are not installed on this
       computer:", then each tool on a line with its installer, as
       `bat (Homebrew)`, and with the version for a tool from mise, as
-      `node lts (mise)`. Then "`lodge apply` installs it." or "installs
-      them.". It does not print that the computer matches, and the status
-      document has the tools in `not_installed` and `clean` as `false`. The
-      exit status stays 0.
+      `node lts (mise)`. If mise is missing and the setup needs it, the
+      section gives installation advice followed by "Then run `lodge apply`."
+      Otherwise it prints "`lodge apply` installs it." or "installs them.".
+      It does not print that the computer matches, and the status document
+      has the tools in `not_installed` and `clean` as `false`. The exit
+      status stays 0.
     - `apply --dry-run` says that the install script would run.
-    - `apply` runs the script and prints that the computer is in line.
+    - `apply` runs the script. If the tools are installed and there are no
+      other differences left, it prints that the computer is in line.
     - When a tool is still not installed afterwards, `apply` and every
       other command that applies print "Still not installed:" with the
       tools, say that the script's output has the reason and that
@@ -569,8 +576,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
   `status` lists the second copy afterwards.
 - `add` and `status` print what removes a second copy; they do not run it.
 - `status` does not say that Homebrew itself is missing from the `PATH`:
-  it lists each of the setup's Homebrew tools as not installed, and
-  `apply` prints what the install script says about it.
+  it lists each Homebrew tool in the setup as not installed, and `apply`
+  prints what the install script says about it.
 - A tool outside the catalog comes without a description and without
   settings. `install` does not take casks, formula names written with a tap
   (such as `owner/tap/name`), or mise backend names.

@@ -1,1 +1,112 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9bd3"/><stop offset="1" stop-color="#0d5f8f"/></linearGradient></defs><rect x="8" y="8" width="112" height="112" rx="26" fill="url(#a)"/><path fill="#fff" transform="translate(20 18) scale(5.5)" d="M8 1 1 7.2l1.3 1.5.7-.6V14h4v-3.6h2V14h4V8.1l.7.6L15 7.2l-2.5-2.2V2.4h-2v.8z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="128" height="128" viewBox="0 0 128 128">
+  <title>Lodge</title>
+  <!-- A pine-log lodge with the door open and the fire lit. Its chimney smoke curls into a tilde,
+       the shell's sign for home. Snow, ground and light (from the upper right) are Igloo's. -->
+  <defs>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4fcff"/>
+      <stop offset="1" stop-color="#cdeefc"/>
+    </linearGradient>
+    <linearGradient id="roof" gradientUnits="userSpaceOnUse" x1="100" y1="22" x2="18" y2="80">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#e4f8ff"/>
+      <stop offset="1" stop-color="#9fd8f2"/>
+    </linearGradient>
+    <linearGradient id="log" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e39a55"/>
+      <stop offset="0.45" stop-color="#bd6b31"/>
+      <stop offset="1" stop-color="#7c3d1a"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="1" y1="0" x2="0" y2="0">
+      <stop offset="0.3" stop-color="#3a1608" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3a1608" stop-opacity="0.45"/>
+    </linearGradient>
+    <radialGradient id="fire" gradientUnits="userSpaceOnUse" cx="64" cy="98" r="36">
+      <stop offset="0" stop-color="#fff6c4"/>
+      <stop offset="0.45" stop-color="#ffcf4d"/>
+      <stop offset="1" stop-color="#f58a1f"/>
+    </radialGradient>
+    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="64" cy="84" r="40">
+      <stop offset="0.5" stop-color="#ffab3d" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffab3d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="spill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd257"/>
+      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0.3"/>
+    </linearGradient>
+    <linearGradient id="bank" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0.1" stop-color="#ffffff"/>
+      <stop offset="0.65" stop-color="#e3f6fe"/>
+      <stop offset="1" stop-color="#d6f1fd" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="gable">
+      <path d="M 64 26 L 112 72 L 118 105 L 10 105 L 16 72 Z"/>
+    </clipPath>
+    <g id="logs">
+      <rect x="30" y="39" width="68" height="12.5" rx="6"/>
+      <rect x="20" y="52" width="88" height="12.5" rx="6"/>
+      <rect x="14" y="65" width="100" height="12.5" rx="6"/>
+      <rect x="14" y="78" width="100" height="12.5" rx="6"/>
+      <rect x="14" y="91" width="100" height="13" rx="6"/>
+    </g>
+    <!-- The sawn end of a log -->
+    <g id="end">
+      <circle r="7.8" fill="#6b3214"/>
+      <circle r="6.4" fill="#f6c98b"/>
+      <circle r="3.7" fill="none" stroke="#cf8c4a" stroke-width="1.5"/>
+      <circle r="1.2" fill="#b86f35"/>
+    </g>
+    <path id="drift" d="M 65 9 C 73 9 77 15 82 20 C 92 30 105 45 119 53 C 129 59 128 75 117 75 C 110 75 111 66 104 65 C 98 64 98 56 91 54 C 84 52 83 45 77 42 C 71 39 70 33 64 33 C 58 33 57 39 51 42 C 46 45 45 51 38 53 C 31 55 31 62 25 64 C 18 66 19 76 11 76 C 0 76 -1 60 9 53 C 23 44 36 30 46 20 C 52 14 57 9 65 9 Z"/>
+  </defs>
+
+  <!-- Shadow and snow -->
+  <ellipse cx="66" cy="110" rx="56" ry="9" fill="#0a1f31" opacity="0.22"/>
+  <ellipse cx="64" cy="104" rx="60" ry="11" fill="url(#snow)"/>
+
+  <!-- The pine behind -->
+  <g stroke-linejoin="round" stroke-width="3">
+    <path d="M 24 20 L 43 48 Q 24 58 6 47 Z" fill="#1d6359" stroke="#1d6359"/>
+    <path d="M 24 6 L 37 31 Q 24 38 11 31 Z" fill="#2f8a78" stroke="#2f8a78"/>
+  </g>
+  <path d="M 24 3 C 28 3 32 14 35 21 C 35 26 30 26 28.5 23 C 26 28 22 27 21 23 C 18 27 13 26 13 21 C 16 14 20 3 24 3 Z M 9 41 C 11 36 14 35 17 38 C 21 40 20 45 16 44 C 13 48 6 47 9 41 Z" fill="#eaf8ff" stroke="#a5daf1"/>
+
+  <!-- Chimney and its smoke -->
+  <g transform="translate(0 1.5) rotate(5 98 50)">
+    <path d="M 89 24 H 107 V 58 H 89 Z" fill="#7294a8"/>
+    <path d="M 89 24 H 96 V 50 H 89 Z" fill="#48667a"/>
+    <path d="M 96 35 H 107 M 99 44 H 107 M 101.5 27 V 35 M 104 35 V 44" stroke="#48667a" stroke-width="1.6"/>
+    <path d="M 89 28 C 85 28 85 21 90 21 C 94 18 103 18 107 21 C 111 21 111 29 107 28.5 C 104 28 104 31 101 31 C 98 31 98 28 95 28 Z" fill="#e9f9ff" stroke="#8ccbe8"/>
+  </g>
+  <path d="M 88 12 C 91 2 98.5 2 103.5 7.5 S 116 13 120 3.5" fill="none" stroke="#7cc4e6" stroke-width="6.5" stroke-linecap="round"/>
+
+  <!-- Log walls -->
+  <path d="M 64 28 L 106 66 V 104 H 22 V 66 Z" fill="#3d1a0b"/>
+  <g clip-path="url(#gable)">
+    <use xlink:href="#logs" fill="url(#log)"/>
+    <path d="M 86 69 H 90 M 86 81.5 H 91 M 106 82 H 110 M 87 95 H 90 M 107 95 H 109 M 37 82 H 41 M 76 55 H 87" stroke="#ffd09a" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M 43 59.5 H 52 M 80 60 H 90 M 52 47.5 H 58 M 86 86 H 91 M 37 99 H 41" stroke="#6b3214" stroke-width="1.1" stroke-linecap="round"/>
+    <use xlink:href="#logs" fill="url(#shade)"/>
+    <use xlink:href="#logs" fill="url(#glow)"/>
+  </g>
+  <use xlink:href="#end" x="28.5" y="71.5"/>
+  <use xlink:href="#end" x="28.5" y="84.5"/>
+  <use xlink:href="#end" x="28.5" y="97.5"/>
+  <use xlink:href="#end" x="99.5" y="71.5"/>
+  <use xlink:href="#end" x="99.5" y="84.5"/>
+  <use xlink:href="#end" x="99.5" y="97.5"/>
+
+  <!-- Open doorway, and the firelight on the snow -->
+  <path d="M 43 104 V 77 A 21 21 0 0 1 85 77 V 104 Z" fill="#4a210e"/>
+  <path d="M 48 104 V 77 A 16 16 0 0 1 80 77 V 104" fill="url(#fire)" stroke="#a5501c" stroke-width="1.5"/>
+  <path d="M 48 104 H 80 L 90 114 Q 64 116.5 38 114 Z" fill="url(#spill)"/>
+  <!-- Snow banked against the logs -->
+  <path d="M 9 106 C 12 98 20 103 25 101 C 31 98 36 103 43 103.2 V 106 L 40 112 C 26 112 14 110 9 106 Z M 119 106 C 116 97 109 101 104 100 C 97 98 92 103 85 103.2 V 106 L 88 112 C 102 112 114 110 119 106 Z" fill="url(#bank)"/>
+
+  <!-- Roof timbers, ridge log, and the snow on top -->
+  <path d="M 17 72 L 64 29 L 111 72" fill="none" stroke="#4a210e" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+  <use xlink:href="#end" transform="translate(64 40) scale(1.15)"/>
+  <path d="M 8 74 L 11 87 L 14.5 74 Z M 113.5 74 L 117 85 L 120 74 Z" fill="#bfe8fa" stroke="#8ccbe8" stroke-linejoin="round"/>
+  <use xlink:href="#drift" y="2.2" fill="#7fc2e2"/>
+  <use xlink:href="#drift" fill="url(#roof)" stroke="#a5daf1" stroke-width="1"/>
+  <path d="M 7 67 C 12 71 15 64 21 59 C 28 56 29 49 36 47 C 43 45 44 39 50 35 C 55 31 57 26 64 26" fill="none" stroke="#8ccbe8" stroke-width="2.2" stroke-linecap="round" opacity="0.35"/>
+</svg>

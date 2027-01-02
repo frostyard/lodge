@@ -43,9 +43,11 @@ The window opens as **Lodge** in the launcher or with `lodge-window`. The packag
 
 **From source.** With the Go release that `go.mod` names, run `make build`, then put the programs in `build/` on your `PATH`.
 
-Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew or mise to install tools. The window also needs GTK 4 and Pango. The Homebrew cask brings in chezmoi and mise; the APT package does not.
+Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew or mise to install tools. The window also needs GTK 4 and Pango. The cask brings chezmoi.
 
-**Stopping with Lodge.** Uninstalling the command or window leaves your setup, shell lines and tools in place. Homebrew may also remove chezmoi and mise if it installed them only for Lodge. [Disconnect Lodge from your shell and Git](docs/stopping-with-lodge.md).
+Install mise for language tools: `curl -fsSL https://mise.run | sh` (installs `~/.local/bin/mise`). Lodge never runs it.
+
+**Stopping with Lodge.** Uninstalling the command or window leaves your setup, shell lines and tools in place. Homebrew may also remove chezmoi if it installed it only for Lodge. [Disconnect Lodge from your shell and Git](docs/stopping-with-lodge.md).
 
 ## Use
 

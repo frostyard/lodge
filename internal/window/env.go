@@ -17,7 +17,7 @@ var brewPrefixes = []string{"/home/linuxbrew/.linuxbrew", ".linuxbrew"}
 // PATH when they exist and PATH does not hold them.
 //
 // A window that starts from the desktop gets the session's PATH, and no
-// shell file. Lodge finds Homebrew, mise and chezmoi on PATH, so without
+// shell file. Lodge looks for Homebrew and chezmoi on PATH, so without
 // Homebrew's folder every tool of the setup counts as not installed and the
 // install script skips them (ADR-0019, ADR-0020). Homebrew's folders go
 // first, as `brew shellenv` puts them in a terminal; the person's

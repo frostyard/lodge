@@ -136,12 +136,12 @@ that can be seen working. Sizes are relative.
   formula, and a note that names `lodge add` after the right installer.
 - [ ] Add the release tooling: `.svu.yml`, a `bump` target that refuses a version
   below v0.8.0, GoReleaser, and an entry in `frostyard/homebrew-tap` with
-  chezmoi and mise as dependencies. Make the repository public and turn on
-  private vulnerability reporting. Built
+  chezmoi as a dependency ([ADR-0024](../adr/0024-install-mise-separately.md) drops the original mise dependency).
+  Make the repository public and turn on private vulnerability reporting. Built
   ([ADR-0018](../adr/0018-release-the-command-from-v0-8-0-as-a-cask.md);
   [design](../design/overview.md#releases)): `.svu.yml`; `make bump`, which
   tags v0.8.0 first and refuses a lower version; `.goreleaser.yaml` with
-  the cask and its two dependencies; the release workflow; and a workflow
+  the cask dependency; the release workflow; and a workflow
   that checks the release configuration. Checked on 2027-01-01 (UTC): that
   workflow passed `goreleaser check` and built a snapshot with both
   archives and the cask, in the run of pull request 15 at `c53b1bc`; no tag

@@ -99,9 +99,13 @@ func differences(st *lodge.Status) []difference {
 		Title:  "Your setup has changes that this computer does not have yet",
 		Note:   "Lodge writes the files and runs the install script.",
 		Action: applyLabel, Run: (*Main).Apply})
+	retry := fmt.Sprintf("Lodge runs the install script again, which installs %s.", itOrThem(len(st.NotInstalled)))
+	if st.MiseMissing {
+		retry = "mise is not installed. " + lodge.MiseInstallAdvice + " Then use Bring in line to try again."
+	}
 	add(difference{ID: "not-installed", Icon: "system-software-install", Items: items(withInstaller(st.NotInstalled)),
 		Title:  "These tools of your setup are not installed on this computer",
-		Note:   fmt.Sprintf("Lodge runs the install script again, which installs %s.", itOrThem(len(st.NotInstalled))),
+		Note:   retry,
 		Action: applyLabel, Run: (*Main).Apply})
 	var notLoaded []item
 	for _, rel := range st.NotLoaded {

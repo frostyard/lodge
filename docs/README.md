@@ -36,6 +36,7 @@ Docs are split by the question they answer:
 - [0021 — Package the window alone, as a Debian package that a release builds](adr/0021-package-the-window-alone-as-a-debian-package.md)
 - [0022 — Request APT publication for the window](adr/0022-request-apt-publication-for-the-window.md)
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
+- [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
 
 ### Org-wide decisions
 

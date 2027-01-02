@@ -100,7 +100,7 @@ func (c *Client) Install(ctx context.Context, tool string, opts InstallOptions) 
 		}
 		after, had, err := choices.put(cat, t, opts)
 		if err != nil {
-			return "", SetupTool{}, err
+			return "", after, err
 		}
 		subject := "Install " + t.Name
 		if had || opts.With != "" || opts.Version != "" {
@@ -148,7 +148,7 @@ func (c *Choices) put(cat catalog, t Tool, opts InstallOptions) (after SetupTool
 	}
 	after = c.setupTool(t)
 	if had && after == before {
-		return SetupTool{}, had, fmt.Errorf("%w: %s is already in your setup", ErrNoChange, tool)
+		return after, had, fmt.Errorf("%w: %s is already in your setup", ErrNoChange, tool)
 	}
 	return after, had, nil
 }
@@ -184,6 +184,9 @@ func (c *Client) Remove(ctx context.Context, tool string) (*Result, error) {
 func (c *Client) changeTools(ctx context.Context, kind string, edit func(*Choices, catalog) (string, SetupTool, error)) (*Result, error) {
 	return c.changeChoices(ctx, func(choices *Choices, cat catalog, res *Result) (string, error) {
 		subject, tool, err := edit(choices, cat)
+		if errors.Is(err, ErrNoChange) && tool.Installer == Mise && !c.hasMise() {
+			res.DryRun, res.MiseMissing = c.dryRun, true
+		}
 		if err != nil {
 			return "", err
 		}
@@ -214,6 +217,9 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	res := &Result{}
 	change, err := edit(&choices, cat, res)
 	if err != nil {
+		if res.MiseMissing {
+			return res, err
+		}
 		return nil, err
 	}
 	if err := choices.validate(cat); err != nil {
@@ -227,6 +233,7 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	}
 	if c.dryRun {
 		res.DryRun = true
+		res.MiseMissing = c.miseMissingFor(choices.setupTools(cat))
 		res.Would, err = c.wouldWrite(choices, cat)
 		return res, err
 	}
@@ -471,6 +478,8 @@ type Status struct {
 	// Homebrew does not have, and a tool whose version mise has not
 	// installed. Apply runs the install script again for them.
 	NotInstalled []SetupTool
+	// MiseMissing says a tool of the setup needs mise and Lodge cannot find it.
+	MiseMissing bool
 	// Remote is the address of the Git repo that the setup syncs with, or
 	// empty when it is only on this computer.
 	Remote string
@@ -540,6 +549,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 	if st.NotInstalled, err = c.notInstalled(ctx, choices, cat); err != nil {
 		return nil, err
 	}
+	st.MiseMissing = c.miseMissingFor(st.NotInstalled)
 	if st.NotInSetup, st.Copies, err = c.inventory(ctx, choices, cat); err != nil {
 		return nil, err
 	}
