@@ -94,9 +94,9 @@ type SetupOptions struct {
 
 // Setup starts a new setup in the source directory, or brings an existing
 // one to this computer, and applies it. On a computer that has a setup it
-// applies the setup again. It returns ErrHasSetup when opts names tools,
-// or a repo other than the one the setup came from: Install adds a tool to
-// a setup.
+// applies the setup again. It returns ErrHasSetup if the requested tools
+// or starter settings do not match, or if the repo differs from the one
+// the setup came from. Install adds a tool to a setup.
 //
 // A dry run of an import checks for folders in the way using a temporary
 // checkout, without bringing the setup into the home.
@@ -145,7 +145,15 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	switch {
 	case has && (len(opts.Tools) > 0 || opts.Starter):
-		return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
+		current, err := c.loadChoices(cat)
+		if err != nil {
+			return nil, err
+		}
+		wanted, err := c.newChoices(ctx, opts, cat)
+		if err != nil || !slices.Equal(wanted.setupTools(cat), current.setupTools(cat)) ||
+			(opts.Starter && (!current.Git.Aliases || !current.Git.Defaults)) {
+			return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
+		}
 	case has && opts.From != "":
 		// The same repo again is a second try, such as one with
 		// ReplaceExisting after a conflict.

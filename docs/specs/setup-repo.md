@@ -563,13 +563,18 @@ has them (rule 50). The
     `Result.ScriptOutput`, also when the install fails
     (`TestTheInstallScriptsOutputReachesThePerson`).
 21. **A computer has one setup.** On a computer that has a setup, `Setup`
-    with `Tools` or `Starter`, or with a `From` other than the repo the setup was cloned
-    from, returns `ErrHasSetup` and changes nothing. The same `From` again
-    applies the setup, so a second try with `ReplaceExisting` works. `From`
-    together with `Tools` or `Starter` is refused
+    with `Tools` or `Starter` applies the existing setup only if the tools
+    match exactly, including their installers and versions. `Starter`
+    also requires both Git sets to be on. A mismatch returns `ErrHasSetup`
+    without changing the setup. The same `From` again applies the setup,
+    so a second try with `ReplaceExisting` works. A different `From`
+    returns `ErrHasSetup`; `From` together with `Tools` or `Starter` is
+    refused
     (`TestSetupOnAnEmptyHomeWritesLodgesEntries`,
     `TestSetupChangeSaveUndoAndSecondHome`,
-    `TestTheStarterIsForANewSetupOnly`).
+    `TestTheStarterRefusesADifferentSetupOrARepo`,
+    `TestSetupRefusesTheStarterWhenAGitSetIsOff`,
+    `TestSetupRetriesAfterInstallIsKilled` in `tests/e2e`).
 22. **What the calls report matches the setup.** `Status.Tools` and
     `Result.Tool` give each tool's installer and, for mise, its version;
     `Entry` returns the lines that `Setup` wrote
@@ -1053,12 +1058,11 @@ has them (rule 50). The
     as well is taken once, and any other tool that is named twice is an
     error. The whole setup is the one commit `Start the setup`, and
     `Result.Tools` lists its tools. Without `Starter`, a new setup holds the
-    tools of `Tools` only and both sets are off. `Starter` is for a new
-    setup (rule 21), and nothing in the setup records it
+    tools of `Tools` only and both sets are off. Nothing in the setup
+    records `Starter`; a retry checks the choices (rule 21)
     (`TestSetupWithTheStarterHasItsToolsAndBothGitSets`,
     `TestTheStarterTakesMoreTools`,
     `TestSetupWithoutTheStarterHasOnlyTheToolsItIsGiven`,
-    `TestTheStarterIsForANewSetupOnly`,
     `TestADryRunOfAStarterSetupChangesNothing`).
 59. **A tool's settings file comes and goes with the tool** (ADR-0015).
     While a tool with `settings` is in the setup, `~/.config/lodge/<file>`

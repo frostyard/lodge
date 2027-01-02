@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - .goreleaser.yaml
+      - scripts/format-lodge-cask.sed
       - .github/workflows/release.yml
       - .github/workflows/release-config.yml
   push:
@@ -14,6 +15,7 @@ on:
       - main
     paths:
       - .goreleaser.yaml
+      - scripts/format-lodge-cask.sed
       - .github/workflows/release.yml
       - .github/workflows/release-config.yml
 
@@ -74,9 +76,18 @@ jobs:
           for archive in dist/lodge_linux_amd64.tar.gz dist/lodge_linux_arm64.tar.gz dist/checksums.txt "$cask"; do
             [ -s "$archive" ] || { echo "::error::the snapshot has no $archive"; exit 1; }
           done
-          for line in 'cask "lodge"' 'binary "lodge"' 'depends_on' '"chezmoi"' '"mise"' 'lodge_linux_amd64.tar.gz' 'lodge_linux_arm64.tar.gz'; do
+          for line in 'cask "lodge"' 'binary "lodge"' 'lodge_linux_amd64.tar.gz' 'lodge_linux_arm64.tar.gz'; do
             grep -qF -- "$line" "$cask" || { echo "::error::$cask does not contain: $line"; cat "$cask"; exit 1; }
           done
+          if [ "$(grep -B1 -A3 -xF '  depends_on formula: [' "$cask")" != '
+            depends_on formula: [
+              "chezmoi",
+              "mise",
+            ]' ]; then
+            echo "::error::$cask must separate and indent the chezmoi and mise formula dependencies as brew style expects"
+            cat "$cask"
+            exit 1
+          fi
           tar -xzf dist/lodge_linux_amd64.tar.gz -C "$RUNNER_TEMP" lodge
           "$RUNNER_TEMP/lodge" --version | grep -F 'goreleaser' || { echo "::error::the built lodge does not say that GoReleaser built it"; exit 1; }
           cat "$cask"

@@ -164,6 +164,14 @@ nfpms:
     formats:
       - deb
 
+# GoReleaser v2.20.6 omits a blank line before the formula dependencies
+# and indents their array two spaces too far. The single checksum file runs
+# this hook once, after the cask is rendered and before the tap PR is opened.
+before_publish:
+  - artifacts:
+      - checksum
+    cmd: sed -i -z -f scripts/format-lodge-cask.sed dist/homebrew/Casks/lodge.rb
+
 # The command reaches people as a cask in frostyard/homebrew-tap (ADR-0018).
 # The tap's main branch takes changes only through a reviewed pull request,
 # so each release pushes a branch of its own and opens one.
