@@ -156,3 +156,32 @@ func TestBrewAndMiseSayWhichInstallerHoldsATool(t *testing.T) {
 	stdout, _ = p.ok("check")
 	mustSay(t, "check after the person's line", stdout, "  brew  nothing, where Lodge set up a function\n")
 }
+
+func TestNewBashFindsLocalMiseWithoutALogin(t *testing.T) {
+	p := newPerson(t)
+	bin := filepath.Join(filepath.Dir(p.home), "bin")
+	p.ok("setup", "--tools", "node")
+	local := filepath.Join(p.home, ".local", "bin")
+	if err := os.MkdirAll(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(bin, "mise"), filepath.Join(local, "mise")); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := p.shell(true, `set -eu
+[ "$(type -P mise)" = "$HOME/.local/bin/mise" ]
+[ "$(type -t mise)" = function ]
+[ -n "$PROMPT_COMMAND" ]
+path=$PATH
+. ~/.bashrc
+[ "$path" = "$PATH" ]
+declare -F __lodge_mise
+`)
+	mustSay(t, "a new terminal with Lodge's lines", out, "__lodge_mise")
+	// If mise is already on PATH, do not change its precedence.
+	if err := os.Symlink(filepath.Join(local, "mise"), filepath.Join(bin, "mise")); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = p.shell(true, "type -P mise")
+	mustSay(t, "a terminal with mise on PATH", out, filepath.Join(bin, "mise"))
+}

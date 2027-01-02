@@ -9,7 +9,10 @@ consumes it. Each action is one call of the Go package
 the [setup repo spec](setup-repo.md) says what each call does.
 
 The wording and the layout of a page are not part of the contract. The
-calls are.
+calls are. Home and Tools report a missing mise when the setup takes a
+tool from it. The setup and install reports, including dry runs, tell
+the person how to install mise without running its installer
+([ADR-0024](../adr/0024-install-mise-separately.md), `TestMissingMiseIsReportedAfterInstallAndOnHome`).
 
 **State on 2027-01-01:** the program, the shell and all five pages are
 built: Home, Tools, Shell and Git, Your files and History. Home shows what `Status` returns, starts a

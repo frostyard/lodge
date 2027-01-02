@@ -1,6 +1,6 @@
 # 0020 — Build the window in one package on frostui, and run every call of the engine as a job
 
-- **Status:** Accepted
+- **Status:** Accepted; see [ADR-0024](0024-install-mise-separately.md) for the engine's mise lookup
 - **Date:** 2027-01-01
 
 ## Context

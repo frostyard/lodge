@@ -19,6 +19,8 @@ misefile="$HOME/.config/mise/conf.d/lodge.toml"
 if grep -q '^[^#[]' "$misefile" 2>/dev/null; then
   if command -v mise >/dev/null 2>&1; then
     mise install
+  elif [ -f "$HOME/.local/bin/mise" ] && [ -x "$HOME/.local/bin/mise" ]; then
+    "$HOME/.local/bin/mise" install
   else
     echo "lodge: mise is not installed, so the tools in $misefile were skipped" >&2
   fi

@@ -419,7 +419,12 @@ design doc as intent.
   process's `PATH`, and in a test that is the developer's. `exec.Command`
   with a bare name does the same lookup, so a new call starts its program
   with `Client.run` or `Client.command`, or with a path from `Client.find`
-  (`TestLodgeFindsItsProgramsOnThePathItGivesThem`). The stand-ins for
+  (`TestLodgeFindsItsProgramsOnThePathItGivesThem`). mise on `PATH` wins;
+  `Client.find`, the install script and the shell's mise step also use
+  `~/.local/bin/mise` when it is executable and no mise is on `PATH`.
+  When mise is missing, `MiseInstallAdvice` is text for the command and
+  window to show, never a command for Lodge to run
+  ([ADR-0024](docs/adr/0024-install-mise-separately.md)). The stand-ins for
   `brew` and `mise` (`internal/testhome`) answer the questions Lodge asks
   about a tool outside the catalog, from `LODGE_TEST_FORMULAE` and
   `LODGE_TEST_REGISTRY`, and record each question in
@@ -528,10 +533,10 @@ baseline B17, rules R1 to R12).
   of the command, the window's Debian package `frostyard-lodge-window` for
   both, and `checksums.txt`), build-provenance attestation, and a pull
   request with `Casks/lodge.rb` into `frostyard/homebrew-tap`. The cask
-  depends on the formulae `chezmoi` and `mise`. The `before_publish` hook
-  formats their stanza for `brew style`; `release-config.yml` checks the
-  blank line and indentation in the snapshot cask. The command has no
-  Debian package. After attestation, the workflow asks
+  depends on the formula `chezmoi` only (ADR-0024). The `before_publish`
+  hook formats its stanza for `brew style`; `release-config.yml` checks
+  the blank line and single formula dependency in the snapshot cask. The
+  command has no Debian package. After attestation, the workflow asks
   `frostyard/apt-publisher` to publish the window's package
   ([ADR-0022](docs/adr/0022-request-apt-publication-for-the-window.md)). A request
   is not a publication. There is no rolling `dev` prerelease and no

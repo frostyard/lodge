@@ -124,6 +124,11 @@ func (m *Main) toolsPage() {
 		return
 	}
 	busy := m.jobs.Busy()
+	if st.MiseMissing {
+		frostui.Card().Children(func() {
+			frostui.Body("mise is not installed. " + lodge.MiseInstallAdvice).Style(s.Wrap(true)).Selectable()
+		})
+	}
 	missing := map[string]bool{}
 	for _, t := range st.NotInstalled {
 		missing[t.Name] = true
@@ -153,7 +158,7 @@ func (m *Main) toolsPage() {
 					if i > 0 {
 						frostui.RowDivider()
 					}
-					m.catalogRow(t, missing[t.Name], busy)
+					m.catalogRow(t, missing[t.Name], st.MiseMissing, busy)
 				}
 			})
 		}
@@ -177,7 +182,7 @@ func (m *Main) toolsPage() {
 						frostui.Strong(t.Name)
 						frostui.Caption(installerName(t.Installer) + " installs it" + atVersion(&t))
 						if missing[t.Name] {
-							frostui.Toned("Not installed on this computer. Home brings it in line.", frostui.Warning)
+							frostui.Toned(notInstalledNote(t.Installer, m.snap.Status.MiseMissing), frostui.Warning)
 						}
 					})
 					m.asks("remove:"+t.Name, ui.Button("Remove").Label("Remove "+t.Name+" from your setup").Disabled(busy), func() { m.RemoveTool(t.Name) })
@@ -258,7 +263,7 @@ func field(label string, width float32, control func()) {
 func switchLabel(tool string) string { return tool + " in your setup" }
 
 // catalogRow draws one tool of the catalog with its switch.
-func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, busy bool) {
+func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, miseMissing, busy bool) {
 	m.where("tool:"+t.Name, ui.Row().Key(t.Name)).Style(s.Gap(frostui.SpaceM), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.Gap(2)).Children(func() {
 			ui.Row().Style(s.Gap(frostui.SpaceS), s.Align(s.Center)).Children(func() {
@@ -273,7 +278,7 @@ func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, busy bool) {
 				frostui.Caption(more).Style(s.Wrap(true))
 			}
 			if t.InSetup && notInstalled {
-				frostui.Toned("Not installed on this computer. Home brings it in line.", frostui.Warning)
+				frostui.Toned(notInstalledNote(t.Installer, miseMissing), frostui.Warning)
 			}
 		})
 		// The switch shows what the setup has. A flip asks for the change
@@ -293,6 +298,13 @@ func (m *Main) catalogRow(t lodge.CatalogTool, notInstalled, busy bool) {
 			}
 		}))
 	})
+}
+
+func notInstalledNote(installer string, miseMissing bool) string {
+	if installer == lodge.Mise && miseMissing {
+		return "Not installed on this computer: mise is missing."
+	}
+	return "Not installed on this computer. Home brings it in line."
 }
 
 // ready draws what a page shows instead of its content while the window

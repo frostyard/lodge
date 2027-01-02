@@ -139,13 +139,13 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. Then `mise activate bash`, when a chosen tool is installed by mise. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
+| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
 | `mise/conf.d/lodge.toml` | `[tools]`, then `<package> = "<version>"` for each chosen tool that mise installs. The version is the one in `[versions]`, else the catalog's, else `latest`. |
 | `environment.d/lodge.conf` | `PATH=$HOME/.local/share/mise/shims:$PATH`, when a chosen tool is installed by mise. |
-| the install script | Fixed text with a digest of the Brewfile and of the mise file, so chezmoi runs it again when either changes. It runs `brew bundle --no-upgrade --file=~/.config/lodge/Brewfile` when the Brewfile lists a tool, and `mise install` when the mise file lists one. An installer that is not on `PATH` is skipped with a line on standard error. An installer that fails makes the script fail. |
+| the install script | Fixed text with a digest of the Brewfile and of the mise file, so chezmoi runs it again when either changes. It runs `brew bundle --no-upgrade --file=~/.config/lodge/Brewfile` when the Brewfile lists a tool, and `mise install` when the mise file lists one. If neither `PATH` nor the mise fallback in rule 74 gives the script the installer, it skips those tools with a line on standard error. An installer that fails makes the script fail. |
 
 A tool's installer is the value in `[installer]`, else the catalog's
 (steps 1 and 2 of
@@ -225,6 +225,7 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
 | `ScriptOutput` | What the install script printed, on both streams |
 | `NotInstalled` | The tools of the setup that their installer still does not hold after the install script ran for them, as in `Status.Tools` (rule 71) |
+| `MiseMissing` | The setup takes a tool from mise but Lodge cannot find mise (rule 74) |
 | `Sync` | What `Sync` did, or would do in a dry run: the `Remote` address and the `Branch`; `First`, when that repo had no branches; `Restored`, when it had no branches but the computer still had a tracking ref for its branch; the commits `Received` and `Sent`, oldest first, each with its `Commit` and `Subject`; `Combined`, when `Sync` put the changes of both sides together; and `Behind`, in a dry run, when that repo holds changes that this computer does not have |
 | `DryRun` | `true` when the call only checked and reported |
 | `Would` | What a dry run found the call would write: paths relative to the home directory, in order, then `install script` when the script would run |
@@ -265,6 +266,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `Edited` | Lodge's files that were changed by hand |
 | `Existing` | Files that chezmoi never wrote and that an apply would replace or remove |
 | `Pending` | Changes in the repo that this computer does not have; `install script` stands for the script |
+| `MiseMissing` | The setup takes a tool from mise but Lodge cannot find mise (rule 74) |
 | `NotLoaded` | The person's files that no longer hold Lodge's entry |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
 | `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
@@ -1090,14 +1092,15 @@ has them (rule 50). The
     the way and `ReplaceExisting` is not set (rules 5 and 6). An ignored
     personal path in the setup repo can also stop the refresh (rule 73).
     A dry run reports the subject and the files, and
-    `install script` when an install list is among them. `Undo` does not
-    reverse the commit (rule 9). A setup that `Setup` brings from a repo
+    `install script` when the script or an install list changes. `Undo` does
+    not reverse the commit (rule 9). A setup that `Setup` brings from a repo
     gets this Lodge's files in the same way
     (`TestApplyWritesLodgesFilesAgainAfterAnotherRelease`,
     `TestSetupWritesLodgesFilesAgainToo`,
     `TestWritingAgainTakesAwayWhatTheChoicesDoNotGive`,
     `TestWritingAgainStopsBeforeTheRepoChanges`,
-    `TestMergeWouldHasEachEntryOnceAndTheScriptLast`).
+    `TestMergeWouldHasEachEntryOnceAndTheScriptLast`,
+    `TestPreviewReportsAnOutdatedInstallScript`).
 62. **`CatalogTools` lists the catalog and changes nothing** (ADR-0015). It
     returns every catalog tool once, in the order of `Groups()` and then of
     the names, on a computer with or without a setup. `InSetup` marks the
@@ -1199,7 +1202,7 @@ has them (rule 50). The
       --json` has its package with `"installed": true`. Lodge runs that
       command in the home directory with `MISE_OFFLINE=1`.
     - `Status` asks an installer only when the setup takes a tool from it.
-      An installer that is not on the `PATH` holds nothing, and the copy
+      An installer that Lodge cannot find holds nothing, and the copy
       that the other installer holds does not count. A question that fails,
       and an answer of mise's that is not JSON, make `Status` fail, as in
       rule 34.
@@ -1222,7 +1225,7 @@ has them (rule 50). The
     - After the script, the apply asks again. `Result.NotInstalled` has the
       tools that are still not installed; that is not an error.
     - With every tool installed, the apply leaves chezmoi's record alone,
-      and the script runs only when a list changed.
+      and chezmoi runs the script only when its rendered text changed.
     - A dry run lists `install script` in `Would` when a tool is not
       installed, and changes nothing.
     - A question that fails stops the apply before the script.
@@ -1285,6 +1288,18 @@ has them (rule 50). The
     `TestAddLeavesAnIgnoredRemoveEntryInTheRepo`,
     `TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo`).
 
+74. **Find mise separately from Homebrew** ([ADR-0024](../adr/0024-install-mise-separately.md)).
+    The engine and the install script look on `PATH` first, then use
+    `~/.local/bin/mise` if it is an executable file. When the setup uses
+    mise, `shell.bash` likewise adds `~/.local/bin` if it has that file and
+    Bash found no mise executable on `PATH`.
+    If mise is missing, setup and install of known tools still save the
+    choices, but the install script skips mise's tools. `Status` lists
+    them as not installed. Setup and install previews report missing mise
+    for the proposed choices; they do not run the script.
+    (`TestMiseAdviceAndRetryWithoutChangingPath`,
+    `TestNewBashFindsLocalMiseWithoutALogin`).
+
 ## Not covered yet
 
 - The ignored-path check does not follow a tracked symlink put in place of
@@ -1302,11 +1317,12 @@ has them (rule 50). The
   2.75.1. Observed on 2027-01-01, 1 run: `lodge status` on the owner's home,
   with the real Homebrew 7.0.25 and mise 2026.12.23, listed none of its 24
   tools as not installed.
-- `Status` does not say that an installer itself is missing: each of its
-  tools is then not installed, and every apply runs the script, which skips
-  them. mise answers for the request it follows, so a tool that mise's own
-  config asks for too counts by that request. The first question to mise in
-  a home where mise never ran creates `~/.local/state/mise/`.
+- `Status` does not say that Homebrew itself is missing: each Homebrew tool
+  in the setup is then not installed, and every apply runs the script, which
+  skips them.
+- mise answers for the request it follows, so a tool that mise's own config
+  asks for too counts by that request. The first question to mise in a home
+  where mise never ran creates `~/.local/state/mise/`.
 
 - Lodge's own lines know the catalog and the setup. They do not stop a
   tool outside both, a cask, a formula named with another tap, a mise tool

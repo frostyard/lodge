@@ -162,7 +162,13 @@ func shellSteps(choices Choices, cat catalog) []shellStep {
 		}
 	}
 	if mise {
-		steps = append(steps, shellStep{name: miseStep, lines: "if command -v mise >/dev/null 2>&1; then\n  eval \"$(mise activate bash)\"\nfi\n"})
+		steps = append(steps, shellStep{name: miseStep, lines: `if ! type -P mise >/dev/null 2>&1 && [ -f "$HOME/.local/bin/mise" ] && [ -x "$HOME/.local/bin/mise" ]; then
+  export PATH=${PATH:+$PATH:}"$HOME/.local/bin"
+fi
+if command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate bash)"
+fi
+`})
 	}
 	// The order of the shell lines decides who gets a key that two tools
 	// bind, and whose prompt hook runs last. The catalog sets it.

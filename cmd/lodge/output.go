@@ -20,10 +20,17 @@ func finish(cmd *cobra.Command, c *sdk.Client, res *sdk.Result, err error, headl
 	if errors.Is(err, sdk.ErrNoChange) {
 		reason := strings.TrimPrefix(err.Error(), sdk.ErrNoChange.Error()+": ")
 		doc := resultDocument{DryRun: clix.DryRun, NothingToChange: reason}
+		if res != nil && res.MiseMissing {
+			doc.MiseInstallAdvice = sdk.MiseInstallAdvice
+		}
 		if written, err := clix.OutputJSON(doc); written || err != nil {
 			return err
 		}
-		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Nothing to change: %s.\n", reason)
+		text := fmt.Sprintf("Nothing to change: %s.\n", reason)
+		if doc.MiseInstallAdvice != "" {
+			text += "mise is not installed. " + doc.MiseInstallAdvice + " Then run `lodge apply`.\n"
+		}
+		_, err := io.WriteString(cmd.OutOrStdout(), text)
 		return err
 	}
 	if err != nil {
@@ -97,6 +104,8 @@ func explain(err error, res *sdk.Result) error {
 		advice = "`brew install chezmoi` installs it"
 	case errors.As(err, &missing):
 		advice = fmt.Sprintf("install %s, then run this again", missing.Program)
+	case errors.As(err, &unknown) && unknown.MiseMissing:
+		advice = sdk.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know"
 	case errors.As(err, &secret) && secret.Found != "":
@@ -215,7 +224,7 @@ func setupHeadline(res *sdk.Result, had bool, from, source string) string {
 
 func applyHeadline(res *sdk.Result) string {
 	switch {
-	case res.DryRun && (len(res.Unsaved) > 0 || len(res.Missing) > 0):
+	case res.DryRun && (res.MiseMissing || len(res.Unsaved) > 0 || len(res.Missing) > 0):
 		return "This computer would still differ from your setup."
 	case len(res.NotInstalled) > 0 || len(res.Unsaved) > 0 || len(res.Missing) > 0:
 		return "This computer still differs from your setup."
@@ -238,6 +247,12 @@ func installHeadline(res *sdk.Result, asked string) string {
 	name := t.Name
 	if asked != t.Name {
 		name = fmt.Sprintf("%s (Homebrew's name for %s)", t.Name, asked)
+	}
+	if res.MiseMissing && t.Installer == sdk.Mise {
+		if res.DryRun {
+			return fmt.Sprintf("Would put %s in your setup but skip its installation.", name)
+		}
+		return fmt.Sprintf("%s is in your setup but is not installed.", name)
 	}
 	if res.DryRun {
 		return fmt.Sprintf("Would put %s in your setup. %s would install it%s.", name, installerName(t.Installer), version)
@@ -382,6 +397,12 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 		b.WriteString("Dry run: nothing was changed.\n")
 	}
 	b.WriteString(headline + "\n")
+	if res.MiseMissing {
+		b.WriteString("mise is not installed. " + sdk.MiseInstallAdvice + "\n")
+		if res.DryRun {
+			b.WriteString("The install script would skip tools from mise.\n")
+		}
+	}
 	switch {
 	case res.Commit != "":
 		fmt.Fprintf(&b, "Change %s in your setup repo: %s\n", short(res.Commit), res.Subject)
@@ -390,8 +411,13 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 	}
 	if names := toolNames(res.Tools); res.Created && len(names) > 0 {
 		has := "It has"
-		if res.DryRun {
+		switch {
+		case res.DryRun && res.MiseMissing:
+			has = "Your setup would list"
+		case res.DryRun:
 			has = "It would have"
+		case res.MiseMissing:
+			has = "Your setup lists"
 		}
 		b.WriteString(strings.Join(wrapList(fmt.Sprintf("%s %s: ", has, count(len(names), "tool")), names), "\n") + "\n")
 	}
@@ -515,8 +541,11 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	}
 	section("Your setup has changes that this computer does not have yet:", pending,
 		"`lodge apply` brings this computer in line.")
-	section("These tools of your setup are not installed on this computer:", withInstaller(st.NotInstalled),
-		fmt.Sprintf("`lodge apply` installs %s.", itOrThem(len(st.NotInstalled))))
+	retry := fmt.Sprintf("`lodge apply` installs %s.", itOrThem(len(st.NotInstalled)))
+	if st.MiseMissing {
+		retry = "mise is not installed. " + sdk.MiseInstallAdvice + " Then run `lodge apply`."
+	}
+	section("These tools of your setup are not installed on this computer:", withInstaller(st.NotInstalled), retry)
 	var notLoaded []string
 	for _, rel := range st.NotLoaded {
 		item := inHome(rel) + " needs this at its top:"
@@ -667,24 +696,25 @@ type backupDocument struct {
 }
 
 type resultDocument struct {
-	DryRun          bool             `json:"dry_run"`
-	NothingToChange string           `json:"nothing_to_change,omitzero"`
-	Created         bool             `json:"created,omitzero"`
-	Tools           []toolDocument   `json:"tools,omitzero"`
-	Commit          string           `json:"commit,omitzero"`
-	Subject         string           `json:"subject,omitzero"`
-	Tool            *toolDocument    `json:"tool,omitzero"`
-	Copies          []copyDocument   `json:"copies,omitzero"`
-	File            *fileDocument    `json:"file,omitzero"`
-	Saved           []string         `json:"saved,omitzero"`
-	Would           []string         `json:"would,omitzero"`
-	Backups         []backupDocument `json:"backups,omitzero"`
-	Unsaved         []string         `json:"unsaved,omitzero"`
-	Missing         []string         `json:"missing,omitzero"`
-	ScriptOutput    string           `json:"script_output,omitzero"`
-	NotInstalled    []toolDocument   `json:"not_installed,omitzero"`
-	Sync            *syncDocument    `json:"sync,omitzero"`
-	Git             *gitDocument     `json:"git,omitzero"`
+	DryRun            bool             `json:"dry_run"`
+	NothingToChange   string           `json:"nothing_to_change,omitzero"`
+	Created           bool             `json:"created,omitzero"`
+	Tools             []toolDocument   `json:"tools,omitzero"`
+	Commit            string           `json:"commit,omitzero"`
+	Subject           string           `json:"subject,omitzero"`
+	Tool              *toolDocument    `json:"tool,omitzero"`
+	Copies            []copyDocument   `json:"copies,omitzero"`
+	File              *fileDocument    `json:"file,omitzero"`
+	Saved             []string         `json:"saved,omitzero"`
+	Would             []string         `json:"would,omitzero"`
+	Backups           []backupDocument `json:"backups,omitzero"`
+	Unsaved           []string         `json:"unsaved,omitzero"`
+	Missing           []string         `json:"missing,omitzero"`
+	ScriptOutput      string           `json:"script_output,omitzero"`
+	NotInstalled      []toolDocument   `json:"not_installed,omitzero"`
+	MiseInstallAdvice string           `json:"mise_install_advice,omitzero"`
+	Sync              *syncDocument    `json:"sync,omitzero"`
+	Git               *gitDocument     `json:"git,omitzero"`
 }
 
 type changeDocument struct {
@@ -743,6 +773,9 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	for _, b := range res.Backups {
 		doc.Backups = append(doc.Backups, backupDocument{Path: b.Path, Copy: b.Copy})
 	}
+	if res.MiseMissing {
+		doc.MiseInstallAdvice = sdk.MiseInstallAdvice
+	}
 	for _, t := range res.NotInstalled {
 		doc.NotInstalled = append(doc.NotInstalled, newToolDocument(t))
 	}
@@ -774,7 +807,8 @@ type statusDoc struct {
 	Outdated    []string       `json:"outdated"`
 	// NotInstalled are the tools of the setup that their installer does
 	// not hold on this computer.
-	NotInstalled []toolDocument `json:"not_installed"`
+	NotInstalled      []toolDocument `json:"not_installed"`
+	MiseInstallAdvice string         `json:"mise_install_advice,omitzero"`
 	// The two lists below do not count for Clean.
 	NotInSetup []installedDocument `json:"not_in_setup"`
 	Copies     []copyDocument      `json:"copies"`
@@ -816,6 +850,9 @@ func statusDocument(st *sdk.Status, source string) statusDoc {
 	}
 	for _, t := range st.Tools {
 		doc.Tools = append(doc.Tools, newToolDocument(t))
+	}
+	if st.MiseMissing {
+		doc.MiseInstallAdvice = sdk.MiseInstallAdvice
 	}
 	for _, t := range st.NotInstalled {
 		doc.NotInstalled = append(doc.NotInstalled, newToolDocument(t))

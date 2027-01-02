@@ -79,12 +79,9 @@ jobs:
           for line in 'cask "lodge"' 'binary "lodge"' 'lodge_linux_amd64.tar.gz' 'lodge_linux_arm64.tar.gz'; do
             grep -qF -- "$line" "$cask" || { echo "::error::$cask does not contain: $line"; cat "$cask"; exit 1; }
           done
-          if [ "$(grep -B1 -A3 -xF '  depends_on formula: [' "$cask")" != '
-            depends_on formula: [
-              "chezmoi",
-              "mise",
-            ]' ]; then
-            echo "::error::$cask must separate and indent the chezmoi and mise formula dependencies as brew style expects"
+          if [ "$(grep -B1 -E '^  depends_on formula:' "$cask")" != '
+            depends_on formula: "chezmoi"' ]; then
+            echo "::error::$cask must have one formula dependency, chezmoi, on a line after a blank line"
             cat "$cask"
             exit 1
           fi
