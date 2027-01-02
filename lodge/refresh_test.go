@@ -230,3 +230,25 @@ func TestADryRunOfRemoveListsTheSettingsFileThatGoesAway(t *testing.T) {
 		t.Fatalf("a dry run of Remove would write %q (%v)", res.Would, err)
 	}
 }
+
+func TestPreviewReportsAnOutdatedInstallScript(t *testing.T) {
+	ctx := t.Context()
+	h := setUp(t, "node")
+	const script = ".chezmoiscripts/run_onchange_after_lodge-install.sh.tmpl"
+	h.repoWrite(script, h.repoRead(script)+"# From another release\n")
+	h.git("commit", "--quiet", "-a", "-m", "An earlier install script")
+	if err := h.ApplyAsAnotherReleaseForTest(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := h.everything()
+	preview, err := h.dry().Apply(ctx)
+	mustBeDry(t, "preview of a changed install script", preview, err, "Write Lodge's files again", lodge.InstallScript)
+	if h.everything() != before {
+		t.Fatal("the preview changed something")
+	}
+	h.installs()
+	if _, err := h.Apply(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, "the installers' record", h.installs(), "mise install")
+}

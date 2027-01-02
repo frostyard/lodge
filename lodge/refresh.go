@@ -106,14 +106,14 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 
 // wouldFrom returns what writing the stale files of the setup repo again
 // changes on this computer: the place of each in the home directory, and
-// InstallScript when one of the two install lists is among them.
+// InstallScript when the script or one of its install lists changes.
 func wouldFrom(stale []string) []string {
 	var would []string
 	for _, src := range stale {
 		if rel, ok := homePath(src); ok {
 			would = append(would, rel)
 		}
-		if src == srcBrewfile || src == srcMiseFile {
+		if src == srcBrewfile || src == srcMiseFile || src == srcScript {
 			would = append(would, InstallScript)
 		}
 	}

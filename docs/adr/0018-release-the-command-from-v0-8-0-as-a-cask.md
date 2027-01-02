@@ -1,6 +1,6 @@
 # 0018 — Release the command from v0.8.0, as a cask in the Homebrew tap
 
-- **Status:** Accepted
+- **Status:** Accepted; the mise dependency in decision 6 is superseded by [ADR-0024](0024-install-mise-separately.md)
 - **Date:** 2026-12-31
 
 ## Context

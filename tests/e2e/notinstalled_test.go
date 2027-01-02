@@ -115,3 +115,69 @@ func TestAPersonUninstallsAToolOfTheirSetup(t *testing.T) {
 		t.Fatalf("apply --json = %+v (%v), want bat and ripgrep under not_installed\n%s", res, err, stdout)
 	}
 }
+
+func TestMiseAdviceAndRetryWithoutChangingPath(t *testing.T) {
+	p := newPerson(t)
+	bin := filepath.Join(filepath.Dir(p.home), "bin")
+	mise := filepath.Join(bin, "mise")
+	temp := filepath.Join(filepath.Dir(p.home), "mise-stand-in")
+	if err := os.Rename(mise, temp); err != nil {
+		t.Fatal(err)
+	}
+	// An unexpected bootstrap attempt writes a marker even in a dry run.
+	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\ntouch \"$HOME/curl-ran\"\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const advice = "Lodge uses mise to install language tools. To install mise, run this in a terminal: `curl -fsSL https://mise.run | sh` (it installs ~/.local/bin/mise)."
+	before := p.snapshot()
+	out, stderr := p.ok("setup", "--tools", "node", "--dry-run")
+	mustSay(t, "setup preview", out, advice, "would skip tools from mise")
+	if p.snapshot() != before || stderr != "" {
+		t.Fatal("setup preview applied changes or ran the script")
+	}
+	out, stderr = p.ok("setup", "--tools", "node")
+	mustSay(t, "setup", out, advice, "Still not installed: node lts (mise)")
+	mustSay(t, "install script", stderr, "mise is not installed", "were skipped")
+
+	before = p.snapshot()
+	out, _ = p.ok("install", "python", "--dry-run")
+	mustSay(t, "install preview", out, advice, "Would put python in your setup but skip its installation.")
+	if p.snapshot() != before {
+		t.Fatal("install preview changed something")
+	}
+	out, _ = p.ok("install", "python")
+	mustSay(t, "install", out, advice, "python is in your setup but is not installed.")
+	out, _ = p.ok("install", "python")
+	mustSay(t, "install again", out, advice, "already in your setup")
+	out, _ = p.ok("status", "--dry-run")
+	mustSay(t, "status", out, advice, "These tools of your setup are not installed")
+	mustNotSay(t, "status", out, "This computer matches your setup.")
+	out, _ = p.ok("status", "--json")
+	var reported struct {
+		Advice string `json:"mise_install_advice"`
+	}
+	if err := json.Unmarshal([]byte(out), &reported); err != nil || reported.Advice != advice {
+		t.Fatalf("status JSON did not report the advice: %s (%v)", out, err)
+	}
+	if tools, clean := p.notInstalled(); clean || !slices.Equal(tools, []string{"node mise lts", "python mise latest"}) {
+		t.Fatalf("without mise, not_installed = %v, clean = %v", tools, clean)
+	}
+
+	local := filepath.Join(p.home, ".local", "bin")
+	if err := os.MkdirAll(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(temp, filepath.Join(local, "mise")); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = p.ok("apply", "--dry-run")
+	mustNotSay(t, "apply preview with local mise", out, advice)
+	p.ok("apply")
+	if tools, clean := p.notInstalled(); !clean || len(tools) != 0 {
+		t.Fatalf("with local mise, not_installed = %v, clean = %v", tools, clean)
+	}
+	mustSay(t, "the installers' log", p.installs(), "mise install")
+	if _, err := os.Stat(filepath.Join(p.home, "curl-ran")); !os.IsNotExist(err) {
+		t.Fatalf("bootstrap marker: %v, want no file", err)
+	}
+}

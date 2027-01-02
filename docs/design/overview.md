@@ -633,8 +633,8 @@ Each of these cost a failed prototype run:
 - **chezmoi keeps its record of what it wrote beside its configuration
   file.** A `--config` in another directory starts a second record.
 - **The install script can succeed without installing.** An installer that
-  is not on `PATH` is skipped with a line on standard error, so that a
-  machine without Homebrew still gets its files. The command shows the
+  cannot be found is skipped with a line on standard error, so that a
+  machine without the installer still gets its files. The command shows the
   script's output, and its wording does not claim an install. The call
   asks the installers afterwards and lists the tools that are still not
   installed, and so does `lodge status` (ADR-0019).
@@ -764,7 +764,13 @@ get the command and window. Here is how a release is made
   and build provenance.
 - **The install** of the command is a cask, `Casks/lodge.rb`, that
   GoReleaser proposes to `frostyard/homebrew-tap` as a pull request. It
-  depends on the formulae `chezmoi` and `mise`.
+  depends on the formula `chezmoi` only ([ADR-0024](../adr/0024-install-mise-separately.md)).
+  Lodge uses mise to install language tools. To install mise, run this in a terminal: `curl -fsSL https://mise.run | sh` (it installs ~/.local/bin/mise).
+  The command and window show that advice when they need mise and cannot
+  find it. Lodge never runs the command. It uses mise on `PATH` first,
+  then `~/.local/bin/mise` if executable. When the setup uses mise, Lodge's
+  interactive Bash lines make the same fallback available before activation
+  ([setup repo spec](../specs/setup-repo.md#rules), rule 74).
 - **The window** comes as a Debian package, `frostyard-lodge-window`, for
   amd64 and arm64. It holds the program, a desktop entry and an icon, and
   not the command. It depends on GTK 4, Pango with cairo and Git. The

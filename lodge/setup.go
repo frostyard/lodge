@@ -41,6 +41,8 @@ type Result struct {
 	// does not hold, after the install script ran for them: the installer
 	// is not on this computer, or it did not install them.
 	NotInstalled []SetupTool
+	// MiseMissing says a tool of the setup needs mise and Lodge cannot find it.
+	MiseMissing bool
 	// Tools are the tools of the new setup that Setup started, in the order
 	// of their names.
 	Tools []SetupTool
@@ -125,7 +127,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 			if err := c.checkGenerated(Choices{}, cat); err != nil {
 				return res, err
 			}
-		} else if err := c.lookAtImport(ctx, opts.From, cat); err != nil {
+		} else if err := c.lookAtImport(ctx, opts.From, cat, res); err != nil {
 			return res, refusedImport(err)
 		}
 	}
@@ -203,13 +205,23 @@ func refusedImport(err error) error {
 }
 
 // lookAtImport looks for blocked paths without writing a setup into the home.
-func (c *Client) lookAtImport(ctx context.Context, from string, cat catalog) error {
+func (c *Client) lookAtImport(ctx context.Context, from string, cat catalog, res *Result) error {
 	look, clean, err := c.scratchSource()
 	if err != nil {
 		return err
 	}
 	defer clean()
-	return look.cloneAndCheck(ctx, from, cat)
+	if err := look.cloneAndCheck(ctx, from, cat); err != nil {
+		return err
+	}
+	if c.dryRun {
+		choices, err := look.loadChoices(cat)
+		if err != nil {
+			return err
+		}
+		res.MiseMissing = c.miseMissingFor(choices.setupTools(cat))
+	}
+	return nil
 }
 
 // freeSourceMode accepts only a missing or empty source directory. It
@@ -248,6 +260,7 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 		return err
 	}
 	res.Tools = choices.setupTools(cat)
+	res.MiseMissing = c.miseMissingFor(res.Tools)
 	var would, existing []string
 	for src := range render(choices, cat) {
 		rel, ok := homePath(src)

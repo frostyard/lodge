@@ -23,6 +23,8 @@ type UnknownToolError struct {
 	// Brew, Mise or both. An installer that is not on this computer is not
 	// in it.
 	Asked []string
+	// MiseMissing is true when Lodge could not ask mise because it is absent.
+	MiseMissing bool
 }
 
 func (e *UnknownToolError) Error() string {
@@ -83,7 +85,23 @@ func (c *Client) find(program string) (string, bool) {
 			return p, true
 		}
 	}
+	if program == Mise {
+		p := c.abs(".local/bin/mise")
+		return p, isExecutable(p)
+	}
 	return "", false
+}
+
+// MiseInstallAdvice is shown when Lodge needs mise but cannot find it.
+const MiseInstallAdvice = "Lodge uses mise to install language tools. To install mise, run this in a terminal: `curl -fsSL https://mise.run | sh` (it installs ~/.local/bin/mise)."
+
+func (c *Client) miseMissingFor(tools []SetupTool) bool {
+	return slices.ContainsFunc(tools, func(t SetupTool) bool { return t.Installer == Mise }) && !c.hasMise()
+}
+
+func (c *Client) hasMise() bool {
+	_, ok := c.find(Mise)
+	return ok
 }
 
 func isExecutable(path string) bool {
@@ -211,7 +229,7 @@ func (c *Client) resolve(ctx context.Context, name, with string) (Tool, error) {
 	case inMise == has:
 		return Tool{Name: name, Package: name, Installer: Mise, Language: language}, nil
 	}
-	unknown := &UnknownToolError{Tool: name, With: with}
+	unknown := &UnknownToolError{Tool: name, With: with, MiseMissing: with != Brew && inMise == notHere}
 	if inBrew == hasNot {
 		unknown.Asked = append(unknown.Asked, Brew)
 	}

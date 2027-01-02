@@ -59,6 +59,8 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 		advice = "`brew install chezmoi` installs it. Then look again."
 	case errors.As(err, &missing):
 		advice = fmt.Sprintf("Install %s, then try again.", missing.Program)
+	case errors.As(err, &unknown) && unknown.MiseMissing:
+		advice = lodge.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know."
 	case errors.As(err, &secret) && secret.Found != "":

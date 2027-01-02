@@ -38,7 +38,7 @@ func subjects(changes []lodge.Change) string {
 
 func applySaid(res *lodge.Result) string {
 	switch {
-	case res.DryRun && (len(res.Unsaved) > 0 || len(res.Missing) > 0):
+	case res.DryRun && (res.MiseMissing || len(res.Unsaved) > 0 || len(res.Missing) > 0):
 		return "This computer would still differ from your setup."
 	case len(res.NotInstalled) > 0 || len(res.Unsaved) > 0 || len(res.Missing) > 0:
 		return "This computer still differs from your setup."
@@ -121,6 +121,12 @@ func syncSaid(res *lodge.Result) string {
 // kept and what it left alone.
 func resultLines(home string, res *lodge.Result) []string {
 	var lines []string
+	if res.MiseMissing {
+		lines = append(lines, "mise is not installed. "+lodge.MiseInstallAdvice)
+		if res.DryRun {
+			lines = append(lines, "The install script would skip tools from mise.")
+		}
+	}
 	switch {
 	case res.Commit != "":
 		lines = append(lines, fmt.Sprintf("Change %s in your setup repo: %s", short(res.Commit), res.Subject))
@@ -133,8 +139,13 @@ func resultLines(home string, res *lodge.Result) []string {
 			names[i] = t.Name
 		}
 		has := "It has"
-		if res.DryRun {
+		switch {
+		case res.DryRun && res.MiseMissing:
+			has = "Your setup would list"
+		case res.DryRun:
 			has = "It would have"
+		case res.MiseMissing:
+			has = "Your setup lists"
 		}
 		lines = append(lines, fmt.Sprintf("%s %s: %s", has, count(len(names), "tool"), strings.Join(names, ", ")))
 	}
@@ -201,6 +212,12 @@ func installSaid(asked string) func(*lodge.Result) string {
 		t := res.Tool
 		if t == nil {
 			return "Installed " + asked + "."
+		}
+		if res.MiseMissing && t.Installer == lodge.Mise {
+			if res.DryRun {
+				return fmt.Sprintf("Would put %s in your setup but skip its installation.", toolName(t, asked))
+			}
+			return fmt.Sprintf("%s is in your setup but is not installed.", toolName(t, asked))
 		}
 		if res.DryRun {
 			return fmt.Sprintf("Would put %s in your setup. %s would install it%s.", toolName(t, asked), installerName(t.Installer), atVersion(t))
