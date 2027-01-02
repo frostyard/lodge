@@ -252,6 +252,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `*DivergedError` | This computer and the repo at `Remote` both changed the same thing in two ways: `Choices` names what, such as `the version of node`, or `Files` names the person's files, relative to the home directory (rule 40) |
 | `*SendError` | The repo at `Remote` did not take this computer's commits; `Err` holds Git's failure (rule 42) |
 | `*UnknownToolError` | The catalog has no tool of that name, and neither has an installer that Lodge could ask; `Asked` names the installers that have no such tool (rule 24) |
+| `*UnknownSettingError` | `Keys` names the settings in `.lodge.toml` that this Lodge does not read (rule 13) |
 | `*NotInstalledError` | `AddTool` found no installer that holds the tool on this computer, or `With` names one that does not; `Tool` and `With` name them (rule 36) |
 | `*MissingProgramError` | chezmoi or Git is not on the `PATH`, or Bash for `Check`; `Program` names it (rule 26) |
 | `ErrNotApplied` | `Check` found that `~/.config/lodge/shell.bash` on this computer is not the file that the setup writes (rule 47) |
@@ -515,9 +516,12 @@ has them (rule 50). The
     `TestRenderListsEachToolForItsInstaller`,
     `TestRenderHonoursAChosenInstallerAndVersion`).
 13. **An unknown key is an error**, in `.lodge.toml` and in a catalog entry.
-    Writing the file back would drop it
+    Writing the file back would drop it. A setup with an unknown key is
+    not changed, even by `Save`. The error names the setting without
+    assuming whether a newer Lodge wrote it or a person mistyped it
     (`TestParseChoicesRejectsAKeyItDoesNotKnow`,
-    `TestReadCatalogRejectsABadEntry`).
+    `TestReadCatalogRejectsABadEntry`,
+    `TestUnknownSetupSettingsGiveUpdateAdviceWithoutChangingFiles`).
 14. **Two computers with one repo have the same files.** After `Setup` from
     the same repo, the files of the setup have the same content and
     permissions in both homes, and `Status` is clean in both
@@ -838,8 +842,10 @@ has them (rule 50). The
       `TestSyncScansTheUnsentSideOfAMerge`, `TestSyncScansTheMergeBeforeRecordingIt`.
 42. **What `Sync` received stays when a later step fails** (ADR-0012).
     - A `.lodge.toml` on the other side that this Lodge cannot read stops
-      `Sync` before the repo here moves
-      (`TestSyncRefusesASetupThatThisLodgeCannotRead`).
+      `Sync` before the local branch moves. For a related setup with an
+      unknown key, real and dry-run sync also stop before any tracking ref
+      is updated (`TestSyncRefusesASetupThatThisLodgeCannotRead`,
+      `TestSyncRejectsUnknownIncomingSettingsBeforeUpdatingRefs`).
     - When the apply stops, such as with a `*ConflictError`, `Sync` returns
       its `Result` with `Sync.Received`. The repo has the commits, `Status`
       lists what is pending, and `Apply` or `Setup` with `ReplaceExisting`

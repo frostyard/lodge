@@ -321,6 +321,7 @@ func (m *Main) readProblem(err error) {
 func (m *Main) readAdvice(err error) string {
 	var missing *lodge.MissingProgramError
 	var config *lodge.ConfigError
+	var setting *lodge.UnknownSettingError
 	switch {
 	case missingChezmoi(err):
 		return m.chezmoiAdvice()
@@ -328,6 +329,8 @@ func (m *Main) readAdvice(err error) string {
 		return fmt.Sprintf("Install %s, then look again.", missing.Program)
 	case errors.As(err, &config):
 		return "Lodge changes no setting of yours: change these in your chezmoi configuration, then look again."
+	case errors.As(err, &setting):
+		return unknownSettingAdvice
 	}
 	return "The console has what Lodge ran. Look again after you fix it."
 }

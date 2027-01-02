@@ -138,6 +138,10 @@ defaults = true
 ```
 
 The engine reads every key above, and refuses a key it does not know.
+The command and window name the setting instead of showing a TOML excerpt.
+They suggest updating Lodge or Snow, respectively, if a newer Lodge wrote
+it, and checking for a typo if the file was edited by hand
+([setup repo spec](../specs/setup-repo.md#rules), rule 13).
 
 Lodge leaves the person's chezmoi configuration file alone, and refuses to
 work while it has one of six settings that make chezmoi and Lodge disagree:

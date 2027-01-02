@@ -54,27 +54,45 @@ type GitChoices struct {
 // names, such as "python@3.13", and the short names of mise's registry.
 var toolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+@-]*$`)
 
+// UnknownSettingError names the keys in .lodge.toml that this Lodge does not read.
+type UnknownSettingError struct {
+	Keys []string
+}
+
+func (e *UnknownSettingError) Error() string {
+	if len(e.Keys) == 1 {
+		return fmt.Sprintf("This Lodge does not recognize %s in %s.", e.Keys[0], choicesFile)
+	}
+	return fmt.Sprintf("This Lodge does not recognize these settings in %s: %s.", choicesFile, strings.Join(e.Keys, ", "))
+}
+
 // parseChoices reads a .lodge.toml. A key this Lodge does not know is an
 // error: writing the file back would drop it.
 func parseChoices(data []byte) (Choices, error) {
 	var c Choices
 	if err := decodeStrict(data, &c); err != nil {
+		var strict *toml.StrictMissingError
+		if errors.As(err, &strict) {
+			unknown := &UnknownSettingError{}
+			for _, field := range strict.Errors {
+				var parts []string
+				for _, part := range field.Key() {
+					parts = append(parts, tomlKey(part))
+				}
+				unknown.Keys = append(unknown.Keys, strings.Join(parts, "."))
+			}
+			return Choices{}, unknown
+		}
 		return c, fmt.Errorf("read %s: %w", choicesFile, err)
 	}
 	return c, nil
 }
 
-// decodeStrict reads TOML into v, and fails on a key that v has no field
-// for. The error names the key.
+// decodeStrict reads TOML into v, and fails on a key that v has no field for.
 func decodeStrict(data []byte, v any) error {
 	dec := toml.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	err := dec.Decode(v)
-	var strict *toml.StrictMissingError
-	if errors.As(err, &strict) {
-		return fmt.Errorf("a key this Lodge does not know: %s", strings.TrimSpace(strict.String()))
-	}
-	return err
+	return dec.Decode(v)
 }
 
 // validate checks c against the catalog and puts Tools in order.
@@ -253,13 +271,29 @@ func tomlKey(key string) string {
 	return strconv.Quote(key)
 }
 
-// loadChoices reads and validates the setup's .lodge.toml.
-func (c *Client) loadChoices(cat catalog) (Choices, error) {
+func (c *Client) readChoices() (Choices, error) {
 	data, err := os.ReadFile(filepath.Join(c.source, choicesFile))
 	if err != nil {
 		return Choices{}, err
 	}
-	choices, err := parseChoices(data)
+	return parseChoices(data)
+}
+
+// checkSetupKeys rejects unknown settings even for changes that would not
+// otherwise read the choices, such as Save. Other errors still belong to
+// the normal checks for the operation (there may be no setup yet).
+func (c *Client) checkSetupKeys() error {
+	_, err := c.readChoices()
+	var unknown *UnknownSettingError
+	if errors.As(err, &unknown) {
+		return err
+	}
+	return nil
+}
+
+// loadChoices reads and validates the setup's .lodge.toml.
+func (c *Client) loadChoices(cat catalog) (Choices, error) {
+	choices, err := c.readChoices()
 	if err != nil {
 		return choices, err
 	}

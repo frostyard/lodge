@@ -170,6 +170,26 @@ func TestHomeSaysWhyItCouldNotRead(t *testing.T) {
 	}
 }
 
+func TestHomeGivesUpdateAdviceForAnUnknownSetting(t *testing.T) {
+	p := newPerson(t)
+	p.setup()
+	const choices = ".local/share/chezmoi/.lodge.toml"
+	p.write(choices, p.read(choices)+"\n[git]\nalaises = true\n")
+	before, err := testhome.Snapshot(p.home, p.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	hasAll(t, p.window(), "git.alaises", ".lodge.toml", "Update Snow if a newer Lodge", "check for a typo")
+	after, err := testhome.Snapshot(p.home, p.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Fatal("looking changed the home or setup repo")
+	}
+}
+
 // TestADryRunSaysSo shows the dry run in the status bar and the console.
 func TestADryRunSaysSo(t *testing.T) {
 	p := newPersonWith(t, Options{DryRun: true})

@@ -241,8 +241,12 @@ Homebrew and mise.
 5. **Home names each difference** with its files or tools, and Home's
    badge and the status bar count them (`TestHomeListsEachDifference`).
 6. **A read that failed shows the engine's error**, and the console opens
-   (`TestHomeSaysWhyItCouldNotRead`). When chezmoi is missing, the window
-   gives the install command. If the person cannot write to Homebrew's
+   (`TestHomeSaysWhyItCouldNotRead`). For an unknown setting in `.lodge.toml`,
+   the window names the setting and suggests updating Snow if a newer
+   Lodge wrote it, or checking for a typo after a hand edit
+   ([setup repo spec](setup-repo.md#rules), rule 13;
+   `TestHomeGivesUpdateAdviceForAnUnknownSetting`). When chezmoi is missing,
+   the window gives the install command. If the person cannot write to Homebrew's
    prefix, it asks them to have whoever manages Homebrew run the command.
    With no setup and starter tools selected, it also says how to start
    without them after chezmoi is installed

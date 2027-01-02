@@ -462,7 +462,11 @@ design doc as intent.
   `$LODGE_TEST_LOG.asked`.
 - **A reader refuses a key it does not know** (`decodeStrict`), in
   `.lodge.toml` and in a catalog entry: writing the file back would drop
-  the key.
+  the key. For `.lodge.toml`, `UnknownSettingError` names the keys. The
+  command suggests updating Lodge and the window suggests updating Snow,
+  without assuming a newer Lodge wrote the file rather than a person
+  mistyping a key. Refuse changes to a setup with unknown keys, including
+  `Save` (setup repo spec, rule 13).
 - **Tests under `tests/e2e/` build the real binary** and run it as a
   subprocess. They are part of `go test ./...`, so they stay fast and
   read-only outside their temporary directories. The Sync recovery test

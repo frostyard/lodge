@@ -326,6 +326,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
    `TestAPersonKeepsAFileOfTheirs`, `TestASecretStaysOutOfTheSetup`,
    `TestAPersonKeepsAToolThatIsAlreadyHere`,
    `TestSetupReportsAnUnusableEntryInARealAndDryRun`).
+   For an unknown `.lodge.toml` setting the command names it and suggests
+   updating Lodge if a newer Lodge wrote the setup, or checking for a typo
+   after a hand edit ([setup repo spec](setup-repo.md#rules), rule 13;
+   `TestUnknownSetupSettingsGiveUpdateAdviceWithoutChangingFiles`).
    A path of the wrong type is named in the error, including in `status`
    and dry runs. `setup --replace` cannot remove a blocking folder. If a
    folder blocks `setup <repo>`, the error says whether the repo is here
