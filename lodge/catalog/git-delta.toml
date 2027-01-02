@@ -4,3 +4,12 @@ package = "git-delta"
 installer = "brew"
 group = "git"
 starter = true
+
+[guide]
+program = "delta"
+summary = "Read Git changes with colors"
+when = "You want to see more clearly what changed in a file you are editing."
+try = [
+  { input = "git diff | delta", does = "Show your changes that are not staged, with added and removed lines colored." },
+  { input = "git diff | delta --side-by-side", does = "Put old and new lines next to each other." },
+]

@@ -3,3 +3,12 @@ about = "Work on a Git repo in one full-screen view"
 package = "lazygit"
 installer = "brew"
 group = "git"
+
+[guide]
+program = "lazygit"
+summary = "See your Git work in a terminal app"
+when = "You want to look at Git changes and commits without typing a series of Git commands."
+try = [
+  { input = "lazygit", does = "Open the current Git project." },
+  { input = "lazygit log", does = "Open it with the list of commits in focus." },
+]

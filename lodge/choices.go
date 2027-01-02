@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -55,14 +56,62 @@ type GitChoices struct {
 // names, such as "python@3.13", and the short names of mise's registry.
 var toolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+@-]*$`)
 
+// UnsupportedSetupError describes choices this version of Lodge cannot
+// interpret. A newer version may understand them.
+type UnsupportedSetupError struct {
+	Err error
+}
+
+func (e *UnsupportedSetupError) Error() string { return e.Err.Error() }
+func (e *UnsupportedSetupError) Unwrap() error { return e.Err }
+
 // parseChoices reads a .lodge.toml. A key this Lodge does not know is an
 // error: writing the file back would drop it.
 func parseChoices(data []byte) (Choices, error) {
 	var c Choices
 	if err := decodeStrict(data, &c); err != nil {
-		return c, fmt.Errorf("read %s: %w", choicesFile, err)
+		var strict *toml.StrictMissingError
+		if errors.As(err, &strict) {
+			return Choices{}, &UnsupportedSetupError{Err: fmt.Errorf("read %s: %w", choicesFile, err)}
+		}
+		var raw map[string]any
+		if toml.Unmarshal(data, &raw) == nil {
+			// A type error can mask unknown keys in the strict decoder.
+			// Read the keys without imposing the field types on this pass.
+			keys := unknownChoiceKeys(raw, reflect.TypeFor[Choices](), "")
+			if len(keys) != 0 {
+				err = fmt.Errorf("%w; unrecognized settings: %s", err, strings.Join(keys, ", "))
+			}
+			return Choices{}, &UnsupportedSetupError{Err: fmt.Errorf("read %s: %w", choicesFile, err)}
+		}
+		return Choices{}, fmt.Errorf("read %s: %w", choicesFile, err)
 	}
 	return c, nil
+}
+
+// unknownChoiceKeys follows fixed tables such as [git], not maps with
+// caller-chosen keys such as [installer].
+func unknownChoiceKeys(values map[string]any, schema reflect.Type, prefix string) []string {
+	var keys []string
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		path := prefix + tomlKey(name)
+		var field reflect.StructField
+		for f := range schema.Fields() {
+			if strings.EqualFold(f.Tag.Get("toml"), name) {
+				field = f
+				break
+			}
+		}
+		switch {
+		case field.Type == nil:
+			keys = append(keys, path)
+		case field.Type.Kind() == reflect.Struct:
+			if table, ok := values[name].(map[string]any); ok {
+				keys = append(keys, unknownChoiceKeys(table, field.Type, path+".")...)
+			}
+		}
+	}
+	return keys
 }
 
 // decodeStrict reads TOML into v, and fails on a key that v has no field
@@ -81,7 +130,7 @@ func decodeStrict(data []byte, v any) error {
 // validate checks c against the catalog and puts Tools in order.
 func (c *Choices) validate(cat catalog) error {
 	if c.Version != choicesVersion {
-		return fmt.Errorf("%s has version %d; this Lodge reads version %d", choicesFile, c.Version, choicesVersion)
+		return &UnsupportedSetupError{Err: fmt.Errorf("%s has version %d; this Lodge reads version %d", choicesFile, c.Version, choicesVersion)}
 	}
 	slices.Sort(c.Tools)
 	for i, name := range c.Tools {
@@ -92,7 +141,7 @@ func (c *Choices) validate(cat catalog) error {
 			return fmt.Errorf("%s lists %s twice", choicesFile, name)
 		}
 		if _, ok := cat[name]; !ok && c.Installer[name] == "" {
-			return fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)
+			return &UnsupportedSetupError{Err: fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)}
 		}
 	}
 	for name, installer := range c.Installer {
@@ -100,7 +149,7 @@ func (c *Choices) validate(cat catalog) error {
 			return fmt.Errorf("[installer] names %s, which is not in tools", name)
 		}
 		if installer != Brew && installer != Mise {
-			return fmt.Errorf("[installer] %s = %q: the installer is %q or %q", name, installer, Brew, Mise)
+			return &UnsupportedSetupError{Err: fmt.Errorf("[installer] %s = %q: the installer must be %q or %q", name, installer, Brew, Mise)}
 		}
 	}
 	for name, version := range c.Versions {
@@ -255,6 +304,19 @@ func tomlKey(key string) string {
 		return key
 	}
 	return strconv.Quote(key)
+}
+
+// checkSetupChoices guards changes that do not otherwise read the choices.
+func (c *Client) checkSetupChoices() error {
+	cat, err := loadCatalog()
+	if err != nil {
+		return err
+	}
+	_, err = c.loadChoices(cat)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil // Some changes, including Setup, can start without a setup.
+	}
+	return err
 }
 
 // loadChoices reads and validates the setup's .lodge.toml.

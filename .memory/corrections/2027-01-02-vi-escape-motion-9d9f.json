@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Bash editing keys",
+  "correction": "Do not bind Alt+H in vi insert mode: it is the same input as Escape followed by h, which leaves insert mode and moves left. Exercise the actual keys on a pseudo-terminal.",
+  "evidence": "Ticket 1305, blocking review of d9b2da7 on feat/guide: typing echo hello then Escape, h, h, x in vi mode opened the guide and left echo hellohx instead of echo helo.",
+  "promoted_to": "tests/e2e/guide_test.go"
+}

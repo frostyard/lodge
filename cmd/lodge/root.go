@@ -14,7 +14,8 @@ func NewRootCmd() *cobra.Command {
 on every machine. It stores your choices in an ordinary chezmoi repo and
 installs tools with Homebrew or mise.
 
-Start with "lodge setup". "lodge history" lists changes and says whether
+Start with "lodge setup". "lodge guide" gives you a first thing to try with
+your tools. "lodge history" lists changes and says whether
 "lodge undo" can reverse the newest. Add --dry-run to any command to see
 what it would do without changing anything.`,
 		Args: cobra.NoArgs,
@@ -36,6 +37,7 @@ what it would do without changing anything.`,
 		newGitCmd(),
 		newShellCmd(),
 		newCatalogCmd(),
+		newGuideCmd(),
 		newHistoryCmd(),
 	)
 	return root

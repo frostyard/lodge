@@ -39,6 +39,7 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var ignoredWrite *lodge.IgnoredWriteError
 	var secret *lodge.SecretFileError
 	var historySecret *lodge.HistorySecretError
+	var setup *lodge.UnsupportedSetupError
 	var config *lodge.ConfigError
 	var missing *lodge.MissingProgramError
 	var diverged *lodge.DivergedError
@@ -81,6 +82,8 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 		// The error names the path and already says what to do.
 	case errors.As(err, &conflict):
 		advice = "These files are as they were. Home lists them. Lodge writes over one only when you ask it to, and it keeps a copy first."
+	case errors.As(err, &setup):
+		advice = unsupportedSetupAdvice
 	case errors.As(err, &config):
 		advice = "Lodge changes no setting of yours: change these in your chezmoi configuration."
 	case errors.Is(err, lodge.ErrNoSetup):
@@ -96,6 +99,8 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	}
 	return text, advice
 }
+
+const unsupportedSetupAdvice = "Update Snow if a newer Lodge wrote this setup. If you edited .lodge.toml by hand, check your edits."
 
 func missingChezmoi(err error) bool {
 	var missing *lodge.MissingProgramError

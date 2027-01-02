@@ -6,3 +6,12 @@ order = 80
 keys = ["Ctrl+R"]
 group = "shell"
 starter = true
+
+[guide]
+program = "atuin"
+summary = "Find commands you ran before"
+when = "You remember part of a command you ran and want to find the whole thing."
+try = [
+  { input = "atuin search --limit 5 git", does = "Find up to five saved commands matching git." },
+  { input = "atuin doctor", does = "Check how Atuin is set up in this shell." },
+]

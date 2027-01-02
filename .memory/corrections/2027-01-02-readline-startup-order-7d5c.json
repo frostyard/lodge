@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Bash startup order",
+  "correction": "Keep the guide out of shell startup. A bind before the person's set -o vi can initialize Readline with the wrong editing mode for $if mode=vi in .inputrc.",
+  "evidence": "Ticket 1305, blocking review of e6e735d on feat/guide: a vi mode conditional in .inputrc was skipped when the guide's startup code ran before set -o vi.",
+  "promoted_to": "tests/e2e/guide_test.go"
+}

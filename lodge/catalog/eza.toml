@@ -4,3 +4,12 @@ package = "eza"
 installer = "brew"
 group = "files"
 starter = true
+
+[guide]
+program = "eza"
+summary = "List files and folders"
+when = "You want to see what is in a folder without opening it in a file manager."
+try = [
+  { input = "eza -l .", does = "List files with sizes and dates." },
+  { input = "eza -a .", does = "Include files with names that start with a dot." },
+]

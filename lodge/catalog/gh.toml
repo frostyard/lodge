@@ -4,3 +4,12 @@ package = "gh"
 installer = "brew"
 group = "git"
 starter = true
+
+[guide]
+program = "gh"
+summary = "Work with GitHub from the terminal"
+when = "You want to work with pull requests or issues without leaving the terminal."
+try = [
+  { input = "gh auth status", does = "Check whether you are signed in to GitHub." },
+  { input = "gh pr --help", does = "See what you can do with pull requests." },
+]

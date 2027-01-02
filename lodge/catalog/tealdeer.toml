@@ -3,3 +3,12 @@ about = "Short examples for a command (tldr)"
 package = "tealdeer"
 installer = "brew"
 group = "files"
+
+[guide]
+program = "tldr"
+summary = "See short examples of a command"
+when = "You need an example of a command like tar, not all of its options."
+try = [
+  { input = "tldr --update", does = "Download the example pages if you do not have them yet." },
+  { input = "tldr tar", does = "See examples for tar." },
+]

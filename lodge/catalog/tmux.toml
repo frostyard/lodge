@@ -3,3 +3,13 @@ about = "Several terminals in one window, which stay open"
 package = "tmux"
 installer = "brew"
 group = "shell"
+
+[guide]
+program = "tmux"
+summary = "Keep terminal work in a session"
+when = "You want to leave a terminal session running and come back to it later."
+try = [
+  { input = "tmux new -s work", does = "Start a session called work." },
+  { input = "tmux detach-client", does = "Leave that session running and go back to the terminal you started from." },
+  { input = "tmux attach -t work", does = "Return to work from a terminal outside the session." },
+]

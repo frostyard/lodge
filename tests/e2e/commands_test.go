@@ -493,8 +493,8 @@ func TestAToolOutsideTheCatalog(t *testing.T) {
 	mustSay(t, "remove", stdout, "Removed sk from your setup. If it is installed, `brew uninstall sk` uninstalls it.")
 }
 
-// TestWithoutChezmoiLodgeSaysWhatToInstall: Lodge needs chezmoi, and says
-// so before it does anything.
+// TestWithoutChezmoiLodgeSaysWhatToInstall checks that commands that use
+// chezmoi name it when it is missing, before changing anything.
 func TestWithoutChezmoiLodgeSaysWhatToInstall(t *testing.T) {
 	p := newPerson(t)
 	if err := os.Remove(filepath.Join(filepath.Dir(p.log), "bin", "chezmoi")); err != nil {

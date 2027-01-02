@@ -3,3 +3,12 @@ about = "Read and change JSON"
 package = "jq"
 installer = "brew"
 group = "files"
+
+[guide]
+program = "jq"
+summary = "Read and pick out parts of JSON"
+when = "A file has JSON data and you want to make it readable or see just one field."
+try = [
+  { input = "jq . data.json", does = "Print the whole file with spacing and line breaks." },
+  { input = "jq .name data.json", does = "Print the value under “name”." },
+]

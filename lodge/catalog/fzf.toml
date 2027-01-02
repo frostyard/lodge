@@ -6,3 +6,12 @@ order = 30
 keys = ["Ctrl+R", "Ctrl+T", "Alt+C"]
 group = "shell"
 starter = true
+
+[guide]
+program = "fzf"
+summary = "Find files as you type"
+when = "You want to pick a file or narrow a list by typing a few letters."
+try = [
+  { input = "fzf", does = "Open a picker in this folder." },
+  { input = "printf '%s\\n' apple pear | fzf", does = "Try the picker with just two words." },
+]

@@ -63,6 +63,19 @@ func TestBashAdditionsRefuseAnIgnoreRuleAddedAfterPreview(t *testing.T) {
 	}
 }
 
+func TestBashAdditionsRefuseUnknownChoicesAddedAfterPreview(t *testing.T) {
+	h := setUp(t)
+	offer := bashOffer(t, h)
+	h.appendTo(".local/share/chezmoi/.lodge.toml", "future = 1\n")
+	before := h.everything()
+	for _, c := range []*lodge.Client{h.Client, h.dry()} {
+		var setup *lodge.UnsupportedSetupError
+		if _, err := c.AddBashAdditions(t.Context(), offer); !errors.As(err, &setup) || h.everything() != before {
+			t.Fatalf("got %v, want a refusal without writes", err)
+		}
+	}
+}
+
 func TestBashAdditionsRefuseChangedStartupFileOrSlots(t *testing.T) {
 	for _, rel := range []string{".bashrc", aliasesBash} {
 		t.Run(rel, func(t *testing.T) {
