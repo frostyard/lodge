@@ -308,7 +308,8 @@ design doc as intent.
   and the design's.
 - **Starter Bash files are personal files.** Seed them only when starting
   a starter setup, outside the exact Lodge directory. Add loads to the
-  person's `~/.bashrc` only for the unused paths that setup seeds. Leave
+  end of the person's `~/.bashrc` only for the unused paths that setup
+  seeds, so distribution defaults do not override the additions. Leave
   `~/.bash_aliases` alone. Use the same path check for the preview and the
   start; keep the seeded files out of `render` and `lodgeOwned`
   ([ADR-0025](docs/adr/0025-seed-personal-bash-files-with-the-starter.md)).

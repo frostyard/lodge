@@ -1057,19 +1057,23 @@ has them (rule 50). The
     Each starts with comments only: its purpose, a warning not to put secrets
     there, and a commented example.
     Setup skips occupied paths, including links, and skips the files under a
-    blocked or linked parent. It does not take `~/.bash_aliases` into the
+    blocked or linked parent. A symlink at `~/.config` means no starter
+    Bash files are seeded. Setup does not take `~/.bash_aliases` into the
     setup or add another loader for it. A dry run lists the starter files
     it would seed in `Would`.
 
-    Setup adds loaders to `~/.bashrc` for the files it seeds. They load
-    readable regular files in an interactive Bash, in the order above.
+    Setup appends a marked block to `~/.bashrc` for the files it seeds.
+    The block loads readable regular files in an interactive Bash, in the
+    order above, after the existing startup lines so its settings can
+    override distribution defaults.
     Normal personal-file rules then apply: `Status` reports edits, `Apply`
     leaves unsaved edits alone, `Save` keeps them and `Sync` sends them.
     Removing one from the setup leaves the local file and loader; undoing
     that removal resumes keeping the file. Bringing a starter repo to an
     existing home uses the ordinary import conflict checks (rules 4 to 7)
     (`TestStarterBashFilesArePersonal`, `TestStarterSkipsOccupiedBashPaths`,
-    `TestStarterSkipsABlockedBashDirectory`).
+    `TestStarterSkipsABlockedBashDirectory`, `TestStarterSkipsALinkedConfig`,
+    `TestStarterBashFilesLoadAfterDefaults`).
 59. **A tool's settings file comes and goes with the tool** (ADR-0015).
     While a tool with `settings` is in the setup, `~/.config/lodge/<file>`
     is the catalog's file. `Install` writes it, `Remove` takes it away, and

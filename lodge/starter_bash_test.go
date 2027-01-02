@@ -160,3 +160,70 @@ func TestStarterSkipsABlockedBashDirectory(t *testing.T) {
 		t.Fatal("setup changed or wired a blocked directory")
 	}
 }
+
+func TestStarterBashFilesLoadAfterDefaults(t *testing.T) {
+	check := func(t *testing.T, bashrc string) {
+		t.Helper()
+		ctx := t.Context()
+		h := newHome(t)
+		h.write(".bashrc", bashrc)
+		h.write(".bash_aliases", `alias_loads=$(( ${alias_loads:-0} + 1 )); alias old_alias='printf old'`+"\n")
+		if _, err := h.Setup(ctx, lodge.SetupOptions{Starter: true}); err != nil {
+			t.Fatal(err)
+		}
+		const probe = `alias ls; printf '%s|%s|%s|%s|%s|%s\n' "$HISTSIZE" "$HISTFILESIZE" "$HISTCONTROL" "$alias_loads" "$(type -t brew)" "${starter_loads:-0}"; old_alias`
+		if got, want := h.startBash(true, probe), "alias ls='ls --color=auto'\n1000|2000|ignoreboth|1|function|0\nold"; got != want {
+			t.Fatalf("before edits: got %q, want %q", got, want)
+		}
+		h.appendTo(envBash, "HISTSIZE=42\nHISTFILESIZE=43\nHISTCONTROL=ignorespace\nstarter_loads=$(( ${starter_loads:-0} + 1 ))\n")
+		h.appendTo(aliasesBash, "alias ls='ls -lah'\n")
+		if got, want := h.startBash(true, probe), "alias ls='ls -lah'\n42|43|ignorespace|1|function|1\nold"; got != want {
+			t.Fatalf("after edits: got %q, want %q", got, want)
+		}
+	}
+
+	// The relevant defaults in a short fixture, including a final line
+	// without a newline, so the test runs on hosts that aren't Debian.
+	t.Run("fixture", func(t *testing.T) {
+		check(t, `HISTSIZE=1000
+HISTFILESIZE=2000
+HISTCONTROL=ignoreboth
+[ ! -f ~/.bash_aliases ] || . ~/.bash_aliases
+alias ls='ls --color=auto'`)
+	})
+	t.Run("Debian 13 stock", func(t *testing.T) {
+		release, err := os.ReadFile("/etc/os-release")
+		if err != nil || !strings.Contains(string(release), "\nID=debian\n") ||
+			!strings.Contains(string(release), "\nVERSION_ID=\"13\"\n") {
+			t.Skip("Debian 13 is not the test host")
+		}
+		bashrc, err := os.ReadFile("/etc/skel/.bashrc")
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, string(bashrc))
+	})
+}
+
+func TestStarterSkipsALinkedConfig(t *testing.T) {
+	ctx := t.Context()
+	h := newHome(t)
+	config := t.TempDir()
+	if err := os.Symlink(config, h.path(".config")); err != nil {
+		t.Fatal(err)
+	}
+	opts := lodge.SetupOptions{Starter: true}
+	res, err := h.dry().Setup(ctx, opts)
+	if err != nil || slices.ContainsFunc(res.Would, func(rel string) bool { return strings.HasPrefix(rel, starterDir+"/") }) {
+		t.Fatalf("preview with linked config: %+v (%v)", res, err)
+	}
+	if _, err := h.Setup(ctx, opts); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := os.Readlink(h.path(".config")); err != nil || target != config {
+		t.Fatalf("setup changed the config link: %q (%v)", target, err)
+	}
+	if h.exists(".config/lodge-user") || strings.Contains(h.read(".bashrc"), starterDir) {
+		t.Fatal("setup seeded or wired starter files through the config link")
+	}
+}

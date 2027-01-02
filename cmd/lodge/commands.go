@@ -51,6 +51,7 @@ A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
 defaults, which "lodge git" shows. The starter also gives you places for
 your Bash functions, aliases and environment in ~/.config/lodge-user/bash/.
+If ~/.config is a symbolic link, the starter does not add those files.
 
 A new setup needs ~/.bashrc and ~/.gitconfig to be absent or regular files
 that Lodge can read and write. It stops before making changes if either

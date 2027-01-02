@@ -574,8 +574,8 @@ const snowLine = "[ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/
 
 // adopted returns the content of the person's file as a new setup keeps
 // it: without the lines that are f.drop, and with f.entry at the top
-// after any UTF-8 byte order mark, unless the file holds f.mark. Add loaders
-// for newly seeded Bash files after any new Lodge entry. A line is f.drop
+// after any UTF-8 byte order mark, unless the file holds f.mark. Append
+// loaders for newly seeded Bash files after the existing lines. A line is f.drop
 // when it is that text from its first character, with nothing but spaces
 // and tabs after it.
 func (f entryFile) adopted(old string, starterFiles []starterBashFile) string {
@@ -590,6 +590,9 @@ func (f entryFile) adopted(old string, starterFiles []starterBashFile) string {
 		}
 		text = kept.String()
 	}
+	if !strings.Contains(text, f.mark) {
+		text = f.entry + text
+	}
 	if f.rel == ".bashrc" {
 		var loaders strings.Builder
 		for _, file := range starterFiles {
@@ -599,16 +602,9 @@ func (f entryFile) adopted(old string, starterFiles []starterBashFile) string {
 			}
 		}
 		if loaders.Len() > 0 {
-			block := "case $- in *i*) # Your starter Bash files\n" + loaders.String() + ";; esac\n"
-			if before, after, ok := strings.Cut(text, bashEntry); ok && before == "" {
-				text = bashEntry + block + after
-			} else {
-				text = block + text
-			}
+			text = ensureNewline(text) + "\n# Begin Lodge starter Bash files\ncase $- in *i*)\n" + loaders.String() +
+				";; esac\n# End Lodge starter Bash files\n"
 		}
-	}
-	if !strings.Contains(text, f.mark) {
-		text = f.entry + text
 	}
 	if marked {
 		return bom + text
