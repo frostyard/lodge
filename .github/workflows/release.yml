@@ -59,7 +59,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       # The tools of the gate, from mise.toml and mise.lock (core ADR-0043).
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
         with:
           install: true
           install_args: node golangci-lint chezmoi
@@ -94,7 +94,7 @@ jobs:
             dist/*.tar.gz
             dist/*.deb
       - name: Request APT publication
-        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        uses: peter-evans/repository-dispatch@3f40440ec41d4ddbb8d5547227de8c83cd0ca85d # v4.0.2
         with:
           token: ${{ secrets.APT_PUBLISH_TOKEN }}
           repository: frostyard/apt-publisher
