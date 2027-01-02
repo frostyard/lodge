@@ -500,6 +500,45 @@ func TestWithoutChezmoiLodgeSaysWhatToInstall(t *testing.T) {
 	}
 }
 
+func TestAddBelowLinkedConfigWithoutSetup(t *testing.T) {
+	for _, mode := range []string{"text", "json"} {
+		t.Run(mode, func(t *testing.T) {
+			p := newPerson(t)
+			p.write("actual-config/app/f", "sample\n")
+			if err := os.Symlink("actual-config", filepath.Join(p.home, ".config")); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"add", filepath.Join(p.home, ".config/app/f")}
+			if mode == "json" {
+				args = append(args, "--json")
+			}
+			stdout, stderr, err := p.lodge(args...)
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+				t.Errorf("lodge add: %v, want exit status 1", err)
+			}
+			want := "there is no setup here yet: " + filepath.Join(p.home, ".local/share/chezmoi") + " has no .lodge.toml\n" +
+				"`lodge setup` starts one, and `lodge setup <repo>` brings yours to this computer"
+			if stderr != want+"\n" {
+				t.Errorf("lodge add stderr = %q, want %q", stderr, want+"\n")
+			}
+			if mode == "text" {
+				if stdout != "" {
+					t.Errorf("lodge add stdout = %q, want empty", stdout)
+				}
+				return
+			}
+			var doc struct {
+				Error   bool   `json:"error"`
+				Message string `json:"message"`
+				Details string `json:"details"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || doc.Message != want || doc.Details != want {
+				t.Errorf("lodge add --json stdout = %q (%v), want one JSON error with %q", stdout, err, want)
+			}
+		})
+	}
+}
+
 // TestAPersonKeepsAFileOfTheirs: `lodge add` and `lodge remove` for a file.
 func TestAPersonKeepsAFileOfTheirs(t *testing.T) {
 	p := newPerson(t)

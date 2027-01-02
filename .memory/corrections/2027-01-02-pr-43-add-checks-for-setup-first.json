@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "add file",
+  "correction": "Only check linked parents when a setup exists. Without a setup, keep the usual no-setup error and setup advice in text and JSON.",
+  "evidence": "frostyard/lodge#43, build 1249 blocking review of 1e91d49: adding a file below a linked ~/.config without a setup gave linked-folder advice instead of setup advice.",
+  "promoted_to": "tests/e2e/commands_test.go"
+}

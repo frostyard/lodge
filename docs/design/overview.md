@@ -445,9 +445,9 @@ and a switch in `.lodge.toml`.
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
    Move the blocking path and try again; `--replace` does not override
-   the folder refusal. Before taking the lock, `AddFile` refuses a linked
-   parent unless the setup repo already holds it as a directory
-   ([setup repo spec](../specs/setup-repo.md#rules), rule 30).
+   the folder refusal. For an existing setup, `AddFile` refuses a linked
+   parent before taking the lock unless the repo already holds it as a
+   directory ([setup repo spec](../specs/setup-repo.md#rules), rule 30).
    Of the directories already present, Lodge passes only its own
    `~/.config/lodge` to chezmoi to repair its permissions. See
    [ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md).

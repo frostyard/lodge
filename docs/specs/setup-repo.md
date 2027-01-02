@@ -673,11 +673,14 @@ has them (rule 50). The
     1 MiB; a name with a control character; and a file in `~/.ssh` that
     someone else can read, unless its name ends in `.pub`, because rule 31
     would make it writable by its group under umask 0002
-    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`). Before taking the lock,
-    `AddFile` refuses a linked parent unless the setup repo already holds
-    it as a directory. A dry run makes the same check. For example, a
-    linked `~/.config` can still hold files to keep, whether its target is
-    inside or outside the home (`TestAddFileRefusesAFileBelowALink`,
+    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`). The linked-parent check
+    only runs for an existing setup. Without a setup, a linked parent does
+    not replace the `ErrNoSetup` error (`TestAddBelowLinkedConfigWithoutSetup`).
+    Before taking the lock for an existing setup, `AddFile` refuses a linked
+    parent unless the setup repo already holds it as a directory. A dry run
+    makes the same check. For example, a linked `~/.config` can still hold
+    files to keep, whether its target is inside or outside the home
+    (`TestAddFileRefusesAFileBelowALink`,
     `TestAddFileTakesAPathBelowALinkedConfig`).
 31. **chezmoi sets the permissions of a file in the setup.** A file that
     only its owner can read keeps that. Any other file gets the permissions

@@ -220,14 +220,24 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := c.checkAddParents(ctx, rel); err != nil {
-		return nil, err
+	// Without a setup, let begin make its usual checks and report the error.
+	hasSetup, _ := c.hasSetup()
+	if hasSetup {
+		if err := c.checkAddParents(ctx, rel); err != nil {
+			return nil, err
+		}
 	}
 	unlock, _, err := c.begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
+	if !hasSetup {
+		// A setup became available before begin checked for it.
+		if err := c.checkAddParents(ctx, rel); err != nil {
+			return nil, err
+		}
+	}
 
 	abs := c.abs(rel)
 	if err := c.notThePersons(rel); err != nil {
