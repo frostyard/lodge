@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="#2e3436" d="M8 1 1 7.2l1.3 1.5.7-.6V14h4v-3.6h2V14h4V8.1l.7.6L15 7.2l-2.5-2.2V2.4h-2v.8z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Lodge</title>
+  <!-- Roof, gable, and round-ended logs either side of the open door -->
+  <path fill="#222222" d="M 8 0.500 L 11 3.100 V 1 H 13 V 4.800 L 15.900 7.300 L 14.600 8.800 L 8 3.100 L 1.400 8.800 L 0.100 7.300 Z
+    M 8 4.700 L 12.900 9 H 3.100 Z
+    M 2 10 H 5 V 12 H 2 A 1 1 0 0 1 2 10 Z M 11 10 H 14 A 1 1 0 0 1 14 12 H 11 Z
+    M 2 13 H 5 V 15 H 2 A 1 1 0 0 1 2 13 Z M 11 13 H 14 A 1 1 0 0 1 14 15 H 11 Z"/>
+</svg>
