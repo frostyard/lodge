@@ -877,3 +877,126 @@ func TestSyncScansBeforeSendingTheWholeSetupAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncScansTheUnsentSideOfAMerge(t *testing.T) {
+	h, _, repo := twoComputers(t, "bat")
+	ctx := t.Context()
+	branch := h.git("branch", "--show-current")
+	tip := gitIn(t, repo, "rev-parse", "HEAD")
+	const path = "a name\twith\na newline"
+	h.git("switch", "-c", "side")
+	// Commit the blob by hand, including a NUL and a path Git would quote
+	// in ordinary diff output. No such file exists at the tip to scan.
+	h.repoWrite(path, "binary\x00prefix\n"+strings.Repeat("ordinary line\n", 8192)+"export GITHUB_TOKEN="+madeUpToken()+"\n")
+	h.git("add", "--", path)
+	h.git("commit", "-m", "Add an example")
+	h.git("mv", "--", path, "renamed")
+	h.git("commit", "-m", "Move the example")
+	h.git("rm", "--", "renamed")
+	h.git("commit", "-m", "Drop the example")
+	h.git("switch", branch)
+	h.git("merge", "--no-ff", "-m", "Keep the side branch's history", "side")
+	for _, c := range []*lodge.Client{h.Client, h.dry()} {
+		_, err := c.Sync(ctx, lodge.SyncOptions{})
+		var secret *lodge.HistorySecretError
+		if !errors.As(err, &secret) || (secret.Path != path && secret.Path != "renamed") || !secret.ContainsTip || secret.RemoteTip != tip {
+			t.Fatalf("Sync: %v, want a secret from the side branch, relative to the remote tip", err)
+		}
+		if gitIn(t, repo, "rev-parse", "HEAD") != tip {
+			t.Fatal("Sync sent the side branch's commits")
+		}
+	}
+	if _, err := h.skipScan().Sync(ctx, lodge.SyncOptions{}); err != nil {
+		t.Fatalf("Sync without the scan: %v", err)
+	}
+}
+
+func TestSyncLooksAtItsPushDestination(t *testing.T) {
+	h, _, fetch := twoComputers(t, "bat")
+	ctx := t.Context()
+	push := emptyRepo(t)
+	h.write("example", "export GITHUB_TOKEN="+madeUpToken()+"\n")
+	if _, err := h.skipScan().AddFile(ctx, "example"); err != nil {
+		t.Fatal(err)
+	}
+	// chezmoi uses a private_ prefix when the file is private under the umask.
+	sourcePath := h.git("diff", "--name-only", "HEAD^", "HEAD")
+	h.write("example", "not a secret\n")
+	checked(t)(h.Save(ctx))
+	// The fetch repo already has these commits, including the secret.
+	if _, err := h.skipScan().Sync(ctx, lodge.SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h.git("remote", "set-url", "--push", "origin", push)
+	if st, err := h.Status(ctx); err != nil || st.Remote != push {
+		t.Fatalf("Status with pushurl: %+v, %v; want %s", st, err, push)
+	}
+	for _, c := range []*lodge.Client{h.Client, h.dry()} {
+		_, err := c.Sync(ctx, lodge.SyncOptions{})
+		var secret *lodge.HistorySecretError
+		if !errors.As(err, &secret) || secret.Path != sourcePath || secret.RemoteTip != "" {
+			t.Fatalf("Sync with pushurl: %v, want a secret refusal for the empty push destination", err)
+		}
+		if gitIn(t, push, "for-each-ref") != "" || gitIn(t, fetch, "rev-parse", "HEAD") != h.head() {
+			t.Fatal("Sync changed one of the remotes")
+		}
+	}
+	res, err := h.skipScan().Sync(ctx, lodge.SyncOptions{})
+	if err != nil || res.Sync.Remote != push || !res.Sync.First || gitIn(t, push, "rev-parse", "HEAD") != h.head() {
+		t.Fatalf("Sync without the scan: %+v, %v; want a push to %s", res, err, push)
+	}
+	h.git("remote", "set-url", "--add", "--push", "origin", emptyRepo(t))
+	if _, err := h.Sync(ctx, lodge.SyncOptions{}); err == nil || !strings.Contains(err.Error(), "one push address") {
+		t.Fatalf("Sync with two push destinations: %v", err)
+	}
+}
+
+func TestFirstSyncUsesThePushInsteadOfAddress(t *testing.T) {
+	h := setUp(t, "bat")
+	ctx := t.Context()
+	fetch, push := emptyRepo(t), emptyRepo(t)
+	h.git("config", "url."+push+".pushInsteadOf", fetch)
+	before := h.everything()
+	res, err := h.dry().Sync(ctx, lodge.SyncOptions{To: fetch})
+	if err != nil || res.Sync.Remote != push || !res.Sync.First || h.everything() != before {
+		t.Fatalf("preview of Sync using pushInsteadOf: %+v, %v", res, err)
+	}
+	res, err = h.Sync(ctx, lodge.SyncOptions{To: fetch})
+	if err != nil || res.Sync.Remote != push || gitIn(t, push, "rev-parse", "HEAD") != h.head() || gitIn(t, fetch, "for-each-ref") != "" {
+		t.Fatalf("Sync using pushInsteadOf: %+v, %v", res, err)
+	}
+}
+
+func TestSyncScansTheMergeBeforeRecordingIt(t *testing.T) {
+	a, b, repo := twoComputers(t, "bat")
+	ctx := t.Context()
+	const note = "example"
+	a.write(note, "the shared version\n")
+	mustAddFile(t, a, note)
+	sourcePath := a.git("diff", "--name-only", "HEAD^", "HEAD")
+	// A local merge driver can produce a blob absent from both histories.
+	a.repoWrite(".gitattributes", sourcePath+" merge=example\n")
+	a.git("add", ".gitattributes")
+	a.git("commit", "-m", "Use a merge driver for the example")
+	a.mustSync()
+	b.mustSync()
+	a.write(note, "the first computer's version\n")
+	checked(t)(a.Save(ctx))
+	a.mustSync()
+	b.write(note, "the second computer's version\n")
+	checked(t)(b.Save(ctx))
+	driver := filepath.Join(filepath.Dir(b.dir), "merge-example")
+	if err := os.WriteFile(driver, []byte("#!/bin/sh\nprintf '%s\\n' 'export GITHUB_TOKEN="+madeUpToken()+"' > \"$1\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	b.git("config", "merge.example.driver", fmt.Sprintf("%q %%A", driver))
+	local, remote := b.head(), gitIn(t, repo, "rev-parse", "HEAD")
+	_, err := b.Sync(ctx, lodge.SyncOptions{})
+	var secret *lodge.HistorySecretError
+	if !errors.As(err, &secret) || !secret.Merging || secret.Path != sourcePath {
+		t.Fatalf("Sync: %v; want a secret refusal from the staged merge", err)
+	}
+	if b.head() != local || b.git("status", "--porcelain") != "" || b.read(note) != "the second computer's version\n" || gitIn(t, repo, "rev-parse", "HEAD") != remote {
+		t.Fatal("the refused merge changed the setup's files or a branch")
+	}
+}

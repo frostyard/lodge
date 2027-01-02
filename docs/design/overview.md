@@ -360,13 +360,14 @@ refuses files that usually hold secrets, such as SSH private keys and saved
 logins, and `add`, `save` and a new `setup` scan the files they record.
 `--no-scan` skips the scan for a finding that is not a secret.
 
-`lodge sync` works with one Git repo, the remote `origin` of the setup repo
+`lodge sync` works with one Git repo, the push destination of `origin` in the setup repo
 ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). A new setup's
 first sync sends `main`. When a bare repo still points to a branch that does
 not exist, `lodge setup REPO` checks out and tracks `main` if it is there,
 without changing the remote ([setup repo spec](../specs/setup-repo.md#rules),
 rules 1 and 37). `sync` starts only when the person's edits are saved, and
-scans the files it sends. A remote with no branches gets the whole setup,
+scans present files and the blobs added or changed by outgoing commits
+([ADR-0025](../adr/0025-scan-unsent-setup-history.md)). A remote with no branches gets the whole setup,
 even if it held the setup before ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md)).
 `sync` uses the setup repo's Git settings even when fetching into a temporary
 object store for the incoming path check (rule 43). When two computers both
@@ -474,7 +475,7 @@ and a switch in `.lodge.toml`.
    records a file of the person's, chezmoi scans it for secrets, in a dry
    run against an empty directory. A finding stops the call before it
    writes the repo or the person's files (ADR-0010). `sync` scans the
-   person's files again before it sends a commit. If the other repo has no
+   person's present files and outgoing history before it sends a commit. If the other repo has no
    branches, every commit is outgoing again (ADR-0023).
 9. **Never leave a merge half-made.** `sync` checks the choices of both
    computers before Git touches the working tree, and takes a merge back

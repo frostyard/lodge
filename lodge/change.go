@@ -480,12 +480,12 @@ type Status struct {
 	NotInstalled []SetupTool
 	// MiseMissing says a tool of the setup needs mise and Lodge cannot find it.
 	MiseMissing bool
-	// Remote is the address of the Git repo that the setup syncs with, or
-	// empty when it is only on this computer.
+	// Remote is the first configured push address of origin, or empty
+	// when the setup is only on this computer.
 	Remote string
-	// Unsent are the changes here that Remote did not have when this
-	// computer last talked to it, oldest first. Status does not ask Remote.
-	// They do not count for Clean: Sync sends them.
+	// Unsent uses the local tracking ref to estimate which changes have
+	// not been sent, oldest first. Status does not ask the push destination.
+	// They do not count for Clean.
 	Unsent []Change
 }
 
@@ -553,7 +553,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 	if st.NotInSetup, st.Copies, err = c.inventory(ctx, choices, cat); err != nil {
 		return nil, err
 	}
-	if st.Remote = c.remoteAddress(ctx); st.Remote != "" {
+	if st.Remote = c.remoteAddress(ctx, true); st.Remote != "" {
 		// A repo that is not on a branch has nothing that Sync sends.
 		if branch, err := c.branch(ctx); err == nil {
 			if st.Unsent, err = c.unsent(ctx, "refs/remotes/"+remoteName+"/"+branch); err != nil {

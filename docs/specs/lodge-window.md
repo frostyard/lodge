@@ -312,7 +312,10 @@ Homebrew and mise.
     `TestStartingASetupShowsTheUnusableEntryRefusal`).
 15. **Sync works from the window in both directions**: the first sync
     gives the setup its repo, and a later one receives and sends
-    (`TestSyncSendsASetupAndASecondComputerBringsIt`).
+    (`TestSyncSendsASetupAndASecondComputerBringsIt`). A secret in an
+    outgoing commit stops the push; the report names the setup repo file
+    and says to take the secret out of the affected local commits
+    ([ADR-0025](../adr/0025-scan-unsent-setup-history.md), `TestExplainNamesTheNextStep`).
 16. **A change that failed says the engine's error and the next step**,
     and opens the console (`TestAFailureSaysTheNextStep`,
     `TestExplainNamesTheNextStep`). `ErrNoChange` is not a failure.
