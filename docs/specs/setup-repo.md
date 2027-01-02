@@ -1421,9 +1421,12 @@ has them (rule 50). The
       line (including Snow's loader) already initialized it. Lodge does
       not load the fzf default initializer into the person's Bash.
     - On Bash 5.2 or newer, in emacs and vi insert, Lodge offers Ctrl+X h
-      for Atuin's history picker when available and `ATUIN_NOBIND` is
-      empty or unset. Otherwise it offers fzf's history picker if fzf
-      is available in the setup. It offers Ctrl+X f for fzf's file
+      for Atuin's history picker when its Readline accept-line support
+      and dispatch keys are available and `ATUIN_NOBIND` is empty or
+      unset. Otherwise it offers fzf's history picker if fzf is available
+      in the setup. Atuin's Run and Bash's Enter after an fzf selection
+      execute the selection at the Bash prompt. Lodge replays fzf's
+      requested history deletions in that Bash. It offers Ctrl+X f for fzf's file
       picker. Without either tool it adds no chord. This mode does not
       install fzf's completion integration. On older Bash it adds no
       optional integration.
@@ -1444,7 +1447,8 @@ has them (rule 50). The
       their maps. Neither treats Snow's own keys as Lodge's shortcuts.
       See [ADR-0030](../adr/0030-offer-a-choice-to-keep-bash-keys.md) (`TestKeepBashKeysFromTheCommand`,
       `TestCatalogToolsKeepBashKeys`, `TestCatalogToolsKeepPersonalBindingsOnSource`,
-      `TestCheckKeepBashKeysAfterPersonalLines`, `TestTerminalKeepBashKeysAfterPersonalStartup`).
+      `TestCheckKeepBashKeysAfterPersonalLines`, `TestTerminalKeepBashKeysAfterPersonalStartup`,
+      `TestTerminalRunsKeepBashKeysHistoryAtThePrompt`).
 
 ## Not covered yet
 

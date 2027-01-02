@@ -338,7 +338,10 @@ design doc as intent.
   loader) set the editing mode, initialize Atuin and bind keys first.
   Keep the one-shot out of `PROMPT_COMMAND[0]` so a scalar assignment does
   not replace it. Test Readline's functions, macros and shell-command binds
-  before adding a chord ([ADR-0030](docs/adr/0030-offer-a-choice-to-keep-bash-keys.md)).
+  before adding a chord. Atuin's history shortcut must hand accepted
+  commands to Readline, not evaluate them inside a shell function. Check
+  both pickers in emacs and vi with a PTY that runs the picked command
+  (`TestTerminalRunsKeepBashKeysHistoryAtThePrompt`) ([ADR-0030](docs/adr/0030-offer-a-choice-to-keep-bash-keys.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).

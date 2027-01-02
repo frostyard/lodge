@@ -648,8 +648,11 @@ func compareShells(rep *ShellReport, steps []shellStep, states []*shellState, yo
 			continue
 		}
 		keymap, seq, _ := strings.Cut(key, " ")
-		f := finding{clash: &Clash{Kind: KindKey, Name: seq, Key: KeyName(seq), Keymap: keymap, Lodge: value,
-			Tool: owner(func(s *shellState) bool { return s.keys[key] == value })}}
+		tool := owner(func(s *shellState) bool { return s.keys[key] == value })
+		if tool == BashKeysLines && (seq == atuinDispatch || seq == atuinAccept) {
+			continue
+		}
+		f := finding{clash: &Clash{Kind: KindKey, Name: seq, Key: KeyName(seq), Keymap: keymap, Lodge: value, Tool: tool}}
 		theirs, ok := yours.keys[key]
 		if ok {
 			f.clash.YoursKind, f.clash.Yours = KindKey, theirs

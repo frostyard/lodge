@@ -264,9 +264,10 @@ stays Bash's.
 that mode fzf supplies pickers without running its key-writing lines in
 the parent Bash (so Lodge does not supply fzf completion). At the first
 prompt in Bash 5.2 or newer, Lodge lets any personal Atuin initialization
-stand and checks for occupied chords before binding its own. If Ctrl+X h
-is free and fzf is available in the setup, the chord opens fzf when
-Atuin's picker is unavailable or `ATUIN_NOBIND` is nonempty. When only
+stand and checks for occupied chords before binding its own. Ctrl+X h
+uses Readline to run an accepted Atuin selection at the prompt. If the
+chord is free but Atuin cannot use its Readline dispatch or `ATUIN_NOBIND`
+is nonempty, Ctrl+X h opens fzf when available in the setup. When only
 Lodge starts Atuin, unsetting `PROMPT_COMMAND` or replacing its whole
 array before the first prompt also prevents Atuin from recording commands
 in that session.

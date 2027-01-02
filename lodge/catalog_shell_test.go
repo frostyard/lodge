@@ -698,8 +698,8 @@ $endif
 	write("rc-vi", bashEntry+`set -o vi
 PROMPT_COMMAND='echo PERSONAL-PROMPT'
 `)
-	out := terminalRun(t, c, script, c.abs("rc-vi"), "\x0fbind -m vi-insert -X\natuin history list --format '{command}'\nexit\n")
-	for _, want := range []string{"\r\nPERSONAL-PROMPT\r\n", "\rINPUTRC-LOADED\r\n", `"\C-xh": "__lodge_atuin_history"`, "\recho INPUTRC-LOADED\r\n"} {
+	out := terminalRun(t, c, script, c.abs("rc-vi"), "\x0fbind -m vi-insert -s\natuin history list --format '{command}'\nexit\n")
+	for _, want := range []string{"\r\nPERSONAL-PROMPT\r\n", "\rINPUTRC-LOADED\r\n", `"\C-xh": "\C-x\C-_Lh1\C-x\C-_Lh0"`, "\recho INPUTRC-LOADED\r\n"} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("the first prompt did not leave %q in the terminal:\n%q", want, out)
 		}
@@ -707,7 +707,7 @@ PROMPT_COMMAND='echo PERSONAL-PROMPT'
 	write("rc-atuin", bashEntry+`eval "$(atuin init bash)"
 `)
 	out = terminalRun(t, c, script, c.abs("rc-atuin"), "bind -m emacs -s; bind -m emacs -X\nexit\n")
-	for _, want := range []string{`"\C-r": "`, `"\e[A": "`, `"\C-xh": "__lodge_atuin_history"`} {
+	for _, want := range []string{`"\C-r": "`, `"\e[A": "`, `"\C-xh": "\C-x\C-_Lh1\C-x\C-_Lh0"`} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("personal Atuin startup did not leave %q in the terminal:\n%q", want, out)
 		}

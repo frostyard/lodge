@@ -9,6 +9,12 @@ import (
 // BashKeysLines names the combined shell step for the optional shortcuts.
 const BashKeysLines = "bash-keys"
 
+// The two Readline steps behind the Atuin shortcut, not advertised keys.
+const (
+	atuinDispatch = `\C-x\C-_Lh1`
+	atuinAccept   = `\C-x\C-_Lh0`
+)
+
 //go:embed files/keep-bash-keys.bash
 var keepBashKeysLines string
 
@@ -64,8 +70,14 @@ func observedBashKeys(state *shellState) []BoundKey {
 		for _, mapName := range []string{"emacs", "vi-insert"} {
 			var tool string
 			switch state.keys[mapName+" "+seq] {
-			case `command "__lodge_atuin_history"`:
-				tool = "atuin"
+			case `macro "` + atuinDispatch + atuinAccept + `"`:
+				mapArg, mode := "emacs-standard", "emacs"
+				if mapName == "vi-insert" {
+					mapArg, mode = "vi-insert", "vim-insert"
+				}
+				if seq == `\C-xh` && state.keys[mapName+" "+atuinDispatch] == `command "__lodge_atuin_history `+mapArg+" "+mode+`"` {
+					tool = "atuin"
+				}
 			case `command "__lodge_fzf_history"`, `command "__lodge_fzf_files"`:
 				tool = "fzf"
 			}

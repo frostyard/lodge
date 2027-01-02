@@ -2,51 +2,94 @@
 if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 2 )); then
   __lodge_keys_loaded=1
 
-  __lodge_keys_bind() {
-    local map=$1 key=$2 widget=$3 bindings row
+  __lodge_keys_free() {
+    local map=$1 key=$2 bindings row seq
     bindings=$(
       \builtin bind -m "$map" -p &&
       \builtin bind -m "$map" -s &&
       \builtin bind -m "$map" -X
-    ) || return 0
+    ) || return 1
     while IFS= read -r row; do
-      case $row in
-        '"\C-x": self-insert'|'"\C-x\000": self-insert')
-          [[ $map == vi-insert ]] || return 0 ;;
-        '"\C-x"'*|'"\C-x\000"'*|'"\C-x'"$key"*) return 0 ;;
-      esac
+      [[ $row == '"\C-x'* ]] || continue
+      if [[ $map == vi-insert && ( $row == '"\C-x": self-insert' || $row == '"\C-x\000": self-insert' ) ]]; then
+        continue
+      fi
+      seq=${row#\"}
+      seq=${seq%%\"*}
+      seq=${seq%\\000}
+      # Don't replace a key, one of its prefixes, or a longer chord.
+      if [[ $seq == "$key"* || $key == "$seq"* ]]; then return 1; fi
     done <<< "$bindings"
-    \builtin bind -m "$map" -x '"\C-x'"$key"'": '"$widget"
+    return 0
+  }
+
+  __lodge_keys_eval_init() {
+    local __lodge_expand_aliases= __lodge_init_status=0
+    if \builtin shopt -q expand_aliases; then
+      __lodge_expand_aliases=1
+      \builtin shopt -u expand_aliases
+    fi
+    \builtin eval "$1" || __lodge_init_status=$?
+    if [[ $__lodge_expand_aliases ]]; then \builtin shopt -s expand_aliases; fi
+    return "$__lodge_init_status"
   }
 
   # The vendor initializer, including its unconditional key writes, runs
-  # only in the child. Only the resulting edit comes back to Readline.
+  # only in the child. Return the edit and any deletions to the real shell.
   __lodge_fzf_widget() {
-    local result
+    local result offset
+    local -a __lodge_fzf_deleted=()
     result=$(
       local init
       init=$(\command fzf --bash) || return
       \builtin unset -f -- "$1"
-      \builtin eval "$init" >/dev/null || return
+      __lodge_keys_eval_init "$init" >/dev/null || return
       \builtin declare -F -- "$1" >/dev/null || return
-      "$1" || return
+      __fzf_history_delete() {
+        local n
+        while IFS= read -r n; do
+          if [[ $n =~ ^[1-9][0-9]*$ ]]; then
+            __lodge_fzf_deleted+=("$n")
+          fi
+        done < <(\command sort -rnu -- "$1")
+      }
+      "$1" >/dev/null || : # Esc can leave deletions without an edit.
+      if (( ${#__lodge_fzf_deleted[@]} )); then
+        \builtin printf '__lodge_fzf_deleted+=(%s)\n' "${__lodge_fzf_deleted[@]}"
+      fi
       \builtin printf 'READLINE_LINE=%q READLINE_POINT=%q' "$READLINE_LINE" "$READLINE_POINT"
     ) || return 0
     \builtin eval "$result"
+    for offset in "${__lodge_fzf_deleted[@]}"; do
+      \builtin history -d "$offset"
+    done
+    if (( ${#__lodge_fzf_deleted[@]} )) && \builtin shopt -q histappend; then
+      \builtin history -w
+    fi
   }
 
   __lodge_fzf_history() { __lodge_fzf_widget __fzf_history__; }
   __lodge_fzf_files() { __lodge_fzf_widget fzf-file-widget; }
 
   __lodge_atuin_history() {
-    local mode=emacs __atuin_macro_chain_keymap=
-    if \builtin declare -F __atuin_history >/dev/null; then
-      if [[ $(\builtin bind -v) == *'set editing-mode vi'* ]]; then
-        mode=vim-insert
-      fi
-      __atuin_history --keymap-mode="$mode"
-    elif @FZF@ && \command -v fzf >/dev/null; then
-      __lodge_fzf_history
+    # As in atuin-bind, the second half of the macro can become accept-line.
+    # Keep our dispatch keys local to this map so Atuin's own helper setup
+    # can't install a Ctrl+X prefix in a map where the person owns Ctrl+X.
+    local __atuin_macro_chain_keymap=$1 __atuin_macro_chain='\C-x\C-_Lh0'
+    \builtin bind -m "$1" '"\C-x\C-_Lh0": ""'
+    __atuin_history --keymap-mode="$2"
+  }
+
+  __lodge_keys_bind_history() {
+    local map=$1 mode=emacs
+    __lodge_keys_free "$map" '\C-xh' || return 0
+    if [[ $2 == atuin ]] && __lodge_keys_free "$map" '\C-x\C-_Lh1' && __lodge_keys_free "$map" '\C-x\C-_Lh0'; then
+      if [[ $map == vi-insert ]]; then mode=vim-insert; fi
+      \builtin bind -m "$map" -x '"\C-x\C-_Lh1": __lodge_atuin_history '"$map $mode"
+      \builtin bind -m "$map" '"\C-x\C-_Lh0": ""'
+      \builtin bind -m "$map" '"\C-xh": "\C-x\C-_Lh1\C-x\C-_Lh0"'
+    elif [[ $3 ]]; then
+      \builtin bind -m "$map" -x '"\C-xh": __lodge_fzf_history'
     fi
   }
 
@@ -64,7 +107,7 @@ if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0
     if @ATUIN@ && \command -v atuin >/dev/null; then
       if [[ ${__atuin_initialized-} != true ]]; then
         if init=$(ATUIN_NOBIND=true \command atuin init bash); then
-          \builtin eval "$init"
+          __lodge_keys_eval_init "$init"
           # bash-preexec appends its installer to PROMPT_COMMAND. Bash
           # won't run the new entry until the next prompt. Run it now
           # at prompt scope instead of waiting for the next prompt.
@@ -78,20 +121,22 @@ if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0
           fi
         fi
       fi
-      if [[ -z ${ATUIN_NOBIND-} ]] && \builtin declare -F __atuin_history >/dev/null; then
-        history=__lodge_atuin_history
+      if [[ -z ${ATUIN_NOBIND-} && ${__atuin_macro_accept_line-} == accept-line ]] &&
+         \builtin declare -F __atuin_history >/dev/null; then
+        history=atuin
       fi
     fi
     if @FZF@ && \command -v fzf >/dev/null; then
       files=__lodge_fzf_files
-      history=${history:-__lodge_fzf_history}
     fi
     for map in emacs-standard vi-insert; do
-      if [[ $history ]]; then __lodge_keys_bind "$map" h "$history"; fi
-      if [[ $files ]]; then __lodge_keys_bind "$map" f "$files"; fi
+      if [[ $history || $files ]]; then __lodge_keys_bind_history "$map" "$history" "$files"; fi
+      if [[ $files ]] && __lodge_keys_free "$map" '\C-xf'; then
+        \builtin bind -m "$map" -x '"\C-xf": __lodge_fzf_files'
+      fi
     done
     \builtin unset __lodge_keys_prompt
-    \builtin unset -f __lodge_keys_bind
+    \builtin unset -f __lodge_keys_free __lodge_keys_bind_history
     return "$status"
   }
 

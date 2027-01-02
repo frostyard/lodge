@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Keep Bash keys history shortcut",
+  "correction": "Execute an accepted history selection through Readline, not eval inside a shell function. Test declarations, assignments and exit status by pressing the shortcut in a real Bash PTY in both editing modes.",
+  "evidence": "frostyard/lodge#59, ticket 1304 blocking review of 127dd9b8: Atuin Run lost shell variables and left unfinished history entries with Keep Bash keys on.",
+  "promoted_to": "lodge/bash_keys_test.go"
+}
