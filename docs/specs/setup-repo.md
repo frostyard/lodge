@@ -266,7 +266,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `Edited` | Lodge's files that were changed by hand |
 | `Existing` | Files that chezmoi never wrote and that an apply would replace or remove |
 | `Pending` | Changes in the repo that this computer does not have; `install script` stands for the script |
-| `NotLoaded` | Existing startup files whose Lodge entry is missing or commented out (rule 7) |
+| `NotLoaded` | Existing startup files whose Lodge entry is missing or commented out, including files linked to `/dev/null` (rule 7) |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
 | `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
 | `NotInstalled` | The tools of the setup that their installer does not hold on this computer, as in `Tools`, in the setup's order (rule 70) |
@@ -469,7 +469,9 @@ has them (rule 50). The
    matches for Lodge's entry are on comment lines, even after the comment
    was saved. It skips lines starting with `#` after whitespace (also `;`
    for Git); it does not run Bash. Apply does not insert an entry to repair
-   this difference (`TestStatusNamesACommentedOutBashEntry`).
+   this difference (`TestStatusNamesACommentedOutBashEntry`). A startup file
+   linked to `/dev/null` is also listed under `NotLoaded`
+   (`TestStatusNamesAStartupFileLinkedToDevNull`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
    `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
    when it puts the changes of two computers together, and none otherwise.
@@ -662,14 +664,16 @@ has them (rule 50). The
     else.** It refuses, and changes nothing: a path outside the home
     directory; a file that Lodge writes; a path in the setup repo, in
     `~/.config/chezmoi`, or in Lodge's lock and backup directories; a
-    folder; a link; a file below a linked folder; a file that is not a
-    regular file; a file of more than 1 MiB; a name with a control
-    character; and a file in `~/.ssh` that
+    folder; a link; a file that is not a regular file; a file of more than
+    1 MiB; a name with a control character; and a file in `~/.ssh` that
     someone else can read, unless its name ends in `.pub`, because rule 31
     would make it writable by its group under umask 0002
-    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`). A linked parent is
-    refused before taking the lock, with the same refusal in a dry run
-    (`TestAddFileRefusesAFileBelowALink`).
+    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`). Before taking the lock,
+    `AddFile` refuses a linked parent unless the setup repo already holds
+    it as a directory. A dry run makes the same check. For example, a
+    linked `~/.config` can still hold files to keep, whether its target is
+    inside or outside the home (`TestAddFileRefusesAFileBelowALink`,
+    `TestAddFileTakesAPathBelowALinkedConfig`).
 31. **chezmoi sets the permissions of a file in the setup.** A file that
     only its owner can read keeps that. Any other file gets the permissions
     that the umask leaves, on every computer: a file of mode 0644 becomes

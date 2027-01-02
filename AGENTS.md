@@ -290,11 +290,13 @@ design doc as intent.
   records the particular state that chezmoi may change (`applyFiles`), not
   permission to write over whatever arrives at the path. See
   [ADR-0023](docs/adr/0023-check-folder-types-before-applying-a-setup.md).
-- **Keep linked paths intact.** `AddFile` refuses a path below a linked
-  folder before taking the change lock. A backup of a replaced file link
-  is another link with the original target, not a copy of the referent.
-  `Status` ignores commented-out startup entries; apply does not insert
-  an entry just because it is inactive (setup repo spec, rules 5, 7 and 30).
+- **Keep linked paths intact.** Before taking the change lock, `AddFile`
+  refuses a linked parent that the setup repo does not already hold as a
+  directory. A backup of a replaced file link is another link with the
+  original target, not a copy of the referent. `Status` does not count
+  commented-out startup entries as active and reports startup files linked
+  to `/dev/null` under `NotLoaded`. Apply does not insert an entry just
+  because it is inactive (setup repo spec, rules 5, 7 and 30).
 - **Lodge's files are generated whole, from `.lodge.toml` and the catalog**
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
   into `lodgeOwned`, into the ignored-path exemption and into the spec's

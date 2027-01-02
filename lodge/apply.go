@@ -454,10 +454,10 @@ func (c *Client) backup(rel string) (Backup, error) {
 	}
 	stamp := c.now().UTC().Format("20060102T150405Z")
 	root := filepath.Join(c.abs(backupDir), stamp)
-	if parent, err := linkedParent(root, rel); err != nil {
+	if err := checkLinkedParents(root, rel, func(parent string) error {
+		return fmt.Errorf("a backup folder is a link: %s", filepath.Join(root, parent))
+	}); err != nil {
 		return Backup{}, err
-	} else if parent != "" {
-		return Backup{}, fmt.Errorf("a backup folder is a link: %s", filepath.Join(root, parent))
 	}
 	first := filepath.Join(root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(first), 0o700); err != nil {

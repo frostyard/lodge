@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "add file",
+  "correction": "Refuse a linked parent only when the setup repo does not already hold it as a directory. Cover ~/.config linked to a directory inside or outside the home.",
+  "evidence": "Build 1249 blocking review of e6f2cd2c, based on frostyard/lodge#43: keeping a file under a linked ~/.config worked on main but was refused in the reviewed build.",
+  "promoted_to": "lodge/files_test.go"
+}

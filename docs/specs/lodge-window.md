@@ -351,7 +351,9 @@ Homebrew and mise.
     with the real engine).
 
 29. **Your files lists the files of the setup** with how each stands,
-    and offers to take out only a file that does not load Lodge's part
+    and offers to take out files other than `~/.bashrc` and `~/.gitconfig`.
+    Those two files cannot be taken out even when their Lodge entries are
+    inactive
     (`TestYourFilesListsTheFilesOfTheSetup`,
     `TestYourFilesSaysHowAFileStands`).
 30. **The page keeps a file and takes one out** as `lodge add` and

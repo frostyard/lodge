@@ -377,6 +377,28 @@ func TestStatusNamesAFileThatNoLongerLoadsLodge(t *testing.T) {
 	}
 }
 
+func TestStatusNamesAStartupFileLinkedToDevNull(t *testing.T) {
+	for _, rel := range []string{".bashrc", ".gitconfig"} {
+		t.Run(rel, func(t *testing.T) {
+			h := setUp(t)
+			h.remove(rel)
+			if err := os.Symlink("/dev/null", h.path(rel)); err != nil {
+				t.Fatal(err)
+			}
+			before := fullHome(t, h.dir, nil)
+			for _, c := range []*lodge.Client{h.dry(), h.Client} {
+				st, err := c.Status(t.Context())
+				if err != nil || st.Clean() || !slices.Equal(st.NotLoaded, []string{rel}) {
+					t.Errorf("Status: %+v, %v, want only %s under NotLoaded", st, err, rel)
+				}
+				if fullHome(t, h.dir, nil) != before {
+					t.Fatal("Status changed the home or setup repo")
+				}
+			}
+		})
+	}
+}
+
 func TestStatusNamesACommentedOutBashEntry(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)

@@ -96,9 +96,9 @@ Before a new setup takes its lock, it checks that both paths are missing or
 regular files it can read and write. A link or other unusable path stops the
 setup without changing the home, also in a dry run ([setup repo spec](../specs/setup-repo.md#rules), rule 2).
 
-`Status` reports commented-out Lodge startup entries as inactive; apply
-never inserts a line to repair an inactive entry ([setup repo
-spec](../specs/setup-repo.md#rules), rule 7).
+`Status` reports commented-out Lodge startup entries and startup files
+linked to `/dev/null` as inactive. Apply does not insert a line to repair
+an inactive entry ([setup repo spec](../specs/setup-repo.md#rules), rule 7).
 
 A new repo or clone takes shape in a fresh directory beside the source.
 Lodge renames it into place after the first commit or after checking the
@@ -445,8 +445,9 @@ and a switch in `.lodge.toml`.
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
    Move the blocking path and try again; `--replace` does not override
-   the folder refusal. `AddFile` refuses a path below a linked folder
-   before taking the lock ([setup repo spec](../specs/setup-repo.md#rules), rule 30).
+   the folder refusal. Before taking the lock, `AddFile` refuses a linked
+   parent unless the setup repo already holds it as a directory
+   ([setup repo spec](../specs/setup-repo.md#rules), rule 30).
    Of the directories already present, Lodge passes only its own
    `~/.config/lodge` to chezmoi to repair its permissions. See
    [ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md).

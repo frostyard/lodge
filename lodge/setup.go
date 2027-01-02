@@ -553,7 +553,12 @@ func (c *Client) notLoaded(wouldWrite []string) ([]string, error) {
 		if err != nil {
 			return inactive, err
 		}
-		// A startup path outside the setup need not be a regular file.
+		// A link to /dev/null can turn off a startup file. Don't read
+		// character devices to look for startup entries.
+		if info.Mode()&os.ModeCharDevice != 0 {
+			inactive = append(inactive, f.rel)
+			continue
+		}
 		if !info.Mode().IsRegular() {
 			return inactive, fmt.Errorf("%s is not a regular file", path)
 		}

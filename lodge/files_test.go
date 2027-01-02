@@ -492,6 +492,41 @@ func TestAddFileRefusesAFileBelowALink(t *testing.T) {
 	}
 }
 
+func TestAddFileTakesAPathBelowALinkedConfig(t *testing.T) {
+	for _, location := range []string{"inside", "outside"} {
+		t.Run(location, func(t *testing.T) {
+			ctx := t.Context()
+			h := setUp(t)
+			config := h.path("actual-config")
+			if location == "outside" {
+				config = filepath.Join(filepath.Dir(h.dir), "actual-config")
+			}
+			if err := os.Rename(h.path(".config"), config); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(config, h.path(".config")); err != nil {
+				t.Fatal(err)
+			}
+			h.write(starship, "format = \"$all\"\n")
+			before := fullHome(t, filepath.Dir(h.dir), nil)
+			if res, err := h.dry().AddFile(ctx, starship); err != nil || !res.DryRun || res.File.Path != starship {
+				t.Fatalf("dry-run AddFile below a linked ~/.config: %+v, %v", res, err)
+			}
+			if fullHome(t, filepath.Dir(h.dir), nil) != before {
+				t.Fatal("dry-run AddFile changed the setup or link target")
+			}
+			mustAddFile(t, h, starship)
+			if got, err := os.Readlink(h.path(".config")); err != nil || got != config {
+				t.Fatalf("~/.config link = %q, %v, want %q", got, err, config)
+			}
+			st, err := h.Status(ctx)
+			if err != nil || !st.Clean() || !slices.Contains(st.Files, starship) {
+				t.Fatalf("Status: %+v, %v, want a clean setup tracking %s", st, err, starship)
+			}
+		})
+	}
+}
+
 // TestAddFileTakesAPathThroughALinkToTheHome: on Snow, /home is a link to
 // /var/home, so a person's path can reach the home by another name.
 func TestAddFileTakesAPathThroughALinkToTheHome(t *testing.T) {
