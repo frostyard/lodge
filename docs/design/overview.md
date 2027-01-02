@@ -259,7 +259,12 @@ stays Bash's.
 that mode fzf supplies pickers without running its key-writing lines in
 the parent Bash (so Lodge does not supply fzf completion). At the first
 prompt in Bash 5.2 or newer, Lodge lets any personal Atuin initialization
-stand and checks for occupied chords before binding its own.
+stand and checks for occupied chords before binding its own. If Ctrl+X h
+is free and fzf is available in the setup, the chord opens fzf when
+Atuin's picker is unavailable or `ATUIN_NOBIND` is nonempty. When only
+Lodge starts Atuin, unsetting `PROMPT_COMMAND` or replacing its whole
+array before the first prompt also prevents Atuin from recording commands
+in that session.
 `lodge check` reports the Ctrl+X shortcuts it found in the person's Bash.
 See [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md) and [the setup rules](../specs/setup-repo.md#rules).
 
@@ -347,7 +352,7 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All thirteen are built; the [command spec](../specs/lodge-command.md) is their
+All fourteen are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
