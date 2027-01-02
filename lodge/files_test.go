@@ -469,6 +469,29 @@ func TestADryRunOfAFileChangeChangesNothing(t *testing.T) {
 	}
 }
 
+func TestAddFileRefusesAFileBelowALink(t *testing.T) {
+	ctx := t.Context()
+	h := setUp(t)
+	h.write("real/app/settings.toml", "a = 1\n")
+	if err := os.Symlink("real", h.path("linked")); err != nil {
+		t.Fatal(err)
+	}
+	h.remove(".local/state/lodge/lock")
+	before := fullHome(t, h.dir, nil)
+	for _, c := range []*lodge.Client{h.dry(), h.Client} {
+		_, err := c.AddFile(ctx, "linked/app/settings.toml")
+		if err == nil || !strings.Contains(err.Error(), "~/linked is a link") {
+			t.Errorf("AddFile: %v, want a refusal naming the linked parent", err)
+		}
+		if fullHome(t, h.dir, nil) != before {
+			t.Error("AddFile changed the home or the setup repo")
+		}
+	}
+	if _, err := h.AddFile(ctx, "real/app/settings.toml"); err != nil {
+		t.Fatalf("AddFile through ordinary folders after the refusal: %v", err)
+	}
+}
+
 // TestAddFileTakesAPathThroughALinkToTheHome: on Snow, /home is a link to
 // /var/home, so a person's path can reach the home by another name.
 func TestAddFileTakesAPathThroughALinkToTheHome(t *testing.T) {

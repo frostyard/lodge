@@ -49,7 +49,7 @@ Lodge keeps three things outside the repo:
 | Path | Holds |
 | --- | --- |
 | `~/.local/state/lodge/lock` | The lock (rule 11) |
-| `~/.local/share/lodge/backups/<UTC time>/<path>` | The copy of a file, made before Lodge changed or replaced it |
+| `~/.local/share/lodge/backups/<UTC time>/<path>` | The copy of a file or symbolic link, made before Lodge changed or replaced it |
 | `~/.config/chezmoi/chezmoistate.boltdb` | chezmoi's own record of what it wrote |
 
 ### `.lodge.toml`
@@ -221,8 +221,9 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `File` | The file that `AddFile` or `RemoveFile` changed in the setup: its `Path`, relative to the home directory, and its permissions on this computer `Before` and `After` the call (rule 31) |
 | `Git` | After `SetGit`: the Git settings as the setup then holds them, as `Git()` returns them. In a dry run, as the setup would hold them |
 | `Saved` | The person's files whose edits `Save` recorded |
-| `Backups` | The copy of each file that the call changed or replaced |
+| `Backups` | The copy of each file or symbolic link that the call changed or replaced |
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
+| `NotLoaded` | Startup files with inactive entries after apply; a dry run lists only those it would leave unchanged |
 | `ScriptOutput` | What the install script printed, on both streams |
 | `NotInstalled` | The tools of the setup that their installer still does not hold after the install script ran for them, as in `Status.Tools` (rule 71) |
 | `Sync` | What `Sync` did, or would do in a dry run: the `Remote` address and the `Branch`; `First`, when that repo had no branches; `Restored`, when it had no branches but the computer still had a tracking ref for its branch; the commits `Received` and `Sent`, oldest first, each with its `Commit` and `Subject`; `Combined`, when `Sync` put the changes of both sides together; and `Behind`, in a dry run, when that repo holds changes that this computer does not have |
@@ -265,7 +266,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `Edited` | Lodge's files that were changed by hand |
 | `Existing` | Files that chezmoi never wrote and that an apply would replace or remove |
 | `Pending` | Changes in the repo that this computer does not have; `install script` stands for the script |
-| `NotLoaded` | The person's files that no longer hold Lodge's entry |
+| `NotLoaded` | Existing startup files whose Lodge entry is missing or commented out (rule 7) |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
 | `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
 | `NotInstalled` | The tools of the setup that their installer does not hold on this computer, as in `Tools`, in the setup's order (rule 70) |
@@ -447,8 +448,14 @@ has them (rule 50). The
    wrote and that the setup would replace or remove stops the call with a
    `*ConflictError`; the blocking file is left alone. With
    `ReplaceExisting`, `Setup` copies the file to the backup directory, then
-   replaces it (`TestSetupChangeSaveUndoAndSecondHome`,
-   `TestAFileInLodgesFolderStopsAChange`).
+   replaces it. A file link is copied as a link with the same target text,
+   even if the target does not exist. A relative target is relative to the
+   link's original location; to restore the link, copy the backup without
+   following it to the original path (on Linux, `cp -PT -- <backup>
+   <original>`). A dry run makes no backup
+   (`TestSetupChangeSaveUndoAndSecondHome`,
+   `TestAFileInLodgesFolderStopsAChange`,
+   `TestSetupReplaceBacksUpALinkAsALink`).
 6. **A Lodge file that was changed by hand stops a change** before the repo
    changes. `Setup` with `ReplaceExisting` copies it, then writes Lodge's
    file. A Lodge file that was deleted is written again without a question
@@ -458,6 +465,11 @@ has them (rule 50). The
    person's that has an edit, and no call but `Setup` with `ReplaceExisting`
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
+   `Status` also lists an existing startup file in `NotLoaded` if the only
+   matches for Lodge's entry are on comment lines, even after the comment
+   was saved. It skips lines starting with `#` after whitespace (also `;`
+   for Git); it does not run Bash. Apply does not insert an entry to repair
+   this difference (`TestStatusNamesACommentedOutBashEntry`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
    `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
    when it puts the changes of two computers together, and none otherwise.
@@ -650,11 +662,14 @@ has them (rule 50). The
     else.** It refuses, and changes nothing: a path outside the home
     directory; a file that Lodge writes; a path in the setup repo, in
     `~/.config/chezmoi`, or in Lodge's lock and backup directories; a
-    folder; a link; a file that is not a regular file; a file of more than
-    1 MiB; a name with a control character; and a file in `~/.ssh` that
+    folder; a link; a file below a linked folder; a file that is not a
+    regular file; a file of more than 1 MiB; a name with a control
+    character; and a file in `~/.ssh` that
     someone else can read, unless its name ends in `.pub`, because rule 31
     would make it writable by its group under umask 0002
-    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`).
+    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`). A linked parent is
+    refused before taking the lock, with the same refusal in a dry run
+    (`TestAddFileRefusesAFileBelowALink`).
 31. **chezmoi sets the permissions of a file in the setup.** A file that
     only its owner can read keeps that. Any other file gets the permissions
     that the umask leaves, on every computer: a file of mode 0644 becomes

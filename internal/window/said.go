@@ -38,6 +38,8 @@ func subjects(changes []lodge.Change) string {
 
 func applySaid(res *lodge.Result) string {
 	switch {
+	case len(res.NotLoaded) > 0:
+		return fmt.Sprintf("Lodge's startup entries are inactive in %s.", inHomeList(res.NotLoaded))
 	case res.DryRun && (len(res.Unsaved) > 0 || len(res.Missing) > 0):
 		return "This computer would still differ from your setup."
 	case len(res.NotInstalled) > 0 || len(res.Unsaved) > 0 || len(res.Missing) > 0:

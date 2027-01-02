@@ -144,6 +144,50 @@ func TestAFileInLodgesFolderStopsAChange(t *testing.T) {
 	h.mustBeClean()
 }
 
+func TestSetupReplaceBacksUpALinkAsALink(t *testing.T) {
+	for _, target := range []string{"hand-managed", "missing"} {
+		t.Run(target, func(t *testing.T) {
+			ctx := t.Context()
+			from := setUp(t)
+			from.write(".aliasrc", "# from the setup\n")
+			mustAddFile(t, from, ".aliasrc")
+			h := newHome(t)
+			h.write("hand-managed", "# mine\n")
+			if err := os.Symlink(target, h.path(".aliasrc")); err != nil {
+				t.Fatal(err)
+			}
+			opts := lodge.SetupOptions{From: from.source, ReplaceExisting: true}
+			before := fullHome(t, h.dir, nil)
+			if res, err := h.dry().Setup(ctx, opts); err != nil || !res.DryRun || len(res.Backups) != 0 {
+				t.Fatalf("dry run of Setup: %+v, %v", res, err)
+			}
+			if fullHome(t, h.dir, nil) != before {
+				t.Fatal("dry run changed the home")
+			}
+			res, err := h.Setup(ctx, opts)
+			if err != nil || len(res.Backups) != 1 || res.Backups[0].Path != ".aliasrc" {
+				t.Fatalf("Setup with ReplaceExisting: %+v, %v, want one backup of .aliasrc", res, err)
+			}
+			copy := res.Backups[0].Copy
+			if got, err := os.Readlink(copy); err != nil || got != target {
+				t.Fatalf("backup link = %q, %v, want %q", got, err, target)
+			}
+			if got := h.read(".aliasrc"); got != "# from the setup\n" {
+				t.Fatalf("replacement = %q", got)
+			}
+			if got := h.read("hand-managed"); got != "# mine\n" {
+				t.Fatalf("the link's old target file changed to %q", got)
+			}
+			if err := os.Rename(copy, h.path(".aliasrc")); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.Readlink(h.path(".aliasrc")); err != nil || got != target {
+				t.Fatalf("restored link = %q, %v, want %q", got, err, target)
+			}
+		})
+	}
+}
+
 func TestUndoRefusesWhatItCannotReverse(t *testing.T) {
 	ctx := t.Context()
 	h := setUp(t)
@@ -330,6 +374,46 @@ func TestStatusNamesAFileThatNoLongerLoadsLodge(t *testing.T) {
 	}
 	if !slices.Equal(st.NotLoaded, []string{".bashrc"}) || !slices.Equal(st.Unsaved, []string{".bashrc"}) {
 		t.Fatalf("Status = %+v, want .bashrc under NotLoaded and Unsaved", *st)
+	}
+}
+
+func TestStatusNamesACommentedOutBashEntry(t *testing.T) {
+	ctx := t.Context()
+	h := setUp(t)
+	commented := " \t# " + lodge.Entry(".bashrc")
+	h.write(".bashrc", commented)
+	before := fullHome(t, h.dir, nil)
+	for _, c := range []*lodge.Client{h.dry(), h.Client} {
+		st, err := c.Status(ctx)
+		if err != nil || st.Clean() || !slices.Equal(st.NotLoaded, []string{".bashrc"}) {
+			t.Errorf("Status: %+v, %v, want only .bashrc under NotLoaded", st, err)
+		}
+	}
+	if fullHome(t, h.dir, nil) != before {
+		t.Fatal("Status changed the home or the setup repo")
+	}
+	for _, saved := range []bool{false, true} {
+		if saved {
+			if _, err := h.Save(ctx); err != nil {
+				t.Fatalf("Save the comment: %v", err)
+			}
+			if st, err := h.Status(ctx); err != nil || st.Clean() || len(st.Unsaved) != 0 || !slices.Equal(st.NotLoaded, []string{".bashrc"}) {
+				t.Fatalf("Status after Save: %+v, %v, want only .bashrc under NotLoaded and no unsaved edits", st, err)
+			}
+		}
+		for _, c := range []*lodge.Client{h.dry(), h.Client} {
+			res, err := c.Apply(ctx)
+			if err != nil || !slices.Equal(res.NotLoaded, []string{".bashrc"}) {
+				t.Fatalf("Apply: %+v, %v, want .bashrc still inactive", res, err)
+			}
+		}
+		if got := h.read(".bashrc"); got != commented {
+			t.Fatalf("Apply changed .bashrc to %q", got)
+		}
+	}
+	h.appendTo(".bashrc", lodge.Entry(".bashrc"))
+	if st, err := h.Status(ctx); err != nil || len(st.NotLoaded) != 0 {
+		t.Fatalf("Status with a second, active entry: %+v, %v", st, err)
 	}
 }
 

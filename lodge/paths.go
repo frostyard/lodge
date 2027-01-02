@@ -30,6 +30,26 @@ type targetPath struct {
 	dir  bool
 }
 
+// linkedParent finds the first linked parent of rel below root, without
+// following it. The home directory itself can be reached by a link.
+func linkedParent(root, rel string) (string, error) {
+	parts := strings.Split(rel, "/")
+	for i := range parts[:len(parts)-1] {
+		parent := strings.Join(parts[:i+1], "/")
+		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(parent)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return parent, nil
+		}
+	}
+	return "", nil
+}
+
 // checkTarget checks parents before looking at the leaf, so a file or
 // symlink in place of a directory is reported there, not on a child.
 func (c *Client) checkTarget(t targetPath) (fs.FileInfo, error) {

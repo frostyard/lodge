@@ -96,6 +96,10 @@ Before a new setup takes its lock, it checks that both paths are missing or
 regular files it can read and write. A link or other unusable path stops the
 setup without changing the home, also in a dry run ([setup repo spec](../specs/setup-repo.md#rules), rule 2).
 
+`Status` reports commented-out Lodge startup entries as inactive; apply
+never inserts a line to repair an inactive entry ([setup repo
+spec](../specs/setup-repo.md#rules), rule 7).
+
 A new repo or clone takes shape in a fresh directory beside the source.
 Lodge renames it into place after the first commit or after checking the
 clone for `.lodge.toml`, and only after checking the staged repo's targets
@@ -430,7 +434,8 @@ and a switch in `.lodge.toml`.
    Lodge stops before it starts.
 2. **Never overwrite silently.** A home file in the way stays as it was
    unless the person allows replacement. Lodge copies each such file to
-   `~/.local/share/lodge/backups/` first. Later: for a Lodge file that was
+   `~/.local/share/lodge/backups/` first, keeping a file link as a link
+   with its original target. Later: for a Lodge file that was
    edited by hand, offer to move the edit into the person's own file.
    If a Git-ignored personal path is in the way of a setup repo write or
    removal, Lodge asks the person to move it out of the repo. The check
@@ -439,7 +444,9 @@ and a switch in `.lodge.toml`.
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
-   Move the blocking path and try again; `--replace` is only for files.
+   Move the blocking path and try again; `--replace` does not override
+   the folder refusal. `AddFile` refuses a path below a linked folder
+   before taking the lock ([setup repo spec](../specs/setup-repo.md#rules), rule 30).
    Of the directories already present, Lodge passes only its own
    `~/.config/lodge` to chezmoi to repair its permissions. See
    [ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md).

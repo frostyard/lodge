@@ -215,6 +215,8 @@ func setupHeadline(res *sdk.Result, had bool, from, source string) string {
 
 func applyHeadline(res *sdk.Result) string {
 	switch {
+	case len(res.NotLoaded) > 0:
+		return fmt.Sprintf("Lodge's startup entries are inactive in %s.", inHomeList(res.NotLoaded))
 	case res.DryRun && (len(res.Unsaved) > 0 || len(res.Missing) > 0):
 		return "This computer would still differ from your setup."
 	case len(res.NotInstalled) > 0 || len(res.Unsaved) > 0 || len(res.Missing) > 0:
@@ -519,14 +521,14 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		fmt.Sprintf("`lodge apply` installs %s.", itOrThem(len(st.NotInstalled))))
 	var notLoaded []string
 	for _, rel := range st.NotLoaded {
-		item := inHome(rel) + " needs this at its top:"
+		item := inHome(rel) + " entry:"
 		for line := range strings.Lines(sdk.Entry(rel)) {
 			item += "\n      " + strings.TrimRight(line, "\n")
 		}
 		notLoaded = append(notLoaded, item)
 	}
-	section("These files no longer load Lodge's part, so its tools are off there:", notLoaded,
-		"Put the lines back, then run `lodge save`.")
+	section("These Lodge startup entries are inactive:", notLoaded,
+		"To turn them on, put the entries back, then run `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
 		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
 	section("These paths in your setup repo differ from what Lodge generates:", st.Outdated,

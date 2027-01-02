@@ -205,6 +205,7 @@ func (c *Client) isManaged(ctx context.Context, rel string) (bool, error) {
 // to the home directory.
 //
 // It keeps a regular file of at most 1 MiB in the home directory. It
+// refuses a link or a path below a linked folder before adding the file. It
 // returns a *SecretFileError, and changes nothing, for a file that usually
 // holds a secret and for one in which chezmoi's scan finds a secret;
 // Options.SkipSecretScan lets a file past the scan, not past its name. It
@@ -217,6 +218,11 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 	rel, err := c.homePath(path)
 	if err != nil {
 		return nil, err
+	}
+	if parent, err := linkedParent(c.home, rel); err != nil {
+		return nil, err
+	} else if parent != "" {
+		return nil, fmt.Errorf("~/%s is a link: name the file without going through a linked folder", parent)
 	}
 	unlock, _, err := c.begin(ctx)
 	if err != nil {
