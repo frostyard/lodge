@@ -36,12 +36,11 @@ func TestEveryCatalogEntryIsValid(t *testing.T) {
 			mustParse(t, "bash", "catalog/"+tool.Name+".bash", tool.Shell)
 		}
 	}
-	// A new entry goes into this list, and into the design's table of what
-	// was observed in a real Bash.
+	// A new entry goes into this list and the design's catalog table.
 	want := []string{
 		"atuin", "bat", "btop", "direnv", "dust", "dysk", "eza", "fd", "fzf", "gh", "git-delta", "glab", "go",
-		"jq", "just", "lazygit", "node", "python", "ripgrep", "shellcheck", "shfmt", "starship", "tealdeer",
-		"tmux", "yq", "zoxide",
+		"jq", "just", "lazygit", "micro", "node", "python", "ripgrep", "sd", "shellcheck", "shfmt", "starship", "tealdeer",
+		"tmux", "xh", "yq", "zoxide",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("the catalog holds %v, want %v", names, want)

@@ -53,7 +53,7 @@ func TestAPersonStartsWithTheStarter(t *testing.T) {
 	before := p.snapshot()
 	stdout, _ := p.ok("catalog")
 	mustSay(t, "the catalog without a setup", stdout,
-		"Lodge's catalog has 26 tools. You have no setup yet.\n",
+		"Lodge's catalog has 29 tools. You have no setup yet.\n",
 		"\nShell\n    atuin ", "\nFiles and text\n    bat ", "\nGit\n    gh ", "\nSystem and scripts\n    btop ", "\nLanguages\n    go ",
 		"starter, binds Ctrl+R, Ctrl+T and Alt+C\n", "starter, a settings file\n", "starter, Git settings\n", "from mise\n",
 		"`lodge setup --starter` starts a setup with the 10 tools marked starter and Lodge's Git settings.\n")

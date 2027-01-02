@@ -18,9 +18,9 @@ func TestTheCatalogsGroupsAndStarterAreTheOnesTheDocsState(t *testing.T) {
 	want := map[string][2][]string{
 		// group: the starter tools, then the others.
 		"shell":     {{"atuin", "fzf", "starship", "zoxide"}, {"direnv", "tmux"}},
-		"files":     {{"bat", "eza", "fd", "ripgrep"}, {"jq", "tealdeer", "yq"}},
+		"files":     {{"bat", "eza", "fd", "ripgrep"}, {"jq", "micro", "sd", "tealdeer", "yq"}},
 		"git":       {{"gh", "git-delta"}, {"glab", "lazygit"}},
-		"system":    {nil, {"btop", "dust", "dysk", "just", "shellcheck", "shfmt"}},
+		"system":    {nil, {"btop", "dust", "dysk", "just", "shellcheck", "shfmt", "xh"}},
 		"languages": {nil, {"go", "node", "python"}},
 	}
 	var ids []string

@@ -118,11 +118,15 @@ var network = []string{"GIT_TERMINAL_PROMPT=0"}
 // and writes its own files again from them. It returns a *DivergedError
 // when both changed the same choice or the same lines in two ways.
 //
-// Sync returns ErrUnsaved when a file of the person's has edits that are
-// not saved, and a *SecretFileError when a file it would send holds a
-// secret. A dry run can look at incoming files in a temporary checkout,
-// but does not bring their commits into the setup repo.
+// Sync returns ErrUnsaved for edits that are not saved, SecretFileError
+// for a secret in a present home file, and HistorySecretError for one in
+// an outgoing blob. A dry run can read incoming commits in a temporary
+// checkout without bringing them into the setup repo.
 func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
+	// Read the history Git would send, not local replacement objects.
+	original := *c
+	original.env = append(slices.Clone(c.env), "GIT_NO_REPLACE_OBJECTS=1")
+	c = &original
 	unlock, f, err := c.begin(ctx)
 	if err != nil {
 		return nil, err
@@ -144,13 +148,21 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	remote, add, err := c.remote(ctx, opts.To)
+	address, add, err := c.remote(ctx, opts.To)
 	if err != nil {
 		return nil, err
 	}
+	remote, err := c.pushDestination(ctx, address, add)
+	if err != nil {
+		return nil, err
+	}
+	from := remote
+	if !add && remote == address {
+		from = remoteName
+	}
 	theirs := "refs/remotes/" + remoteName + "/" + branch
 
-	there, others, err := c.remoteHead(ctx, remote, branch)
+	there, others, err := c.remoteHead(ctx, from, branch)
 	if err != nil {
 		return nil, fmt.Errorf("ask %s for its last change: %w", remote, err)
 	}
@@ -159,57 +171,60 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		return nil, fmt.Errorf("the repo at %s holds something other than this setup: it has no branch %s, and it has %s",
 			remote, branch, strings.Join(others, ", "))
 	}
-	// The remote's answer takes precedence over a stale tracking ref.
-	// With no branch there, a push sends the whole setup again.
-	var unsent []Change
-	switch {
-	case there == "":
-		unsent, err = c.changes(ctx, "HEAD")
-	case c.hasCommit(ctx, there):
-		unsent, err = c.changes(ctx, there+"..HEAD")
-	default:
-		unsent, err = c.unsent(ctx, theirs)
-	}
-	if err != nil {
-		return nil, err
-	}
 	// Look at incoming targets outside the home before either a dry run
 	// or a real sync can accept a folder in their way.
 	var incoming *Client
-	if there != "" && !c.isAncestor(ctx, there) {
+	var objects []string
+	aheadOrEqual := there != "" && c.isAncestor(ctx, there)
+	if there != "" && !aheadOrEqual {
 		look, clean, err := c.scratchSource()
 		if err != nil {
 			return nil, err
 		}
 		defer clean()
-		from := remoteName
-		if add {
-			from = remote
-		}
 		if err := c.incomingSource(ctx, from, there, look); err != nil {
 			return nil, fmt.Errorf("fetch the changes from %s: %w", remote, err)
 		}
 		incoming = look
+		// Walk from the setup repo, not the checkout, to respect the
+		// setup repo's shallow boundaries while reading fetched objects.
+		objects = []string{"GIT_OBJECT_DIRECTORY=" + incoming.objectStore()}
 		if _, _, _, err := look.sourceTargets(ctx); err != nil {
 			return nil, err
 		}
 		if err := c.checkIgnoredIncoming(ctx, look, cat, there); err != nil {
 			return nil, err
 		}
+		if _, err := c.gitSource(ctx, objects, "merge-base", "HEAD", there); err != nil && !c.dryRun {
+			return nil, fmt.Errorf("the repo at %s holds something other than this setup", remote)
+		}
+	}
+	// Never use a tracking ref to decide what the destination has.
+	outgoing := "HEAD"
+	if there != "" {
+		outgoing = there + "..HEAD"
+	}
+	unsent, err := c.changesWith(ctx, objects, outgoing)
+	if err != nil {
+		return nil, err
 	}
 	if len(unsent) > 0 {
 		if err := c.scan(ctx, present(f)...); err != nil {
+			return nil, err
+		}
+		if err := c.scanOutgoing(ctx, objects, outgoing, HistorySecretError{RemoteTip: there, ContainsTip: aheadOrEqual, Branch: branch}); err != nil {
 			return nil, err
 		}
 	}
 	rep := &SyncReport{Remote: remote, Branch: branch, First: there == "", Restored: there == "" && c.hasCommit(ctx, theirs)}
 	res := &Result{Sync: rep, DryRun: c.dryRun}
 	if c.dryRun {
-		return res, c.previewSync(ctx, there, unsent, rep)
+		rep.Behind, rep.Sent = there != "" && !aheadOrEqual, unsent
+		return res, nil
 	}
 
 	if add {
-		if _, err := c.gitSource(ctx, nil, "remote", "add", "--", remoteName, remote); err != nil {
+		if _, err := c.gitSource(ctx, nil, "remote", "add", "--", remoteName, address); err != nil {
 			return nil, err
 		}
 	}
@@ -223,7 +238,7 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		return errors.Join(cause, err)
 	}
 	if !rep.First {
-		fetchFrom := remoteName
+		fetchFrom := from
 		if incoming != nil {
 			// Integrate the same snapshot we just checked, not a different
 			// one if the branch moved while we were looking.
@@ -252,11 +267,11 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	if len(unsent) == 0 {
 		return res, nil
 	}
-	args := []string{"push", "--quiet"}
+	args := []string{"push", "--quiet", "--no-follow-tags", "--recurse-submodules=no"}
 	if rep.First {
 		args = append(args, "--set-upstream")
 	}
-	if _, err := c.gitSource(ctx, network, append(args, remoteName, "HEAD:refs/heads/"+branch)...); err != nil {
+	if _, err := c.gitSource(ctx, network, append(args, "--", remoteName, "HEAD:refs/heads/"+branch)...); err != nil {
 		if rep.First {
 			// Nothing says that the address is right.
 			err = forget(err)
@@ -281,7 +296,7 @@ func (c *Client) incomingSource(ctx context.Context, from, commit string, look *
 	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--template=", "--object-format="+strings.TrimSpace(format), "--", look.source); err != nil {
 		return err
 	}
-	store := filepath.Join(look.source, ".git", "objects")
+	store := look.objectStore()
 	// Both fetch and checkout can read existing objects from the setup.
 	if err := os.WriteFile(filepath.Join(store, "info", "alternates"), []byte(objects), 0o600); err != nil {
 		return err
@@ -295,6 +310,10 @@ func (c *Client) incomingSource(ctx context.Context, from, commit string, look *
 	}
 	_, err = look.gitSource(ctx, nil, "checkout", "--quiet", "--detach", commit, "--")
 	return err
+}
+
+func (c *Client) objectStore() string {
+	return filepath.Join(c.source, ".git", "objects")
 }
 
 func (c *Client) isAncestor(ctx context.Context, commit string) bool {
@@ -388,6 +407,9 @@ func (c *Client) combine(ctx context.Context, cat catalog, merged Choices, their
 	if _, err := c.gitSource(ctx, nil, "add", "-A"); err != nil {
 		return abort(err)
 	}
+	if err := c.scanMerge(ctx, theirs); err != nil {
+		return abort(err)
+	}
 	// `git commit` ends the merge, also when the merged files are the ones
 	// this computer had.
 	if _, err := c.gitSource(ctx, env, "-c", "commit.gpgsign=false",
@@ -419,29 +441,6 @@ func (c *Client) targetOf(ctx context.Context, src string) string {
 	return rel
 }
 
-// previewSync fills rep with what Sync would do, from the last commit
-// there that the other repo reports, and changes nothing.
-func (c *Client) previewSync(ctx context.Context, there string, unsent []Change, rep *SyncReport) error {
-	head, err := c.gitSource(ctx, nil, "rev-parse", "HEAD")
-	if err != nil {
-		return err
-	}
-	switch {
-	case there == "":
-		rep.Sent = unsent
-		return nil
-	case there == strings.TrimSpace(head):
-		return nil
-	}
-	if c.isAncestor(ctx, there) {
-		rep.Sent, err = c.changes(ctx, there+"..HEAD")
-		return err
-	}
-	// The other repo's last commit is not part of the history here.
-	rep.Behind, rep.Sent = true, unsent
-	return nil
-}
-
 // branch returns the branch that the setup repo is on.
 func (c *Client) branch(ctx context.Context) (string, error) {
 	out, err := c.gitSource(ctx, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
@@ -451,10 +450,14 @@ func (c *Client) branch(ctx context.Context) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// remoteAddress returns the address of the Git repo that the setup syncs
-// with, or "" when it has none.
-func (c *Client) remoteAddress(ctx context.Context) string {
-	out, err := c.gitSource(ctx, nil, "remote", "get-url", remoteName)
+// remoteAddress returns origin's first read or push address, or "" when
+// it has none. Only Sync needs to check that a push has one destination.
+func (c *Client) remoteAddress(ctx context.Context, push bool) string {
+	args := []string{"remote", "get-url"}
+	if push {
+		args = append(args, "--push")
+	}
+	out, err := c.gitSource(ctx, nil, append(args, remoteName)...)
 	if err != nil {
 		return ""
 	}
@@ -464,7 +467,7 @@ func (c *Client) remoteAddress(ctx context.Context) string {
 // remote returns the address that Sync works with, and whether the setup
 // repo has to learn it first.
 func (c *Client) remote(ctx context.Context, to string) (address string, add bool, err error) {
-	have := c.remoteAddress(ctx)
+	have := c.remoteAddress(ctx, false)
 	switch {
 	case to == "" && have == "":
 		return "", false, ErrNoRemote
@@ -483,6 +486,45 @@ func (c *Client) remote(ctx context.Context, to string) (address string, add boo
 		return "", false, fmt.Errorf("%q is not the address of a Git repo: give a URL, or the full path of a repo on this computer", to)
 	}
 	return to, true, nil
+}
+
+// pushDestination resolves the one URL Git will use for a push to origin.
+// For --to, show the proposed config without writing it to the setup repo.
+func (c *Client) pushDestination(ctx context.Context, address string, add bool) (string, error) {
+	var urls []string
+	if add {
+		out, err := c.gitSource(ctx, []string{"LC_ALL=C"}, "-c", "remote.origin.url="+address, "remote", "-v")
+		if err != nil {
+			return "", err
+		}
+		for line := range strings.Lines(out) {
+			if url, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "origin\t"); ok {
+				if url, ok := strings.CutSuffix(url, " (push)"); ok {
+					urls = append(urls, url)
+				}
+			}
+		}
+	} else {
+		out, err := c.gitSource(ctx, nil, "remote", "get-url", "--push", "--all", remoteName)
+		if err != nil {
+			return "", err
+		}
+		urls = strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	}
+	if len(urls) != 1 || urls[0] == "" || hasControl(urls[0]) {
+		return "", errors.New("Sync needs one push address for origin; check the setup repo's Git remote settings")
+	}
+	// A literal URL given to ls-remote or fetch can be rewritten again or
+	// be interpreted as a named remote. Do not inspect a different repo.
+	url := urls[0]
+	resolved, err := c.gitSource(ctx, network, "ls-remote", "--get-url", "--", url)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSuffix(resolved, "\n") != url {
+		return "", errors.New("Git rewrites origin's push address to a different address when reading it; check the setup repo's Git URL settings")
+	}
+	return url, nil
 }
 
 // remoteHead asks the repo at address for the last commit of branch. It
@@ -524,7 +566,11 @@ func (c *Client) unsent(ctx context.Context, theirs string) ([]Change, error) {
 
 // changes lists the commits of the range, oldest first.
 func (c *Client) changes(ctx context.Context, revisions string) ([]Change, error) {
-	out, err := c.gitSource(ctx, nil, "log", "--reverse", "--format=%H%x00%s", revisions, "--")
+	return c.changesWith(ctx, nil, revisions)
+}
+
+func (c *Client) changesWith(ctx context.Context, env []string, revisions string) ([]Change, error) {
+	out, err := c.gitSource(ctx, env, "log", "--reverse", "--format=%H%x00%s", revisions, "--")
 	if err != nil {
 		return nil, err
 	}

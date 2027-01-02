@@ -1,4 +1,4 @@
-# 0025 — Seed personal Bash files with the starter
+# 0027 — Seed personal Bash files with the starter
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
