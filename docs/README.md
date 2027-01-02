@@ -40,6 +40,7 @@ Docs are split by the question they answer:
 - [0025 — Scan unsent setup history before pushing](adr/0025-scan-unsent-setup-history.md)
 - [0026 — Plan Zsh and the macOS command](adr/0026-plan-zsh-and-the-macos-command.md)
 - [0027 — Seed personal Bash files with the starter](adr/0027-seed-personal-bash-files-with-the-starter.md)
+- [0028 — Ask before loading personal Bash files](adr/0028-ask-before-loading-personal-bash-files.md)
 - [0029 — Guide from the setup](adr/0029-guide-from-the-setup.md)
 
 ### Org-wide decisions

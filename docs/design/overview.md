@@ -79,7 +79,7 @@ lodge window ──┘        │             └─► install script ─► br
   .lodge.toml                         your choices         Lodge writes
   dot_bashrc                          ~/.bashrc            yours
   dot_gitconfig                       ~/.gitconfig         yours
-  dot_config/lodge-user/bash/         personal Bash files  yours (new starter)
+  dot_config/lodge-user/bash/         personal Bash files  yours
   dot_config/exact_lodge/             ~/.config/lodge/     Lodge writes
     shell.bash
     gitconfig
@@ -251,6 +251,14 @@ It is a way to start, not a state: the setup holds plain choices, and
 nothing records where they came from. `lodge setup` without the flag still
 starts with the tools it is given. The window offers the same set: its
 switch for the starter tools starts on.
+
+**Bash additions on an existing setup.** The command and Home show the
+block before asking. Yes seeds unused places and appends the shown block at
+the end of `~/.bashrc`; no writes nothing. This is separate from Apply, and
+the files and lines stay local unless kept and saved
+([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md);
+[setup repo spec](../specs/setup-repo.md#rules), rule 75;
+[roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)).
 
 **The guide.** `lodge guide` reads the setup’s choices and offers a first
 thing to try with each catalog tool available on the path. Ask for a tool

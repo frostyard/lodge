@@ -114,6 +114,9 @@ func TestADryRunChangesNothing(t *testing.T) {
 			t.Fatalf("Setup: Unsaved = %q, want .bashrc", res.Unsaved)
 		}
 
+		res, err = dry.AddBashAdditions(ctx, bashOffer(t, h))
+		mustBeDry(t, "AddBashAdditions", res, err, "", ".bashrc", aliasesBash, envBash, functionsBash)
+
 		// A dry run refuses what the real call refuses.
 		if _, err := dry.Undo(ctx); !errors.Is(err, lodge.ErrCannotUndo) {
 			t.Fatalf("Undo of a setup without a change: %v, want ErrCannotUndo", err)

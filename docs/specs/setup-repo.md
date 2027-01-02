@@ -30,7 +30,7 @@ use another directory (rule 19).
 | --- | --- | --- | --- |
 | `.lodge.toml` | none | Lodge | The person's choices |
 | `dot_bashrc` | `~/.bashrc` | the person | Their Bash setup, with Lodge's entry for `shell.bash` |
-| `dot_config/lodge-user/bash/{env,functions,aliases}.bash` | `~/.config/lodge-user/bash/{env,functions,aliases}.bash` | the person | Bash additions; the starter seeds only unused paths (rule 58) |
+| `dot_config/lodge-user/bash/{env,functions,aliases}.bash` | `~/.config/lodge-user/bash/{env,functions,aliases}.bash` | the person | Bash additions (rules 58 and 75) |
 | `dot_gitconfig` | `~/.gitconfig` | the person | Their Git settings, with Lodge's `[include]` entry |
 | `dot_config/exact_lodge/shell.bash` | `~/.config/lodge/shell.bash` | Lodge | Shell setup of the chosen tools |
 | `dot_config/exact_lodge/gitconfig` | `~/.config/lodge/gitconfig` | Lodge | Git settings: who the person is, the two sets and the tools' settings |
@@ -183,11 +183,14 @@ The two entries in the person's files are:
 Every call below except `HasSetup`, `Entry`, `KeyName` and `Guide` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
 `RemoveFile`, `SetGit`, `Save`, `Undo`, `UndoAt`, `Apply` and `Sync` then take the lock, unless
-the call is a dry run. `Catalog()` and `Groups()` are functions of the
+the call is a dry run. `AddBashAdditions` takes an existing setup lock, without
+creating one, unless it is a dry run. `Catalog()` and `Groups()` are functions of the
 package: they read the catalog only.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
+| `BashAdditions(ctx)` | Plans the optional Bash files and exact append on an existing setup (rule 75) | none |
+| `AddBashAdditions(ctx, offer)` | Seeds the approved local files and appends the block (rule 75) | none |
 | `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. `Starter` starts it with the starter tools and both Git sets, and seeds personal Bash files (rule 58). Then applies. With a setup: applies it (rule 21). Before it applies a setup that it did not just start, it writes Lodge's files again when this Lodge writes them differently (rule 61). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). On an existing setup, a `Replacement` from `StatusForReplace` makes it refuse if the files listed for approval no longer match. | `Start the setup`, for a new setup; `Write Lodge's files again`, when they differed |
 | `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, a bare Homebrew formula name or a name from the mise registry (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `AddTool(tool, AddOptions)` | Keeps an installed Homebrew formula or a tool requested by mise's own config in `tools`, with that installer, then applies. `With` chooses the installer when both hold the tool. See rules 35 and 36. | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
@@ -205,7 +208,7 @@ package: they read the catalog only.
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `StatusForReplace()` | Like `Status`, with the file states needed to confirm replacing `Missing`, `Edited` and `Existing` (see the [window spec](lodge-window.md#rules)). | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
-| `Guide(name)` | Reads the setup’s guide without running a program (rule 75) | none |
+| `Guide(name)` | Reads the setup’s guide without running a program (rule 76) | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
@@ -1365,8 +1368,8 @@ has them (rule 50). The
     Separately, `AddFile`, `Save` and `Setup` stop if Git would omit a
     required source file from a commit. This also applies to a new source
     name for a saved file, to planned Bash files for a new starter setup
-    (rule 58), and to generated files that `Setup` would restore after
-    cloning. For example, a global `*.bash` rule blocks a new starter setup
+    (rule 58), to local Bash additions (rule 75), and to generated files
+    that `Setup` would restore after cloning. For example, a global `*.bash` rule blocks a new starter setup
     and its dry run before startup files are changed, naming the planned
     Bash files and Lodge's generated `shell.bash`. A change to choices uses the same check; a
     refresh checks only outdated generated files it needs to write, not
@@ -1399,7 +1402,26 @@ has them (rule 50). The
     `TestInactiveStartupEntriesAndMissingMiseAreReportedTogether`,
     `TestNewBashFindsLocalMiseWithoutALogin`).
 
-75. **Give first examples for the tools of this setup**
+75. **An existing setup gets Bash additions only on request and with
+    consent** ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md)).
+    `BashAdditions` offers a block for unused paths from rule 58. It skips
+    files that already exist or that the repo holds, and does not offer
+    another block when a Lodge additions block is already present. It does
+    not plan an append to a linked startup file or through a linked Bash
+    additions directory. `AddBashAdditions` refuses if the startup file or
+    planned paths have changed. It asks Git whether it would omit any of
+    the prospective source paths (rule 73); if so, it writes neither the
+    files nor the block. Otherwise it creates the comment-only files and
+    appends the exact block to `~/.bashrc`. The files and edit stay local;
+    this does not apply the setup or make a commit. The dry run reports
+    the same refusal or lists the files it would write
+    (`TestBashAdditionsAppendOnlyTheShownBlockAndSeedUnusedFiles`,
+    `TestBashAdditionsRefuseAnIgnoreRuleAddedAfterPreview`,
+    `TestBashAdditionsChecksTheSourceNameForAnExistingDirectory`,
+    `TestBashAdditionsRefuseChangedStartupFileOrSlots`,
+    `TestADryRunChangesNothing`).
+
+76. **Give first examples for the tools of this setup**
     ([ADR-0029](../adr/0029-guide-from-the-setup.md),
     [design](../design/overview.md#the-catalog)). `Guide` reads `.lodge.toml`
     and looks for the catalog tool’s executable on the path. Its argument
@@ -1565,7 +1587,8 @@ has them (rule 50). The
   [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md),
   [ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md),
   [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md),
-  [ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)
+  [ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md),
+  [ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)
