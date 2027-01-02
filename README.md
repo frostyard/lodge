@@ -63,7 +63,7 @@ lodge setup --tools starship,fzf,zoxide   # start with these tools
 lodge install htop           # a Homebrew core formula outside the catalog
 lodge git --aliases on --defaults on   # short Git commands and common defaults
 lodge install node --version 22
-lodge status                 # refuses unknown settings
+lodge status                 # see what differs
 lodge add ripgrep            # keep a tool that is installed already
 lodge add ~/.config/starship.toml   # keep a settings file of yours
 lodge guide                  # tool examples

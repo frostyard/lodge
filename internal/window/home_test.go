@@ -190,6 +190,21 @@ func TestHomeGivesUpdateAdviceForAnUnknownSetting(t *testing.T) {
 	}
 }
 
+func TestHomeGivesUpdateAdviceForASetupFromANewerLodge(t *testing.T) {
+	p := newPerson(t)
+	p.setup()
+	const choices = ".local/share/chezmoi/.lodge.toml"
+	for _, tc := range []struct{ contents, detail string }{
+		{"version = 2\ntools = []\n", "version 2"},
+		{"version = 1\ntools = ['future-tool']\n", "future-tool is not in the catalog"},
+		{"version = 1\ntools = ['bat']\n[installer]\nbat = 'nix'\n", `bat = "nix"`},
+	} {
+		p.write(choices, tc.contents)
+		p.look()
+		hasAll(t, p.window(), tc.detail, "Update Snow if a newer Lodge", "check for a typo")
+	}
+}
+
 // TestADryRunSaysSo shows the dry run in the status bar and the console.
 func TestADryRunSaysSo(t *testing.T) {
 	p := newPersonWith(t, Options{DryRun: true})

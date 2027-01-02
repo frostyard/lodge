@@ -31,6 +31,18 @@ func TestParseChoicesRejectsAKeyItDoesNotKnow(t *testing.T) {
 	}
 }
 
+func TestParseChoicesKeepsTypeErrorsWhenTheKeysAreKnown(t *testing.T) {
+	for _, data := range []string{
+		"version = 1\ntools = []\n[Git]\nDefaults = 'all'\n",
+		"version = 1\ntools = ['bat']\n[installer]\nbat = true\n",
+	} {
+		_, err := parseChoices([]byte(data))
+		if err == nil || errors.Is(err, ErrUnsupportedChoices) {
+			t.Errorf("parseChoices: %v; want a type error without update advice", err)
+		}
+	}
+}
+
 func TestChoicesAreTheSameAfterWritingAndReading(t *testing.T) {
 	want := Choices{
 		Version:   choicesVersion,

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -54,6 +55,15 @@ type GitChoices struct {
 // names, such as "python@3.13", and the short names of mise's registry.
 var toolName = regexp.MustCompile(`^[a-z0-9][a-z0-9._+@-]*$`)
 
+// ErrUnsupportedChoices marks errors in .lodge.toml that may be due to a
+// newer Lodge: unrecognized keys, a higher version, an unknown catalog tool
+// without an installer, or an unrecognized installer.
+var ErrUnsupportedChoices = errors.New("unsupported setup choices")
+
+type unsupportedChoiceError struct{ error }
+
+func (unsupportedChoiceError) Unwrap() error { return ErrUnsupportedChoices }
+
 // UnknownSettingError names the keys in .lodge.toml that this Lodge does not read.
 type UnknownSettingError struct {
 	Keys []string
@@ -65,6 +75,8 @@ func (e *UnknownSettingError) Error() string {
 	}
 	return fmt.Sprintf("This Lodge does not recognize these settings in %s: %s.", choicesFile, strings.Join(e.Keys, ", "))
 }
+
+func (*UnknownSettingError) Unwrap() error { return ErrUnsupportedChoices }
 
 // parseChoices reads a .lodge.toml. A key this Lodge does not know is an
 // error: writing the file back would drop it.
@@ -83,9 +95,40 @@ func parseChoices(data []byte) (Choices, error) {
 			}
 			return Choices{}, unknown
 		}
+		// The strict decoder stops at a type error before reporting unknown
+		// keys. Check the keys independently when the TOML can still be read.
+		var raw map[string]any
+		if toml.Unmarshal(data, &raw) == nil {
+			keys := unknownChoiceKeys(raw, reflect.TypeFor[Choices](), "")
+			if len(keys) != 0 {
+				return Choices{}, &UnknownSettingError{Keys: keys}
+			}
+		}
 		return c, fmt.Errorf("read %s: %w", choicesFile, err)
 	}
 	return c, nil
+}
+
+func unknownChoiceKeys(table map[string]any, schema reflect.Type, prefix string) []string {
+	fields := make(map[string]reflect.Type, schema.NumField())
+	for i := range schema.NumField() {
+		f := schema.Field(i)
+		fields[strings.ToLower(f.Tag.Get("toml"))] = f.Type
+	}
+	var keys []string
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		field := fields[strings.ToLower(key)]
+		path := prefix + tomlKey(key)
+		if field == nil {
+			keys = append(keys, path)
+		} else if field.Kind() == reflect.Struct {
+			// Fixed tables such as [git] have known keys; map fields such
+			// as [installer] take tool names, not fixed keys.
+			child, _ := table[key].(map[string]any)
+			keys = append(keys, unknownChoiceKeys(child, field, path+".")...)
+		}
+	}
+	return keys
 }
 
 // decodeStrict reads TOML into v, and fails on a key that v has no field for.
@@ -98,7 +141,11 @@ func decodeStrict(data []byte, v any) error {
 // validate checks c against the catalog and puts Tools in order.
 func (c *Choices) validate(cat catalog) error {
 	if c.Version != choicesVersion {
-		return fmt.Errorf("%s has version %d; this Lodge reads version %d", choicesFile, c.Version, choicesVersion)
+		err := fmt.Errorf("%s has version %d; this Lodge reads version %d", choicesFile, c.Version, choicesVersion)
+		if c.Version > choicesVersion {
+			return unsupportedChoiceError{err}
+		}
+		return err
 	}
 	slices.Sort(c.Tools)
 	for i, name := range c.Tools {
@@ -109,7 +156,7 @@ func (c *Choices) validate(cat catalog) error {
 			return fmt.Errorf("%s lists %s twice", choicesFile, name)
 		}
 		if _, ok := cat[name]; !ok && c.Installer[name] == "" {
-			return fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)
+			return unsupportedChoiceError{fmt.Errorf("%s is not in the catalog, and [installer] does not say who installs it", name)}
 		}
 	}
 	for name, installer := range c.Installer {
@@ -117,7 +164,7 @@ func (c *Choices) validate(cat catalog) error {
 			return fmt.Errorf("[installer] names %s, which is not in tools", name)
 		}
 		if installer != Brew && installer != Mise {
-			return fmt.Errorf("[installer] %s = %q: the installer is %q or %q", name, installer, Brew, Mise)
+			return unsupportedChoiceError{fmt.Errorf("[installer] %s = %q: the installer is %q or %q", name, installer, Brew, Mise)}
 		}
 	}
 	for name, version := range c.Versions {

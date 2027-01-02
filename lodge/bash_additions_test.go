@@ -47,6 +47,22 @@ func TestBashAdditionsAppendOnlyTheShownBlockAndSeedUnusedFiles(t *testing.T) {
 	}
 }
 
+func TestBashAdditionsRefuseAnUnknownKeyAddedAfterPreview(t *testing.T) {
+	h := setUp(t)
+	offer := bashOffer(t, h)
+	h.appendTo(".local/share/chezmoi/.lodge.toml", "future = 1\n")
+	before := h.everything()
+	for _, c := range []*lodge.Client{h.Client, h.dry()} {
+		var unknown *lodge.UnknownSettingError
+		if _, err := c.AddBashAdditions(t.Context(), offer); !errors.As(err, &unknown) || !strings.Contains(err.Error(), "future") {
+			t.Fatalf("got %v, want an unknown setting error naming future", err)
+		}
+		if h.everything() != before {
+			t.Fatal("the refusal changed the home or setup repo")
+		}
+	}
+}
+
 func TestBashAdditionsRefuseAnIgnoreRuleAddedAfterPreview(t *testing.T) {
 	h := setUp(t)
 	offer := bashOffer(t, h)

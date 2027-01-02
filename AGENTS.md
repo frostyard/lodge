@@ -332,8 +332,9 @@ design doc as intent.
   `lodgeOwned`
   ([ADR-0027](docs/adr/0027-seed-personal-bash-files-with-the-starter.md)).
   For existing setups, only a yes to the shown block seeds the unused
-  files and appends the block. Check the source paths against Git ignore
-  rules first; don't apply or commit as part of the offer. A decline
+  files and appends the block. Validate the setup before showing the offer
+  and again before adding the lines. Check the source paths against Git
+  ignore rules first; don't apply or commit as part of the offer. A decline
   writes nothing ([ADR-0028](docs/adr/0028-ask-before-loading-personal-bash-files.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
@@ -472,11 +473,12 @@ design doc as intent.
   `$LODGE_TEST_LOG.asked`.
 - **A reader refuses a key it does not know** (`decodeStrict`), in
   `.lodge.toml` and in a catalog entry: writing the file back would drop
-  the key. For `.lodge.toml`, `UnknownSettingError` names the keys. The
-  command suggests updating Lodge and the window suggests updating Snow,
-  without assuming a newer Lodge wrote the file rather than a person
-  mistyping a key. Refuse changes to a setup with unknown keys, including
-  `Save` (setup repo spec, rule 13).
+  the key. For `.lodge.toml`, `UnknownSettingError` names the keys even
+  if another setting has the wrong type in otherwise readable TOML. Refuse
+  changes to a setup with unknown keys, including `Save` (setup repo spec,
+  rule 13). `ErrUnsupportedChoices` lets both front ends give update or typo
+  advice for these keys, a higher layout version, a tool with no catalog
+  entry or installer, and an unrecognized installer.
 - **Tests under `tests/e2e/` build the real binary** and run it as a
   subprocess. They are part of `go test ./...`, so they stay fast and
   read-only outside their temporary directories. The Sync recovery test
