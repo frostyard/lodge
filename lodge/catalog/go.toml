@@ -4,3 +4,12 @@ package = "go"
 installer = "mise"
 language = true
 group = "languages"
+
+[guide]
+program = "go"
+summary = "Build and test Go programs"
+when = "You are working in a folder with a Go project."
+try = [
+  { input = "go test ./...", does = "Run the tests in this project and its packages." },
+  { input = "go build ./...", does = "Check that the project’s packages build." },
+]

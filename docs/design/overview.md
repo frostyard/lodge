@@ -13,7 +13,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 [window spec](../specs/lodge-window.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2027-01-02:** the engine and 13 commands are built, and the
+**State on 2027-01-02:** the engine and 14 commands are built, and the
 window has its shell and its five pages. The catalog
 has 29 tools. Other Homebrew core formulae and tools from the mise registry
 install without Lodge's settings (see [Architecture](#architecture)). A
@@ -41,7 +41,7 @@ lodge window ──┘        │             └─► install script ─► br
 | --- | --- | --- |
 | `lodge/` | built; 29 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
-| `cmd/lodge/` | built; 13 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
+| `cmd/lodge/` | built; 14 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
 | `internal/window/` | built: the shell and five pages | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
 | `cmd/lodge-window/main.go` | built | The window's entry point: reads `--dry-run`, `--version` and `--help`, then runs `window.Run` |
@@ -135,12 +135,12 @@ defaults = true
 The engine reads every key above, and refuses a key it does not know.
 
 Lodge leaves the person's chezmoi configuration file alone, and refuses to
-work while it has one of six settings that make chezmoi and Lodge disagree:
+use chezmoi while it has one of six settings that make chezmoi and Lodge disagree:
 `git.autoAdd`, `git.autoCommit`, `git.autoPush`, a `mode` other than `file`,
 and a `sourceDir` or `destDir` of its own
 ([ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
 
-Lodge reads no environment variable of its own. The build sets
+The Bash integration passes live guide observations to `lodge guide`. The build sets
 `main.version`, `main.commit`, `main.date` and `main.builtBy` with `-ldflags`
 (see the `Makefile`).
 
@@ -207,11 +207,12 @@ terminal with Lodge's lines, that call stops and names `lodge install <tool>
 ### The catalog
 
 The catalog ships inside Lodge. Each entry is a small file, plus a file of
-shell lines or of Git settings when the tool needs one:
+shell lines or of Git settings when the tool needs one. Each entry has a
+`[guide]` too; the example shows the basic fields:
 
 ```toml
 name = "atuin"
-about = "Search all your shell history"
+about = "Search your shell history"
 package = "atuin"
 installer = "brew"
 group = "shell"
@@ -242,14 +243,22 @@ nothing records where they came from. `lodge setup` without the flag still
 starts with the tools it is given. The window offers the same set: its
 switch for the starter tools starts on.
 
+**The guide.** `lodge guide` reads the setup’s choices and offers a first
+thing to try with each catalog tool available on the path. The running
+Bash supplies key and shell-function observations; without them Lodge
+leaves those hints out. Alt+H opens the guide in Bash’s emacs and vi insert
+modes when the key is free and Lodge is on the path when its lines load.
+See [ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md), the
+[command spec](../specs/lodge-command.md#the-guide-document) and
+[Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium).
+
 `keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
 for Atuin. An entry with shell lines has an
 `order`, and `shell.bash` loads the lines lowest first: mise, then Starship
-(10), fzf (30), direnv (40), Atuin (80) and zoxide (90). The order is what
-gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
-prompt hook last. Atuin loads with `--disable-up-arrow`, so the Up key
-stays Bash's.
+(10), fzf (30), direnv (40), Atuin (80) and zoxide (90). When both bind Ctrl+R, the order gives it to Atuin and
+leaves Ctrl+T with fzf. The order also puts zoxide's prompt hook last.
+Atuin loads with `--disable-up-arrow`, so the Up key stays Bash's.
 
 **A tool's settings file.** An entry can name one file that Lodge writes to
 `~/.config/lodge/` while the tool is in the setup (ADR-0015). Starship has
@@ -322,19 +331,20 @@ does. It runs only when asked, and a dry run starts no shell.
 | --- | --- |
 | `lodge setup [repo]` | Start a new setup, or bring yours to this machine. `--starter` starts with Lodge's starter tools and Git settings |
 | `lodge catalog` | List the catalog's tools by group, and mark the ones of the setup |
+| `lodge guide [tool]` | A first thing to try with each tool in the setup, or examples for one tool |
 | `lodge status` | Show what is different on this computer |
 | `lodge install <tool>` | Choose the installer, save it, install it. `--with` and `--version` override |
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
 | `lodge add <tool or file>` | Keep something that is already here |
 | `lodge save` | Save edits made to the person's own files |
-| `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
+| `lodge check` | Compare the person's shell with what the setup's tools set up, and list their keys and whether Lodge bound Alt+H |
 | `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
 | `lodge undo` | Reverse the newest change if Lodge can undo it |
 | `lodge history` | List the changes of the setup, the newest first, and say whether `lodge undo` reverses the newest |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All thirteen are built; the [command spec](../specs/lodge-command.md) is their
+All fourteen are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
@@ -1016,6 +1026,7 @@ Observed on 2027-01-02 on Debian trixie x86-64, in throwaway homes:
 | The catalog's installer names, key bindings, clash and terminal checks passed | `go test -count=1 -run 'TestCatalogTools\|TestTerminal' ./lodge/` with `LODGE_TEST_REAL_TOOLS=require`, Homebrew at `4c23a85`, mise 2026.12.15, Go 1.27.5 without shims, Bash 5.2.37, the `libvte-2.91-common` 0.84.3-2 startup script, Atuin 18.30.0, direnv 2.38.2, fzf 0.77.0, Starship 1.28.1 and zoxide 0.11.0 |
 | `brew bundle` installed `xh`, `sd` and `micro`; `lodge status` then said the computer matched. Their binaries reported 0.26.4, 1.0.0 and 2.0.15, respectively | `lodge setup --tools xh,sd,micro` with Homebrew at `4c23a85` in a temporary prefix and chezmoi 2.75.1; no install on arm64 or macOS |
 | The three Tools switches added their tools and the window's shell check found no clash | The built window under Xvfb with a stand-in for Homebrew |
+| The guide kept the line and cursor on Alt+H in emacs and vi insert, omitted keys that belonged to the person, and appeared after applying an earlier setup. The catalog checks passed again; the Shell and Git page showed the two keymaps after a check | Real Bash 5.2.37 on a pseudo-terminal and the built window under Xvfb; Homebrew at `08e85c4`, mise 2026.12.15, Go 1.27.5, VTE startup script 0.80.1-1, Atuin 18.30.0, direnv 2.38.2, fzf 0.77.0, Starship 1.28.1, zoxide 0.11.0. Not tested on the owner's home or on another architecture. |
 
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on

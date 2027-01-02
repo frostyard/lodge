@@ -111,7 +111,7 @@ func partNames(parts []string) []string {
 	for i, part := range parts {
 		names[i] = part
 		if part == lodge.OwnLines {
-			names[i] = "Lodge's own lines for brew and mise"
+			names[i] = "Lodge's own shell lines"
 		}
 	}
 	return names
@@ -167,6 +167,7 @@ func clashLine(c lodge.Clash) (name, line string) {
 // says only who binds a key.
 func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 	var rows []frostui.KeyValue
+	guide := frostui.KeyValue{Key: "Alt+H", Value: "Open the terminal guide if the key is free and Bash finds the command when Lodge’s lines load"}
 	if check != nil && check.Report != nil {
 		rep := check.Report
 		for _, k := range rep.Keys {
@@ -181,7 +182,13 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 			}
 			rows = append(rows, frostui.KeyValue{Key: k.Key, Value: who})
 		}
-		return rows
+		switch {
+		case len(rep.GuideKeymaps) > 0:
+			guide.Value = "Open the terminal guide (" + and(rep.GuideKeymaps) + ")"
+		case rep.Compared || rep.NotLoaded:
+			guide.Value = "Not bound by Lodge"
+		}
+		return append(rows, guide)
 	}
 	var keys []string
 	tools := map[string][]string{}
@@ -204,7 +211,7 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 		}
 		rows = append(rows, frostui.KeyValue{Key: key, Value: who})
 	}
-	return rows
+	return append(rows, guide)
 }
 
 // shellPage draws Shell and Git: the person's name and email address for
@@ -304,12 +311,8 @@ func (m *Main) shellPage() {
 
 	frostui.SectionHeader(frostui.SectionHead{Title: "Shell"})
 	frostui.Card().Key("keys").Children(func() {
-		frostui.CardHeader("Keys that your tools bind", "In Bash, each with the tool that has it", nil)
-		if rows := keyRows(m.snap.Catalog, m.check); len(rows) > 0 {
-			frostui.KeyValues(rows)
-		} else {
-			frostui.Muted("No tool of your setup binds a key.")
-		}
+		frostui.CardHeader("Keys in Bash", "The keys for your tools and the terminal guide", nil)
+		frostui.KeyValues(keyRows(m.snap.Catalog, m.check))
 	})
 	frostui.Card().Key("check").Children(func() {
 		frostui.CardHeader("Does your shell have what your tools set up?",

@@ -5,3 +5,14 @@ installer = "brew"
 order = 90
 group = "shell"
 starter = true
+
+[guide]
+program = "zoxide"
+summary = "Jump to the folders you use most"
+when = "You've been to a folder before and don't want to type its path."
+try = [
+  { input = "z proj", does = "Go to the one you use most that matches \"proj\".", needs = "zoxide-z" },
+  { input = "zi", does = "Pick a folder from a list (needs fzf).", needs = "zoxide-zi" },
+  { input = "zoxide query proj", does = "Print the path of a folder you visit that matches “proj”." },
+  { input = "zoxide query --list", does = "List folders zoxide remembers." },
+]

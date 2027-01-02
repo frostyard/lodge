@@ -3,3 +3,12 @@ about = "Find mistakes in shell scripts"
 package = "shellcheck"
 installer = "brew"
 group = "system"
+
+[guide]
+program = "shellcheck"
+summary = "Catch mistakes in shell scripts"
+when = "A Bash script is doing something unexpected, or you want to check it before running it."
+try = [
+  { input = "shellcheck script.sh", does = "Point out likely mistakes in script.sh." },
+  { input = "shellcheck --severity=error script.sh", does = "Show only the most serious problems." },
+]

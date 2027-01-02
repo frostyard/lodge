@@ -3,3 +3,12 @@ about = "Find and replace text"
 package = "sd"
 installer = "brew"
 group = "files"
+
+[guide]
+program = "sd"
+summary = "Find and replace text"
+when = "You want to try a replacement before making it in a file."
+try = [
+  { input = "printf 'old name\\n' | sd old new", does = "Replace “old” with “new” in a line of sample text." },
+  { input = "sd old new < notes.txt", does = "Print the result without changing notes.txt." },
+]

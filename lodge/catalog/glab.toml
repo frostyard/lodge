@@ -3,3 +3,12 @@ about = "Use GitLab from the terminal"
 package = "glab"
 installer = "brew"
 group = "git"
+
+[guide]
+program = "glab"
+summary = "Work with GitLab from the terminal"
+when = "You want to work with merge requests or issues without leaving the terminal."
+try = [
+  { input = "glab mr --help", does = "See what you can do with merge requests." },
+  { input = "glab issue --help", does = "See what you can do with issues." },
+]

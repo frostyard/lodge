@@ -3,3 +3,12 @@ about = "Read and change YAML"
 package = "yq"
 installer = "brew"
 group = "files"
+
+[guide]
+program = "yq"
+summary = "Read and pick out parts of YAML"
+when = "A settings file uses YAML and you want to look at one part of it."
+try = [
+  { input = "yq .name settings.yml", does = "Show the value called “name”." },
+  { input = "yq -o=json settings.yml", does = "Print the YAML as JSON." },
+]

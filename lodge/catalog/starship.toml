@@ -6,3 +6,12 @@ order = 10
 group = "shell"
 starter = true
 settings = "starship.toml"
+
+[guide]
+program = "starship"
+summary = "Show useful details in your prompt"
+when = "You want a reminder of things like your Git branch while you work."
+try = [
+  { input = "starship explain", does = "See what the pieces of your Starship prompt mean." },
+  { input = "starship module git_branch", does = "Show just the branch part in a Git project." },
+]

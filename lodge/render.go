@@ -23,6 +23,9 @@ var installScript string
 //go:embed files/installers.bash
 var installerLines string
 
+//go:embed files/guide.bash
+var guideLines string
+
 // The entries that load Lodge's files from the person's own. Each sits at
 // the top of its file, so every later line of the person's wins (ADR-0004).
 const (
@@ -108,12 +111,12 @@ type shellStep struct {
 const miseStep = "mise"
 
 // OwnLines is the name of the part of shell.bash that belongs to no tool:
-// Lodge's own lines for `brew` and `mise`. It is in ShellReport.Tools, and
+// Lodge's own lines for the guide and the installer guard. It is in ShellReport.Tools, and
 // it is the Tool of what Check finds about those lines.
 const OwnLines = "lodge"
 
-// installerStep returns Lodge's own lines for choices. They know each tool
-// that Lodge installs one way: the catalog's tools, and the tools of the
+// installerStep returns Lodge's own lines for choices. The installer guard
+// knows each tool that Lodge installs one way: the catalog's tools, and the tools of the
 // setup with the installer that the setup has for them.
 func installerStep(choices Choices, cat catalog) shellStep {
 	var brews, mises, kept []string
@@ -144,7 +147,7 @@ func installerStep(choices Choices, cat catalog) shellStep {
 		"@MISE@", strings.Join(mises, " "),
 		"@SETUP@", strings.Join(kept, " "),
 	).Replace(installerLines)
-	return shellStep{name: OwnLines, lines: lines}
+	return shellStep{name: OwnLines, lines: guideLines + "\n" + lines}
 }
 
 // shellSteps returns the parts of shell.bash for choices, in the order

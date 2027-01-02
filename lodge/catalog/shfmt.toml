@@ -3,3 +3,12 @@ about = "Format shell scripts"
 package = "shfmt"
 installer = "brew"
 group = "system"
+
+[guide]
+program = "shfmt"
+summary = "Tidy the layout of shell scripts"
+when = "A shell script is hard to read because the spacing is uneven."
+try = [
+  { input = "shfmt script.sh", does = "Show a tidier version without changing the file." },
+  { input = "shfmt -w script.sh", does = "Put the tidier version back in the file." },
+]

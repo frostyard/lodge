@@ -59,11 +59,21 @@ func TestEveryCatalogEntryIsValid(t *testing.T) {
 	}
 }
 
+const exampleGuide = `
+[guide]
+program = "bat"
+summary = "Read a file"
+when = "You need to read a file."
+try = [{input = "bat notes.txt", does = "Read this file."}, {input = "bat -n notes.txt", does = "Number the lines."}]
+`
+
 func TestReadCatalogRejectsABadEntry(t *testing.T) {
-	const good = "name = \"bat\"\nabout = \"Show a file\"\npackage = \"bat\"\ninstaller = \"brew\"\ngroup = \"files\"\n"
+	const noGuide = "name = \"bat\"\nabout = \"Show a file\"\npackage = \"bat\"\ninstaller = \"brew\"\ngroup = \"files\"\n"
+
+	const good = noGuide + exampleGuide
 	// An entry with a settings file, and the file.
 	const (
-		withSettings = good + "order = 5\nsettings = \"bat.conf\"\n"
+		withSettings = noGuide + "order = 5\nsettings = \"bat.conf\"\n" + exampleGuide
 		pointsAtIt   = "export BAT_CONFIG_PATH=\"$HOME/.config/lodge/bat.conf\"\n"
 		settings     = "# Lodge wrote this file.\n--paging=auto\n"
 	)
@@ -73,6 +83,12 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 	}{
 		"a name that is not the file's name": {
 			map[string]string{"cat.toml": good}, `want the file's name "cat"`},
+		"no guide": {
+			map[string]string{"bat.toml": noGuide}, "guide needs a program",
+		},
+		"only one thing to try": {
+			map[string]string{"bat.toml": strings.Replace(good, `, {input = "bat -n notes.txt", does = "Number the lines."}`, "", 1)}, "guide needs at least two",
+		},
 		"no description": {
 			map[string]string{"bat.toml": strings.Replace(good, "Show a file", "", 1)}, "about is empty"},
 		"no package": {
@@ -82,27 +98,27 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 		"an installer Lodge does not know": {
 			map[string]string{"bat.toml": strings.Replace(good, `"brew"`, `"apt"`, 1)}, `installer is "apt"`},
 		"a language that Homebrew installs": {
-			map[string]string{"bat.toml": good + "language = true\n"}, "a language is installed by mise"},
+			map[string]string{"bat.toml": noGuide + "language = true\n" + exampleGuide}, "a language is installed by mise"},
 		"a version for a tool that Homebrew installs": {
-			map[string]string{"bat.toml": good + "version = \"1\"\n"}, "only a tool that mise installs has a version"},
+			map[string]string{"bat.toml": noGuide + "version = \"1\"\n" + exampleGuide}, "only a tool that mise installs has a version"},
 		"a key Lodge does not know": {
-			map[string]string{"bat.toml": good + "homepage = \"https://example.org\"\n"}, "homepage"},
+			map[string]string{"bat.toml": noGuide + "homepage = \"https://example.org\"\n" + exampleGuide}, "homepage"},
 		"a shell file without an entry": {
 			map[string]string{"bat.toml": good, "fzf.bash": "true\n"}, "fzf.bash has no fzf.toml"},
 		"shell lines without an order": {
 			map[string]string{"bat.toml": good, "bat.bash": "true\n"}, "order is 0, want 1 to 99"},
 		"an order without shell lines": {
-			map[string]string{"bat.toml": good + "order = 5\n"}, "has an order and no bat.bash"},
+			map[string]string{"bat.toml": noGuide + "order = 5\n" + exampleGuide}, "has an order and no bat.bash"},
 		"keys without shell lines": {
-			map[string]string{"bat.toml": good + "keys = [\"Ctrl+R\"]\n"}, "has keys and no bat.bash"},
+			map[string]string{"bat.toml": noGuide + "keys = [\"Ctrl+R\"]\n" + exampleGuide}, "has keys and no bat.bash"},
 		"a key that is not written as a person reads it": {
-			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"\\\\C-r\"]\n", "bat.bash": "true\n"}, "is not a key"},
+			map[string]string{"bat.toml": noGuide + "order = 5\nkeys = [\"\\\\C-r\"]\n" + exampleGuide, "bat.bash": "true\n"}, "is not a key"},
 		"a key in lower case": {
-			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"ctrl+r\"]\n", "bat.bash": "true\n"}, "is not a key"},
+			map[string]string{"bat.toml": noGuide + "order = 5\nkeys = [\"ctrl+r\"]\n" + exampleGuide, "bat.bash": "true\n"}, "is not a key"},
 		"a key without Ctrl or Alt": {
-			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"R\"]\n", "bat.bash": "true\n"}, "is not a key"},
+			map[string]string{"bat.toml": noGuide + "order = 5\nkeys = [\"R\"]\n" + exampleGuide, "bat.bash": "true\n"}, "is not a key"},
 		"a key that is there twice": {
-			map[string]string{"bat.toml": good + "order = 5\nkeys = [\"Ctrl+R\", \"Alt+C\", \"Ctrl+R\"]\n", "bat.bash": "true\n"}, "the key Ctrl+R is there twice"},
+			map[string]string{"bat.toml": noGuide + "order = 5\nkeys = [\"Ctrl+R\", \"Alt+C\", \"Ctrl+R\"]\n" + exampleGuide, "bat.bash": "true\n"}, "the key Ctrl+R is there twice"},
 		"a Git file without an entry": {
 			map[string]string{"bat.toml": good, "fzf.gitconfig": "[core]\n\tpager = bat\n"}, "fzf.gitconfig has no fzf.toml"},
 		"a Git file that Lodge does not read": {
@@ -129,9 +145,9 @@ func TestReadCatalogRejectsABadEntry(t *testing.T) {
 		"a tool in the group of the languages": {
 			map[string]string{"bat.toml": strings.Replace(good, `"files"`, `"languages"`, 1)}, "the group languages holds the languages, and only them"},
 		"a language in another group": {
-			map[string]string{"bat.toml": strings.Replace(good, `"brew"`, `"mise"`, 1) + "language = true\n"}, "the group languages holds the languages, and only them"},
+			map[string]string{"bat.toml": strings.Replace(noGuide, `"brew"`, `"mise"`, 1) + "language = true\n" + exampleGuide}, "the group languages holds the languages, and only them"},
 		"a settings file without shell lines": {
-			map[string]string{"bat.toml": good + "settings = \"bat.conf\"\n", "settings/bat.conf": settings}, "has settings and no bat.bash"},
+			map[string]string{"bat.toml": noGuide + "settings = \"bat.conf\"\n" + exampleGuide, "settings/bat.conf": settings}, "has settings and no bat.bash"},
 		"a settings file that the catalog does not hold": {
 			map[string]string{"bat.toml": withSettings, "bat.bash": pointsAtIt}, "the catalog has no settings/bat.conf"},
 		"a settings file in another folder": {

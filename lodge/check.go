@@ -33,11 +33,14 @@ type ShellReport struct {
 	// Tools are the parts of Lodge's shell lines, in the order they load:
 	// "mise" when mise installs a tool of the setup, then each tool that
 	// has shell lines, then OwnLines, Lodge's own lines for `brew` and
-	// `mise`.
+	// `mise` and the guide.
 	Tools []string
 	// Keys are the keys that the catalog says those tools bind. Check
 	// reads them from the catalog, not from a shell.
 	Keys []BoundKey
+	// GuideKeymaps are the maps where the compared startup shell had
+	// Lodge’s Alt+H command. Empty if not found or not compared.
+	GuideKeymaps []string
 	// NotLoaded is true when ~/.bashrc does not hold the line that loads
 	// Lodge's lines. Check then starts no shell.
 	NotLoaded bool
@@ -238,7 +241,13 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	for i, name := range names {
 		states[i] = lodges[name]
 	}
-	compareShells(rep, steps, states, yours[snapshotYours])
+	current := yours[snapshotYours]
+	compareShells(rep, steps, states, current)
+	for _, keymap := range []string{"emacs", "vi-insert"} {
+		if current.keys[keymap+` \eh`] == `command "__lodge_guide_at_prompt"` {
+			rep.GuideKeymaps = append(rep.GuideKeymaps, keymap)
+		}
+	}
 	rep.Compared = true
 	return rep, nil
 }

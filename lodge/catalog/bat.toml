@@ -4,3 +4,12 @@ package = "bat"
 installer = "brew"
 group = "files"
 starter = true
+
+[guide]
+program = "bat"
+summary = "Read a file with colors and line numbers"
+when = "You want to read a file without opening an editor."
+try = [
+  { input = "bat notes.txt", does = "Read notes.txt." },
+  { input = "bat -r 1:5 notes.txt", does = "Show just lines 1 through 5." },
+]

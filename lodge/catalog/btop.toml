@@ -3,3 +3,12 @@ about = "Watch processes, memory and disks"
 package = "btop"
 installer = "brew"
 group = "system"
+
+[guide]
+program = "btop"
+summary = "See what is using your computer"
+when = "Your computer feels slow and you want to see what is busy."
+try = [
+  { input = "btop", does = "See live CPU, memory and running programs." },
+  { input = "btop --filter bash", does = "Start with the list of programs narrowed to Bash." },
+]

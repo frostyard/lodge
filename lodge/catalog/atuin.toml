@@ -1,8 +1,20 @@
 name = "atuin"
-about = "Search all your shell history with Ctrl+R"
+about = "Search your shell history"
 package = "atuin"
 installer = "brew"
 order = 80
 keys = ["Ctrl+R"]
 group = "shell"
 starter = true
+
+[guide]
+program = "atuin"
+summary = "Find commands you ran before"
+when = "You remember part of a command you ran and want to find the whole thing."
+try = [
+  { input = "Ctrl+R", does = "Search your command history.", needs = "atuin-history" },
+  { input = "atuin search word", does = "List saved commands that match “word”.", needs = "atuin-session" },
+  { input = "atuin stats", does = "See which commands you run most.", needs = "atuin-session" },
+  { input = "atuin history last", does = "Show the last command Atuin saved, if there is one." },
+  { input = "atuin doctor", does = "Check how Atuin is set up in this shell." },
+]

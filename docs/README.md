@@ -38,6 +38,8 @@ Docs are split by the question they answer:
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
 
+- [0025 — Guide from the setup and the current shell](adr/0025-guide-from-the-setup-and-the-current-shell.md)
+
 ### Org-wide decisions
 
 - [Org-wide decisions (frostyard/core ADRs)](org-adrs.md)

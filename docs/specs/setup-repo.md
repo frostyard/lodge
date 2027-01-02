@@ -96,6 +96,7 @@ is the settings file of the entry that names it.
 | --- | --- | --- | --- |
 | `name` | string | yes | The file's name; lower-case letters, digits and `._+-` |
 | `about` | string | yes | Not empty |
+| `[guide]` | table | yes | One executable name (`program`), a one-line `summary` and `when`, and two to five `try` entries with an `input` and `does`. At least two examples need no shell observation (`needs` omitted). |
 | `package` | string | yes | The name the installer knows. With `installer = "brew"` it is the entry's name, which is the formula's own name (rule 56) |
 | `installer` | string | yes | `"brew"` or `"mise"` |
 | `language` | boolean | no | `true` only with `installer = "mise"` |
@@ -139,7 +140,7 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
+| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). Then Lodge's own lines, after `# lodge`: the guide’s shell integration (rule 75), then the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
@@ -178,7 +179,7 @@ The two entries in the person's files are:
 | `DryRun` | `false` | Makes every call check and report instead of change (rule 18) |
 | `SkipSecretScan` | `false` | Lets `AddFile`, `Save` and `Setup` put a file in the repo without the scan for secrets (rule 29) |
 
-Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
+Every call below except `HasSetup`, `Entry`, `KeyName` and `Guide` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
 `RemoveFile`, `SetGit`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
 the call is a dry run. `Catalog()` and `Groups()` are functions of the
@@ -201,6 +202,7 @@ package: they read the catalog only.
 | `History(limit)` | Lists the setup's changes, the newest first, at most `limit` of them, and says why `Undo` does not reverse the newest (rule 72); changes nothing | none |
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
+| `Guide(name)` | Reads the setup’s guide without running a program (rule 75) | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
@@ -549,7 +551,7 @@ has them (rule 50). The
     `TestADryRunOfAFileChangeChangesNothing`,
     `TestADryRunOfRemoveListsTheSettingsFileThatGoesAway`).
 19. **A chezmoi setting that makes chezmoi and Lodge disagree stops every
-    call**, before the lock and before any write, with a `*ConfigError`:
+    call that uses chezmoi**, before the lock and before any write, with a `*ConfigError`:
     `git.autoAdd`, `git.autoCommit` or `git.autoPush` on, a `mode` other
     than `file`, a `destDir` other than the home directory, and a
     `sourceDir` other than Lodge's source directory. The last also covers a
@@ -618,11 +620,11 @@ has them (rule 50). The
     (`TestInstallRefusesAToolThatNoInstallerHas`).
 25. **The catalog orders the shell lines.** `shell.bash` loads mise first,
     then each tool's lines by its entry's `order`. Atuin's lines come after
-    fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's, and zoxide's come last
+    fzf's, so Atuin wins when both bind Ctrl+R, and zoxide's come last
     of the tools'. Lodge's own lines come after them (rule 63)
     (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
     `TestReadCatalogRejectsABadEntry`).
-26. **Lodge says which program is missing.** A call on a computer without
+26. **Lodge says which program is missing.** A call that uses chezmoi on a computer without
     chezmoi or Git returns a `*MissingProgramError` before it runs
     anything. Lodge looks programs up on the `PATH` of `Options.Env`, not
     on its own process's (`TestLodgeSaysWhichProgramIsMissing`), and
@@ -926,7 +928,8 @@ has them (rule 50). The
 49. **The catalog states the keys that a tool binds** (ADR-0013). `keys` of
     an entry lists them as a person reads them, and an entry without shell
     lines has none. `ShellReport.Keys` lists the keys of the setup's tools
-    from the catalog. A key that several of them state belongs to the one
+    from the catalog. `GuideKeymaps` separately reports where the new Bash
+    with the person’s files has Lodge’s Alt+H binding. A key that several of them state belongs to the one
     that loads last, and `Also` names the others. With the real programs,
     the keys that each tool's lines change in the `emacs` keymap of a Bash
     are the ones its entry states, apart from the keys that the tool binds
@@ -1133,8 +1136,9 @@ has them (rule 50). The
 63. **`shell.bash` ends with Lodge's own lines**
     ([ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md)).
     Every setup has them, also one without a tool, as the last part of the
-    file, after `# lodge`. The lines are `lodge/files/installers.bash` with
-    the lists of rule 64. They leave five functions in a shell: `brew`,
+    file, after `# lodge`. The guide lines come first (rule 75), followed by
+    `lodge/files/installers.bash` with the lists of rule 64. The installer
+    lines leave five functions in a shell: `brew`,
     `mise`, `__lodge_brew`, `__lodge_mise` and `__lodge_stop`. They export
     nothing, and set no alias, trap or prompt command
     (`TestLodgesOwnLinesAreTheLastPartOfTheShellFile`,
@@ -1276,7 +1280,7 @@ has them (rule 50). The
       change: the lock, a file in the way, a commit that Git does not
       make.
     - Without a setup it returns `ErrNoSetup`, and a chezmoi setting that
-      does not fit stops it as it stops every call (rule 19).
+      does not fit stops it (rule 19).
 
     (`TestHistoryListsTheChangesNewestFirst`,
     `TestHistorySaysWhyUndoWouldRefuse`, `TestHistoryNeedsASetup`,
@@ -1324,6 +1328,18 @@ has them (rule 50). The
     (`TestMiseAdviceAndRetryWithoutChangingPath`,
     `TestInactiveStartupEntriesAndMissingMiseAreReportedTogether`,
     `TestNewBashFindsLocalMiseWithoutALogin`).
+
+75. **Give first examples for the tools of this setup**
+    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)). `Guide`
+    reads `.lodge.toml` and looks for the catalog tool’s executable on the
+    path. It does not run chezmoi, a shell, an installer or a tool, or write
+    to the setup. Bash’s generated lines pass live observations to the
+    guide. The generated lines bind Alt+H in emacs and vi-insert when
+    Lodge is on the path at loading time and the key is free in that map.
+    The binding shows the guide without submitting or replacing the
+    edited line. The person’s later bindings still win
+    (`TestReadCatalogRejectsABadEntry`, `TestGuideReadsOnlyTheChosenTools`,
+    `TestGuideUsesTheCurrentBashAndKeepsAPersonalKey`).
 
 ## Not covered yet
 

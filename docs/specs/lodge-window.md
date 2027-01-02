@@ -185,11 +185,13 @@ Shell and Git's controls, and the call that each makes:
 | Git defaults | `SetGit` with `Defaults` |
 | Check your shell | `Check`, as a job that can be stopped |
 
-The keys come from the catalog until a check has run: a key that two tools
+The tools’ keys come from the catalog until a check has run: a key that two tools
 bind then names both. After a check they are `ShellReport.Keys`, which
 names the tool that loads later. The page shows a check's findings until
 the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
-`NotLoaded`.
+`NotLoaded`. The keys card also shows Alt+H for the terminal guide and
+reports `GuideKeymaps` after a check. There is no guide page
+([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)).
 
 Your files' controls, and the call that each makes:
 

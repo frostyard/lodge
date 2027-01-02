@@ -201,6 +201,11 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
 | `rm -i`, `cp -i` and `mv -i`, if still wanted | The age key and Bitwarden setup: the repo has no encrypted files |
 | | Zsh and macOS branches, and `.planning/` |
 
+- [x] Give the command a short guide to the setup’s tools, with Bash’s
+  Alt+H shortcut ([design](../design/overview.md#the-catalog),
+  [command spec](../specs/lodge-command.md#the-guide-document),
+  [ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)).
+
 ## Phase 3 — The window (medium)
 
 - Build the five pages of [the window](../design/overview.md#the-window) on
@@ -219,8 +224,8 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
   ([window package spec](../specs/lodge-window.md#the-package)). After
   attestation it asks `frostyard/apt-publisher` to publish the package
   ([ADR-0022](../adr/0022-request-apt-publication-for-the-window.md)).
-- **Done when:** everything in Phase 2 can be done without a terminal, and the
-  same choices made in the window and the command produce the same files.
+- **Done when:** everything in Phase 2 except the terminal guide can be done without a
+  terminal, and the same choices made in the window and the command produce the same files.
 
 ## Phase 4 — Everyone else (medium)
 

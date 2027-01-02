@@ -20,6 +20,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | --- | --- | --- |
 | `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools and Git settings (rule 17). On a computer that has a setup, applies it again. |
 | `lodge catalog` | `CatalogTools` | Lists the catalog's tools by group, and marks the ones that the setup has. Works without a setup. Changes nothing (rule 17). |
+| `lodge guide [tool]` | `Guide` | Lists just the setup’s tools and a first thing to try, or more examples for one chosen tool. Reads only (rule 21). |
 | `lodge status` | `Status` | Shows the tools in the setup and how this computer differs, a tool that is not installed included (rule 19). Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
 | `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, another Homebrew formula by its bare name or a tool from the mise registry. For a tool in the setup, changes its installer or version. |
 | `lodge remove <tool or file>` | `Remove`, `RemoveFile` | Takes a tool out of the setup. Prints the command that uninstalls it; does not run it. For a file of the person's, takes it out of the setup and leaves the file (rule 9). |
@@ -30,7 +31,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `lodge history` | `History` | Lists the changes of the setup, the newest first, and says whether `lodge undo` reverses the newest. Changes nothing (rule 20). |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
-| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
+| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind and reports Lodge’s Alt+H. Changes nothing (rule 15). |
 
 ### Flags
 
@@ -144,13 +145,31 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `dry_run` | boolean | `true` when the run was a dry run |
 | `compared` | boolean | `true` when Lodge started the two shells and compared them: not in a dry run, and not with `not_loaded` |
 | `clean` | boolean | `true` when `not_loaded` is `false` and `inactive`, `dropped`, `clashes` and `lost_hooks` are empty. Read it with `compared` |
-| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for `brew` and `mise` (rule 18). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
+| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for the guide and the installer guard (rules 18 and 21). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
 | `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools of the setup that bind it |
+| `guide_keymaps` | array of strings | The keymaps where the compared Bash had Lodge’s Alt+H command. Empty if not bound by Lodge or not compared |
 | `not_loaded` | boolean | `true` when `~/.bashrc` does not hold Lodge's line |
 | `inactive` | array of strings | The tools whose lines add nothing to a new shell |
 | `dropped` | array of strings | The tools of which the person's shell has nothing |
 | `clashes` | array of objects | Each thing that the person's shell has another way: `tool`, `kind` (`alias`, `function` or `key`), `name`, `key` and `keymap` (both `""` unless the kind is `key`), `lodge`, `yours_kind` and `yours` (both `""` when the shell has nothing), as in `ShellReport.Clashes` of the [setup repo spec](setup-repo.md#the-calls) |
 | `lost_hooks` | array of objects | Each prompt command of a tool that the person's shell does not run: `tool`, `variable` and `command` |
+
+### The guide document
+
+`lodge guide --json` and `lodge guide <tool> --json` print:
+
+| Key | Type | Holds |
+| --- | --- | --- |
+| `dry_run` | boolean | `true` with `--dry-run`; the guide reads only either way |
+| `detail` | boolean | `true` when one tool was named |
+| `alt_h` | boolean | Whether the calling Bash reported that Lodge has Alt+H in its editing mode |
+| `tools` | array of objects | In setup order, or a single row when one tool was named. Empty when the setup has no tools |
+
+Each row has `name`. A catalog tool has `summary` and, when its executable
+cannot be found, `not_found: true`. A row with examples has `try`, an array
+of `{ "input", "does" }` objects: one example in the list, or two to five
+and a `when` when a tool is named. Absent fields are omitted. A tool outside
+of the catalog has just `name`.
 
 ### The Git document
 
@@ -408,7 +427,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       default.
     - The text lists the keys that the setup's tools bind, says which tool
       has a key that two of them bind, and marks a key that the person's
-      shell has another way.
+      shell has another way. It reports the maps where the compared Bash
+      has Lodge’s Alt+H, or says that Lodge did not bind it.
     - A difference is not a failure: the exit status is 0.
     - `--dry-run` starts no shell, and says so.
     - For a `~/.bashrc` without Lodge's line, the text shows the line to
@@ -495,8 +515,7 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       tool, also one outside the catalog, and `lodge remove` change what
       the next terminal stops.
     - The text of `check` names the part as Lodge's: "Lodge's function",
-      "where Lodge set up a function", and "Lodge's own lines for `brew`
-      and `mise`" in the sentences about a part of which the shell has
+      "where Lodge set up a function", and "Lodge's own shell lines" in the sentences about a part of which the shell has
       nothing or whose lines add nothing. The sentence that names the
       tools with shell lines leaves the part out.
     - A report that found nothing says that the shell has Lodge's `brew`
@@ -544,6 +563,16 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 
     (`TestHistoryListsTheChangesAndSaysWhatUndoDoes` in `tests/e2e` and
     in `cmd/lodge`, `TestHistoryDocumentHasTheContractsKeys`).
+
+21. **`guide` describes the setup’s tools without running them**
+    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)). A tool must be
+    named as it is in the setup; without a name the guide lists all chosen
+    tools. A known tool that cannot be found on the path gets no example.
+    A shell-specific example needs an observation from the calling Bash,
+    not the catalog's normal order of bindings. The guide mentions Alt+H
+    only when it sees Lodge’s binding. The guide does not start a shell or
+    ask an installer (`TestGuideReadsOnlyTheChosenTools`,
+    `TestGuideUsesTheCurrentBashAndKeepsAPersonalKey`).
 
 ## Not covered yet
 

@@ -4,3 +4,12 @@ package = "direnv"
 installer = "brew"
 order = 40
 group = "shell"
+
+[guide]
+program = "direnv"
+summary = "Load settings for one folder"
+when = "A project needs its own settings, such as a variable that points to a local tool."
+try = [
+  { input = "direnv status", does = "See whether this folder has a settings file named .envrc." },
+  { input = "direnv allow .", does = "Let direnv run this folder’s .envrc. Read it first, because it can run commands." },
+]

@@ -28,7 +28,8 @@ where a line of yours replaced something, on purpose or not.
 
 It also lists the keys that the tools of your setup bind. Lodge's own lines
 are part of the comparison: they make "brew install" and "mise use -g" stop
-for a tool that Lodge installs with the other installer.
+for a tool that Lodge installs with the other installer. It also reports
+whether Alt+H opens the guide in Bash’s emacs and vi-insert keymaps.
 
 It changes nothing. It does run your startup files, as opening a terminal
 does. With --dry-run it starts no shell.`,
@@ -73,7 +74,7 @@ func binding(value string) string {
 }
 
 // ownLines is how the text names Lodge's own lines in a list of tools.
-const ownLines = "Lodge's own lines for `brew` and `mise`"
+const ownLines = "Lodge's own shell lines"
 
 // whose names the part of Lodge's shell lines that set a thing up: the
 // tool, or Lodge for its own lines.
@@ -235,6 +236,14 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 	if err := keys(); err != nil {
 		return err
 	}
+	switch {
+	case len(rep.GuideKeymaps) > 0:
+		fmt.Fprintf(&b, "\nAlt+H  Open the guide (%s).\n", and(rep.GuideKeymaps))
+	case rep.Compared:
+		b.WriteString("\nAlt+H  Not bound by Lodge.\n")
+	case rep.DryRun && !rep.NotLoaded:
+		b.WriteString("\nAlt+H  Open the guide if the key is free and Bash finds Lodge when its lines load.\n")
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }
@@ -243,15 +252,16 @@ type checkDoc struct {
 	DryRun bool `json:"dry_run"`
 	// Compared is false when Lodge started no shell: a dry run, and a
 	// ~/.bashrc without Lodge's line.
-	Compared  bool            `json:"compared"`
-	Clean     bool            `json:"clean"`
-	Tools     []string        `json:"tools"`
-	Keys      []keyDocument   `json:"keys"`
-	NotLoaded bool            `json:"not_loaded"`
-	Inactive  []string        `json:"inactive"`
-	Dropped   []string        `json:"dropped"`
-	Clashes   []clashDocument `json:"clashes"`
-	LostHooks []hookDocument  `json:"lost_hooks"`
+	Compared     bool            `json:"compared"`
+	Clean        bool            `json:"clean"`
+	Tools        []string        `json:"tools"`
+	Keys         []keyDocument   `json:"keys"`
+	GuideKeymaps []string        `json:"guide_keymaps"`
+	NotLoaded    bool            `json:"not_loaded"`
+	Inactive     []string        `json:"inactive"`
+	Dropped      []string        `json:"dropped"`
+	Clashes      []clashDocument `json:"clashes"`
+	LostHooks    []hookDocument  `json:"lost_hooks"`
 }
 
 type keyDocument struct {
@@ -289,16 +299,17 @@ func checkDocument(rep *sdk.ShellReport) checkDoc {
 		return s
 	}
 	doc := checkDoc{
-		DryRun:    rep.DryRun,
-		Compared:  rep.Compared,
-		Clean:     rep.Clean(),
-		Tools:     list(rep.Tools),
-		Keys:      []keyDocument{},
-		NotLoaded: rep.NotLoaded,
-		Inactive:  list(rep.Inactive),
-		Dropped:   list(rep.Dropped),
-		Clashes:   []clashDocument{},
-		LostHooks: []hookDocument{},
+		DryRun:       rep.DryRun,
+		Compared:     rep.Compared,
+		Clean:        rep.Clean(),
+		Tools:        list(rep.Tools),
+		Keys:         []keyDocument{},
+		GuideKeymaps: list(rep.GuideKeymaps),
+		NotLoaded:    rep.NotLoaded,
+		Inactive:     list(rep.Inactive),
+		Dropped:      list(rep.Dropped),
+		Clashes:      []clashDocument{},
+		LostHooks:    []hookDocument{},
 	}
 	for _, k := range rep.Keys {
 		doc.Keys = append(doc.Keys, keyDocument{Key: k.Key, Tool: k.Tool, Also: list(k.Also)})
