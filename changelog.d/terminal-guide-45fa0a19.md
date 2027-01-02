@@ -1,2 +1,2 @@
 ### Added
-- `lodge guide` gives a first thing to try with each tool in your setup. Name a tool or its command (such as `rg` or `delta`) for more examples.
+- `lodge guide` lists your setup’s tools and gives a first example for catalog tools on your path. Name a catalog tool or its command (such as `rg` or `delta`) for more examples.

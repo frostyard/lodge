@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 )
@@ -39,6 +40,39 @@ func (c *Client) approvedEntry(t targetPath) (entryRecord, error) {
 	default:
 		return entryRecord{}, fmt.Errorf("%s is not a regular file or a link", t.path)
 	}
+}
+
+// ErrReplacementChanged means the files no longer match a replacement approval.
+var ErrReplacementChanged = errors.New("the files to write again have changed; Lodge did not replace them")
+
+// Replacement records the home entries listed in a replacement question.
+// It contains their state, not permission to replace later versions.
+type Replacement struct {
+	entries map[string]entryRecord
+}
+
+func (c *Client) replacementFor(f findings) (*Replacement, error) {
+	r := &Replacement{entries: make(map[string]entryRecord)}
+	for _, rel := range slices.Concat(f.missing, f.edited, f.existing) {
+		path := c.abs(rel)
+		entry, err := c.approvedEntry(targetPath{path: path})
+		if err != nil {
+			return nil, err
+		}
+		r.entries[path] = entry
+	}
+	return r, nil
+}
+
+func (c *Client) checkReplacement(f findings, expected *Replacement) error {
+	current, err := c.replacementFor(f)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(current.entries, expected.entries) {
+		return ErrReplacementChanged
+	}
+	return nil
 }
 
 func (c *Client) setEntry(ctx context.Context, path string, value json.RawMessage) error {

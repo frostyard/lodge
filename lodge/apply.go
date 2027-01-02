@@ -225,9 +225,20 @@ func (f findings) conflict() error {
 // replace is set: then Lodge copies it to the backup directory and writes
 // over it.
 func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
+	return c.applyReplacing(ctx, replace, nil, res)
+}
+
+func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Replacement, res *Result) error {
 	f, err := c.inspect(ctx)
 	if err != nil {
 		return err
+	}
+	if expected != nil {
+		// Refresh may have changed which paths are in the way. Check
+		// again before any backup or replacement in the home.
+		if err := c.checkReplacement(f, expected); err != nil {
+			return err
+		}
 	}
 	res.Unsaved, res.Missing = f.unsaved, f.missing
 
@@ -254,9 +265,16 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 		}
 		for _, rel := range slices.Concat(f.existing, f.edited) {
 			path := c.abs(rel)
-			entry, err := c.approvedEntry(targetPath{path: path})
-			if err != nil {
-				return err
+			var entry entryRecord
+			if expected != nil {
+				// Let chezmoi check the state shown in the question, not a
+				// newer state read while making the backup.
+				entry = expected.entries[path]
+			} else {
+				entry, err = c.approvedEntry(targetPath{path: path})
+				if err != nil {
+					return err
+				}
 			}
 			b, err := c.backup(rel)
 			if err != nil {

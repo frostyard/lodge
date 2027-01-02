@@ -68,8 +68,8 @@ type Options struct {
 	// instead. A dry run writes no file, makes no commit, runs no
 	// installer and takes no lock.
 	DryRun bool
-	// SkipSecretScan lets AddFile, Save and Setup put a file in the setup
-	// repo without chezmoi's scan for secrets. It is for a file in which
+	// SkipSecretScan lets AddFile, Save, Setup and Sync skip chezmoi's scan
+	// for secrets. It is for a file in which
 	// the scan found something that is not a secret. AddFile still refuses
 	// a file whose name says that it holds one.
 	SkipSecretScan bool

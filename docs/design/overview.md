@@ -247,7 +247,7 @@ switch for the starter tools starts on.
 thing to try with each catalog tool available on the path. Ask for a tool
 by its setup name or command, such as `lodge guide rg`. The command does
 not see the calling shell’s keys or functions, so its examples do not
-use them. See [ADR-0025](../adr/0025-guide-from-the-setup.md), the
+use them. See [ADR-0029](../adr/0029-guide-from-the-setup.md), the
 [command spec](../specs/lodge-command.md#the-guide-document) and
 [Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium).
 
@@ -255,9 +255,10 @@ use them. See [ADR-0025](../adr/0025-guide-from-the-setup.md), the
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
 for Atuin. An entry with shell lines has an
 `order`, and `shell.bash` loads the lines lowest first: mise, then Starship
-(10), fzf (30), direnv (40), Atuin (80) and zoxide (90). When both bind Ctrl+R, the order gives it to Atuin and
-leaves Ctrl+T with fzf. The order also puts zoxide's prompt hook last.
-Atuin loads with `--disable-up-arrow`, so the Up key stays Bash's.
+(10), fzf (30), direnv (40), Atuin (80) and zoxide (90). The order is what
+gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
+prompt hook last. Atuin loads with `--disable-up-arrow`, so the Up key
+stays Bash's.
 
 **A tool's settings file.** An entry can name one file that Lodge writes to
 `~/.config/lodge/` while the tool is in the setup (ADR-0015). Starship has
@@ -330,7 +331,7 @@ does. It runs only when asked, and a dry run starts no shell.
 | --- | --- |
 | `lodge setup [repo]` | Start a new setup, or bring yours to this machine. `--starter` starts with Lodge's starter tools and Git settings |
 | `lodge catalog` | List the catalog's tools by group, and mark the ones of the setup |
-| `lodge guide [tool]` | A first thing to try with each tool in the setup, or examples for one tool |
+| `lodge guide [tool]` | List the setup’s tools. Show examples for catalog tools on the path |
 | `lodge status` | Show what is different on this computer |
 | `lodge install <tool>` | Choose the installer, save it, install it. `--with` and `--version` override |
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
@@ -369,13 +370,14 @@ refuses files that usually hold secrets, such as SSH private keys and saved
 logins, and `add`, `save` and a new `setup` scan the files they record.
 `--no-scan` skips the scan for a finding that is not a secret.
 
-`lodge sync` works with one Git repo, the remote `origin` of the setup repo
+`lodge sync` works with one Git repo, the push destination of `origin` in the setup repo
 ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). A new setup's
 first sync sends `main`. When a bare repo still points to a branch that does
 not exist, `lodge setup REPO` checks out and tracks `main` if it is there,
 without changing the remote ([setup repo spec](../specs/setup-repo.md#rules),
 rules 1 and 37). `sync` starts only when the person's edits are saved, and
-scans the files it sends. A remote with no branches gets the whole setup,
+scans present files and the blobs added or changed by outgoing commits
+([ADR-0025](../adr/0025-scan-unsent-setup-history.md)). A remote with no branches gets the whole setup,
 even if it held the setup before ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md)).
 `sync` uses the setup repo's Git settings even when fetching into a temporary
 object store for the incoming path check (rule 43). When two computers both
@@ -483,7 +485,7 @@ and a switch in `.lodge.toml`.
    records a file of the person's, chezmoi scans it for secrets, in a dry
    run against an empty directory. A finding stops the call before it
    writes the repo or the person's files (ADR-0010). `sync` scans the
-   person's files again before it sends a commit. If the other repo has no
+   person's present files and outgoing history before it sends a commit. If the other repo has no
    branches, every commit is outgoing again (ADR-0023).
 9. **Never leave a merge half-made.** `sync` checks the choices of both
    computers before Git touches the working tree, and takes a merge back
@@ -531,7 +533,8 @@ without a setup it starts one or brings one from a Git repo. The **Bring your
 setup here** card [warns about running code from the repo](../specs/lodge-window.md#rules).
 Home also lists tools outside the setup and says that keeping one from the
 Tools page may install it. Lodge writes over a file only after a question
-that lists the files.
+that lists the files. If a listed file changes or another file needs approval,
+Home refreshes without replacing those files.
 
 **Tools** shows the catalog by group, with a switch for each tool: on
 installs it, off takes it out of the setup. Under the catalog are the
@@ -555,8 +558,9 @@ file stays on the computer.
 **History** lists the changes of the setup, the newest first, with the
 time and the commit of each. The changes of another computer that a sync
 brought are among them, and a change that is not sent says so. A button
-undoes the newest change, when it is one that the engine reverses;
-otherwise the page says why not.
+undoes the newest change shown, when it is still newest and the engine can
+reverse it; when the change shown cannot be undone, the page says why. If a
+different change is newest, the window reports that and refreshes History.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the
@@ -792,8 +796,7 @@ get the command and window. Here is how a release is made
   amd64 and arm64. It holds the program, a desktop entry and an icon, and
   not the command. It depends on GTK 4, Pango with cairo and Git. The
   release attaches it to the GitHub release. After attestation, the
-  workflow asks `frostyard/apt-publisher` to publish it. The publisher
-  needs Lodge's producer row before it can accept the request.
+  workflow asks `frostyard/apt-publisher` to publish it.
 
 Still to come: the rolling `dev` prerelease of core ADR-0012 and release
 notes from `changelog.d/`.

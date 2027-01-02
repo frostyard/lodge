@@ -27,6 +27,9 @@ const (
 // Undo reverses.
 var ErrCannotUndo = errors.New("there is no change to undo")
 
+// ErrHistoryChanged means the newest change is not the one named for undo.
+var ErrHistoryChanged = errors.New("the newest change is different now; Lodge did not undo it")
+
 // lockForChange takes the lock for a call that changes the setup. A dry
 // run changes nothing, so it takes no lock, just as Status takes none.
 func (c *Client) lockForChange() (unlock func(), err error) {
@@ -310,21 +313,37 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 // because that would write over the person's own file with its older
 // content.
 func (c *Client) Undo(ctx context.Context) (*Result, error) {
+	return c.undo(ctx, "")
+}
+
+// UndoAt works like Undo, but only if commit is still the newest change.
+// Pass the full commit name from History.
+func (c *Client) UndoAt(ctx context.Context, commit string) (*Result, error) {
+	if commit == "" {
+		return nil, ErrHistoryChanged
+	}
+	return c.undo(ctx, commit)
+}
+
+func (c *Client) undo(ctx context.Context, expected string) (*Result, error) {
 	unlock, _, err := c.begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
 
-	out, err := c.gitSource(ctx, nil, "log", "-1", "--format=%h%x00%s%x00%(trailers:key="+changeTrailer+",valueonly)")
+	out, err := c.gitSource(ctx, nil, "log", "-1", "--format=%H%x00%h%x00%s%x00%(trailers:key="+changeTrailer+",valueonly)")
 	if err != nil {
 		return nil, err
 	}
-	parts := strings.SplitN(strings.TrimSpace(out), "\x00", 3)
-	if len(parts) != 3 {
+	parts := strings.SplitN(strings.TrimSpace(out), "\x00", 4)
+	if len(parts) != 4 {
 		return nil, fmt.Errorf("unexpected output from git log: %q", out)
 	}
-	short, last, change := parts[0], parts[1], strings.TrimSpace(parts[2])
+	head, short, last, change := parts[0], parts[1], parts[2], strings.TrimSpace(parts[3])
+	if expected != "" && head != expected {
+		return nil, ErrHistoryChanged
+	}
 	kind, _, _ := strings.Cut(change, " ")
 	if err := undoRefusal(kind, short, last); err != nil {
 		return nil, err
@@ -352,7 +371,11 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 		return res, err
 	}
 
-	if _, err := c.gitSource(ctx, nil, "revert", "--no-commit", "HEAD"); err != nil {
+	target := "HEAD"
+	if expected != "" {
+		target = expected
+	}
+	if _, err := c.gitSource(ctx, nil, "revert", "--no-commit", target); err != nil {
 		return nil, err
 	}
 	// Write Lodge's files again from the choices that are back, so they
@@ -450,6 +473,9 @@ type Status struct {
 	// Existing are files that chezmoi never wrote and that an apply would
 	// replace or remove.
 	Existing []string
+	// Replacement records the state of Missing, Edited and Existing when
+	// this status came from StatusForReplace.
+	Replacement *Replacement
 	// Pending are changes in the setup repo that this computer does not
 	// have yet. InstallScript stands for the install script.
 	Pending []string
@@ -480,12 +506,12 @@ type Status struct {
 	NotInstalled []SetupTool
 	// MiseMissing says a tool of the setup needs mise and Lodge cannot find it.
 	MiseMissing bool
-	// Remote is the address of the Git repo that the setup syncs with, or
-	// empty when it is only on this computer.
+	// Remote is the first configured push address of origin, or empty
+	// when the setup is only on this computer.
 	Remote string
-	// Unsent are the changes here that Remote did not have when this
-	// computer last talked to it, oldest first. Status does not ask Remote.
-	// They do not count for Clean: Sync sends them.
+	// Unsent uses the local tracking ref to estimate which changes have
+	// not been sent, oldest first. Status does not ask the push destination.
+	// They do not count for Clean.
 	Unsent []Change
 }
 
@@ -503,6 +529,16 @@ func (s *Status) Clean() bool {
 
 // Status compares this computer with the setup. It changes nothing.
 func (c *Client) Status(ctx context.Context) (*Status, error) {
+	return c.status(ctx, false)
+}
+
+// StatusForReplace includes the approval to use if the person confirms
+// writing the listed files again. Like Status, it changes nothing.
+func (c *Client) StatusForReplace(ctx context.Context) (*Status, error) {
+	return c.status(ctx, true)
+}
+
+func (c *Client) status(ctx context.Context, withReplacement bool) (*Status, error) {
 	if err := c.checkConfig(ctx); err != nil {
 		return nil, err
 	}
@@ -529,6 +565,11 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		Existing: f.existing,
 		Pending:  slices.Concat(f.pending, f.restore),
 	}
+	if withReplacement {
+		if st.Replacement, err = c.replacementFor(f); err != nil {
+			return nil, err
+		}
+	}
 	st.Tools = choices.setupTools(cat)
 	if st.Outdated, err = c.stale(choices, cat); err != nil {
 		return nil, err
@@ -553,7 +594,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 	if st.NotInSetup, st.Copies, err = c.inventory(ctx, choices, cat); err != nil {
 		return nil, err
 	}
-	if st.Remote = c.remoteAddress(ctx); st.Remote != "" {
+	if st.Remote = c.remoteAddress(ctx, true); st.Remote != "" {
 		// A repo that is not on a branch has nothing that Sync sends.
 		if branch, err := c.branch(ctx); err == nil {
 			if st.Unsent, err = c.unsent(ctx, "refs/remotes/"+remoteName+"/"+branch); err != nil {
