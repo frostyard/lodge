@@ -9,7 +9,7 @@ Lodge keeps your terminal, command-line tools and Git the same across Linux mach
 
 ## What it does
 
-- **Start with a working terminal.** `lodge setup --starter` starts your setup with 10 tools, a prompt, 16 short Git commands and 7 common Git defaults. `lodge catalog` lists every tool that Lodge knows, by group. [Design: the catalog](docs/design/overview.md#the-catalog)
+- **Start with a working terminal.** `lodge setup --starter` starts your setup with 10 tools, a prompt, 16 short Git commands and 7 common Git defaults. Browse 29 tools, including `xh`, `sd` and `micro`, with `lodge catalog`. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Add a tool in one step.** `lodge install starship` installs Starship with a prompt that needs no special font. Outside the catalog, use a Homebrew core formula or a name from the mise registry, such as `lodge install htop`. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Avoid two installers for one tool.** `brew install node` stops when Lodge installs `node` with mise. `mise use -g bat` stops when Lodge installs `bat` with Homebrew. Each tells you how to proceed. [Design: pointing brew and mise the right way](docs/design/overview.md#pointing-brew-and-mise-the-right-way)

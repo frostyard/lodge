@@ -1,0 +1,5 @@
+name = "micro"
+about = "Edit text in the terminal"
+package = "micro"
+installer = "brew"
+group = "files"

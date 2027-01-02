@@ -106,24 +106,24 @@ is the settings file of the entry that names it.
 | `starter` | boolean | no | `true` puts the tool in the starter setup (rule 58) |
 | `settings` | string | no | Only with a `.bash` file: the name of the tool's settings file in `lodge/catalog/settings/`. A plain file name, not `shell.bash`, `gitconfig` or `Brewfile`, and not another entry's. The file starts with `# Lodge wrote this file`, a file with the ending `.toml` is valid TOML, and the `.bash` file holds the path `/.config/lodge/<settings>` (rule 59) |
 
-The catalog holds 26 tools, in five groups. `Groups()` returns the groups
+The catalog holds 29 tools, in five groups. `Groups()` returns the groups
 in this order, each with its `ID` and `Title`:
 
 | `ID` | `Title` | Starter tools | Other tools |
 | --- | --- | --- | --- |
 | `shell` | Shell | `atuin`, `fzf`, `starship`, `zoxide` | `direnv`, `tmux` |
-| `files` | Files and text | `bat`, `eza`, `fd`, `ripgrep` | `jq`, `tealdeer`, `yq` |
+| `files` | Files and text | `bat`, `eza`, `fd`, `ripgrep` | `jq`, `micro`, `sd`, `tealdeer`, `yq` |
 | `git` | Git | `gh`, `git-delta` | `glab`, `lazygit` |
-| `system` | System and scripts | none | `btop`, `dust`, `dysk`, `just`, `shellcheck`, `shfmt` |
+| `system` | System and scripts | none | `btop`, `dust`, `dysk`, `just`, `shellcheck`, `shfmt`, `xh` |
 | `languages` | Languages | none | `go`, `node`, `python` |
 
-- Homebrew installs 23. Five have shell lines: `starship` (order 10), `fzf`
+- Homebrew installs 26. Five have shell lines: `starship` (order 10), `fzf`
   (30), `direnv` (40), `atuin` (80) and `zoxide` (90). `fzf` states the keys
   Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R. `starship` has a
   settings file, `starship.toml`. Two have Git
-  settings: `gh` and `git-delta`. The other 16 are `bat`, `btop`, `dust`,
-  `dysk`, `eza`, `fd`, `glab`, `jq`, `just`, `lazygit`, `ripgrep`,
-  `shellcheck`, `shfmt`, `tealdeer`, `tmux` and `yq`.
+  settings: `gh` and `git-delta`. The other 19 are `bat`, `btop`, `dust`,
+  `dysk`, `eza`, `fd`, `glab`, `jq`, `just`, `lazygit`, `micro`, `ripgrep`, `sd`,
+  `shellcheck`, `shfmt`, `tealdeer`, `tmux`, `xh` and `yq`.
 - mise installs 3, each a language: `node` at version `lts`, and `go` and
   `python` without a version of the catalog's.
 

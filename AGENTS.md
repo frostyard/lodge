@@ -10,7 +10,7 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 **State:** The engine and 13 commands work (`lodge setup`,
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
 `undo`, `history`, `apply`, `sync`), for
-the 26 tools of the catalog, other formulae from Homebrew core and tools
+the 29 tools of the catalog, other formulae from Homebrew core and tools
 from the mise registry.
 The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
