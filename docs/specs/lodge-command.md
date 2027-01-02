@@ -75,6 +75,9 @@ it compares shells, whether or not it finds a difference.
 print this document with `--json`, and so does `git` with a flag that names
 a setting. A key with no value is left out, except `dry_run`.
 
+The `apply --json` result has no field for inactive startup entries. Use
+[`status --json`](#the-status-document) to see them in `not_loaded`.
+
 | Key | Type | Holds |
 | --- | --- | --- |
 | `dry_run` | boolean | `true` when the command only checked and reported |
@@ -88,7 +91,7 @@ a setting. A key with no value is left out, except `dry_run`.
 | `file` | object | The file that `add` or `remove` changed in the setup: `path`, relative to the home directory, and its `permissions_before` and `permissions_after` on this computer, each as four octal digits such as `"0644"` |
 | `saved` | array of strings | The files whose edits `save` recorded |
 | `would` | array of strings | What a dry run found the command would write: paths relative to the home directory, and `install script` |
-| `backups` | array of objects | Each copy that Lodge kept: `path` (relative to the home directory) and `copy` (absolute) |
+| `backups` | array of objects | Each copy that Lodge kept: `path` (relative to the home directory) and `copy` (absolute). A backed-up file link has the same target as the original (setup repo spec, rule 5) |
 | `unsaved` | array of strings | The person's files that the command left alone because they have edits |
 | `missing` | array of strings | The person's files that are gone from this computer and were not brought back |
 | `script_output` | string | What the install script printed, on both streams |

@@ -49,7 +49,7 @@ Lodge keeps three things outside the repo:
 | Path | Holds |
 | --- | --- |
 | `~/.local/state/lodge/lock` | The lock (rule 11) |
-| `~/.local/share/lodge/backups/<UTC time>/<path>` | The copy of a file, made before Lodge changed or replaced it |
+| `~/.local/share/lodge/backups/<UTC time>/<path>` | The copy of a file or symbolic link, made before Lodge changed or replaced it |
 | `~/.config/chezmoi/chezmoistate.boltdb` | chezmoi's own record of what it wrote |
 
 ### `.lodge.toml`
@@ -221,8 +221,9 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `File` | The file that `AddFile` or `RemoveFile` changed in the setup: its `Path`, relative to the home directory, and its permissions on this computer `Before` and `After` the call (rule 31) |
 | `Git` | After `SetGit`: the Git settings as the setup then holds them, as `Git()` returns them. In a dry run, as the setup would hold them |
 | `Saved` | The person's files whose edits `Save` recorded |
-| `Backups` | The copy of each file that the call changed or replaced |
+| `Backups` | The copy of each file or symbolic link that the call changed or replaced |
 | `Unsaved`, `Missing` | The person's files that the call left alone: edited, or deleted on this computer |
+| `NotLoaded` | Startup files with inactive entries after apply; a dry run lists only those it would leave unchanged |
 | `ScriptOutput` | What the install script printed, on both streams |
 | `NotInstalled` | The tools of the setup that their installer still does not hold after the install script ran for them, as in `Status.Tools` (rule 71) |
 | `MiseMissing` | The setup takes a tool from mise but Lodge cannot find mise (rule 74) |
@@ -267,7 +268,7 @@ any other error this computer is not in line with them yet (rule 42).
 | `Existing` | Files that chezmoi never wrote and that an apply would replace or remove |
 | `Pending` | Changes in the repo that this computer does not have; `install script` stands for the script |
 | `MiseMissing` | The setup takes a tool from mise but Lodge cannot find mise (rule 74) |
-| `NotLoaded` | The person's files that no longer hold Lodge's entry |
+| `NotLoaded` | Existing startup files whose Lodge entry is missing or commented out, including files linked to `/dev/null` (rule 7) |
 | `Uncommitted` | Paths in the repo with changes that are not committed |
 | `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
 | `NotInstalled` | The tools of the setup that their installer does not hold on this computer, as in `Tools`, in the setup's order (rule 70) |
@@ -449,8 +450,14 @@ has them (rule 50). The
    wrote and that the setup would replace or remove stops the call with a
    `*ConflictError`; the blocking file is left alone. With
    `ReplaceExisting`, `Setup` copies the file to the backup directory, then
-   replaces it (`TestSetupChangeSaveUndoAndSecondHome`,
-   `TestAFileInLodgesFolderStopsAChange`).
+   replaces it. A file link is copied as a link with the same target text,
+   even if the target does not exist. A relative target is relative to the
+   link's original location; to restore the link, copy the backup without
+   following it to the original path (on Linux, `cp -PT -- <backup>
+   <original>`). A dry run makes no backup
+   (`TestSetupChangeSaveUndoAndSecondHome`,
+   `TestAFileInLodgesFolderStopsAChange`,
+   `TestSetupReplaceBacksUpALinkAsALink`).
 6. **A Lodge file that was changed by hand stops a change** before the repo
    changes. `Setup` with `ReplaceExisting` copies it, then writes Lodge's
    file. A Lodge file that was deleted is written again without a question
@@ -460,6 +467,13 @@ has them (rule 50). The
    person's that has an edit, and no call but `Setup` with `ReplaceExisting`
    brings back one that they deleted. `Status` lists both
    (`TestSetupChangeSaveUndoAndSecondHome`, `TestDeletedFilesComeBack`).
+   `Status` also lists an existing startup file in `NotLoaded` if the only
+   matches for Lodge's entry are on comment lines, even after the comment
+   was saved. It skips lines starting with `#` after whitespace (also `;`
+   for Git); it does not run Bash. Apply does not insert an entry to repair
+   this difference (`TestStatusNamesACommentedOutBashEntry`). A startup file
+   linked to `/dev/null` is also listed under `NotLoaded`
+   (`TestStatusNamesAStartupFileLinkedToDevNull`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
    `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
    when it puts the changes of two computers together, and none otherwise.
@@ -661,7 +675,15 @@ has them (rule 50). The
     1 MiB; a name with a control character; and a file in `~/.ssh` that
     someone else can read, unless its name ends in `.pub`, because rule 31
     would make it writable by its group under umask 0002
-    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`).
+    (`TestAddFileRefusesWhatIsNotAFileOfThePersons`). The linked-parent check
+    only runs for an existing setup. Without a setup, a linked parent does
+    not replace the `ErrNoSetup` error (`TestAddBelowLinkedConfigWithoutSetup`).
+    Before taking the lock for an existing setup, `AddFile` refuses a linked
+    parent unless the setup repo already holds it as a directory. A dry run
+    makes the same check. For example, a linked `~/.config` can still hold
+    files to keep, whether its target is inside or outside the home
+    (`TestAddFileRefusesAFileBelowALink`,
+    `TestAddFileTakesAPathBelowALinkedConfig`).
 31. **chezmoi sets the permissions of a file in the setup.** A file that
     only its owner can read keeps that. Any other file gets the permissions
     that the umask leaves, on every computer: a file of mode 0644 becomes
@@ -1294,10 +1316,13 @@ has them (rule 50). The
     mise, `shell.bash` likewise adds `~/.local/bin` if it has that file and
     Bash found no mise executable on `PATH`.
     If mise is missing, setup and install of known tools still save the
-    choices, but the install script skips mise's tools. `Status` lists
-    them as not installed. Setup and install previews report missing mise
-    for the proposed choices; they do not run the script.
+    choices, but the install script skips mise's tools. For a setup that
+    uses mise, `Status` sets `MiseMissing` as well as listing those tools
+    as not installed. It still reports inactive startup entries under
+    `NotLoaded`. Setup and install previews report missing mise for the
+    proposed choices; they do not run the script
     (`TestMiseAdviceAndRetryWithoutChangingPath`,
+    `TestInactiveStartupEntriesAndMissingMiseAreReportedTogether`,
     `TestNewBashFindsLocalMiseWithoutALogin`).
 
 ## Not covered yet

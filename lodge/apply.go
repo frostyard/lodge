@@ -315,6 +315,8 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 		}
 	}
 	res.MiseMissing = c.miseMissingFor(res.NotInstalled)
+	// The diagnostic must not turn an applied setup into a failed apply.
+	res.NotLoaded, _ = c.notLoaded(nil)
 	return nil
 }
 
@@ -398,6 +400,7 @@ func (c *Client) previewApply(ctx context.Context, replace bool, res *Result) er
 		would = append(would, InstallScript)
 	}
 	res.Would = mergeWould(res.Would, would)
+	res.NotLoaded, _ = c.notLoaded(res.Would)
 	return nil
 }
 
@@ -432,49 +435,69 @@ func (c *Client) lock() (unlock func(), err error) {
 	return func() { _ = f.Close() }, nil
 }
 
-// Backup is a copy that Lodge made of a file before it changed the file.
+// Backup is a copy of a file or symbolic link before Lodge changed it.
 type Backup struct {
 	// Path is the file, relative to the home directory.
 	Path string
-	// Copy is the absolute path of the copy.
+	// Copy is the absolute path of the copy. A copied link has the same
+	// target text as the original, relative to its original location.
 	Copy string
 }
 
-// backup copies the file at rel (relative to the home directory) into the
-// backup directory of this moment.
+// backup copies the entry at rel (relative to the home directory) into the
+// backup directory of this moment, without following a link at rel.
 func (c *Client) backup(rel string) (Backup, error) {
 	src := c.abs(rel)
-	if _, err := c.checkTarget(targetPath{path: src}); err != nil {
-		return Backup{}, err
-	}
-	data, err := os.ReadFile(src)
+	info, err := c.checkTarget(targetPath{path: src})
 	if err != nil {
 		return Backup{}, err
 	}
-	info, err := os.Stat(src)
+	if info == nil {
+		return Backup{}, &os.PathError{Op: "backup", Path: src, Err: fs.ErrNotExist}
+	}
+	var link string
+	var data []byte
+	if info.Mode()&fs.ModeSymlink != 0 {
+		link, err = os.Readlink(src)
+	} else {
+		data, err = os.ReadFile(src)
+	}
 	if err != nil {
 		return Backup{}, err
 	}
 	stamp := c.now().UTC().Format("20060102T150405Z")
-	first := filepath.Join(c.abs(backupDir), stamp, filepath.FromSlash(rel))
+	root := filepath.Join(c.abs(backupDir), stamp)
+	if err := checkLinkedParents(root, rel, func(parent string) error {
+		return fmt.Errorf("a backup folder is a link: %s", filepath.Join(root, parent))
+	}); err != nil {
+		return Backup{}, err
+	}
+	first := filepath.Join(root, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(first), 0o700); err != nil {
 		return Backup{}, err
 	}
 	// Two backups of one file in the same second get numbered names.
 	dst := first
 	for n := 1; ; n++ {
-		f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
-		if errors.Is(err, fs.ErrExist) {
-			dst = fmt.Sprintf("%s.%d", first, n)
-			continue
+		err := writeBackup(dst, link, data, info.Mode().Perm())
+		if !errors.Is(err, fs.ErrExist) {
+			return Backup{Path: rel, Copy: dst}, err
 		}
-		if err != nil {
-			return Backup{}, err
-		}
-		_, werr := f.Write(data)
-		if cerr := f.Close(); werr == nil {
-			werr = cerr
-		}
-		return Backup{Path: rel, Copy: dst}, werr
+		dst = fmt.Sprintf("%s.%d", first, n)
 	}
+}
+
+func writeBackup(dst, link string, data []byte, mode fs.FileMode) error {
+	if link != "" {
+		return os.Symlink(link, dst)
+	}
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
 }

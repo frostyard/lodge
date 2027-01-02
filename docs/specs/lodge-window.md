@@ -196,12 +196,12 @@ Your files' controls, and the call that each makes:
 | Control | Where | Call |
 | --- | --- | --- |
 | Save your edits | The page's header, when `Unsaved` has an entry | `Save` |
-| Take out | A file that does not load Lodge's part | `RemoveFile` |
+| Take out | A file other than `~/.bashrc` or `~/.gitconfig` | `RemoveFile` |
 | Keep it | The field with a path | `AddFile` with the address typed |
 
-A file of `Unsaved`, `Missing` or `NotLoaded` says so. The two files that
-load Lodge's part (`lodge.Entry`) have no button: the engine refuses to
-take them out.
+A file of `Unsaved`, `Missing` or `NotLoaded` says so. The two startup
+files (`lodge.Entry`) have no **Take out** button, even if their Lodge
+entries are inactive: the engine refuses to take them out.
 
 History's controls, and the call that each makes:
 
@@ -354,7 +354,9 @@ Homebrew and mise.
     with the real engine).
 
 29. **Your files lists the files of the setup** with how each stands,
-    and offers to take out only a file that does not load Lodge's part
+    and offers to take out files other than `~/.bashrc` and `~/.gitconfig`.
+    Those two files cannot be taken out even when their Lodge entries are
+    inactive
     (`TestYourFilesListsTheFilesOfTheSetup`,
     `TestYourFilesSaysHowAFileStands`).
 30. **The page keeps a file and takes one out** as `lodge add` and

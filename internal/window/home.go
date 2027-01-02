@@ -109,11 +109,11 @@ func differences(st *lodge.Status) []difference {
 		Action: applyLabel, Run: (*Main).Apply})
 	var notLoaded []item
 	for _, rel := range st.NotLoaded {
-		notLoaded = append(notLoaded, item{Text: inHome(rel) + " needs this at its top:", Code: strings.TrimRight(lodge.Entry(rel), "\n")})
+		notLoaded = append(notLoaded, item{Text: inHome(rel) + " entry:", Code: strings.TrimRight(lodge.Entry(rel), "\n")})
 	}
 	add(difference{ID: "not-loaded", Icon: "dialog-warning", Items: notLoaded,
-		Title: "These files no longer load Lodge's part, so its tools are off there",
-		Note:  "Put the lines back in the file, then save your edits."})
+		Title: "These Lodge startup entries are inactive",
+		Note:  "To turn them on, put the entries back, then save your edits."})
 	add(difference{ID: "uncommitted", Icon: "dialog-warning", Items: items(st.Uncommitted),
 		Title: "Your setup repo has changes that are not committed",
 		Note:  "Commit or revert them in your setup repo. Lodge makes no change until then."})
