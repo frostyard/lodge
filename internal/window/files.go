@@ -74,7 +74,7 @@ func (m *Main) filesPage() {
 						frostui.Toned(state, tone).Style(s.Wrap(true))
 					}
 					if lodge.Entry(rel) != "" {
-						frostui.Caption("Loads Lodge's part, so it stays in your setup.").Style(s.Wrap(true))
+						frostui.Caption("Lodge keeps this startup file in your setup.").Style(s.Wrap(true))
 					}
 				})
 				if lodge.Entry(rel) == "" {

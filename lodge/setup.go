@@ -34,6 +34,9 @@ type Result struct {
 	// Missing are the person's own files that were deleted on this
 	// computer. The call did not bring them back.
 	Missing []string
+	// NotLoaded names inactive startup entries after apply. A dry run
+	// checks only entries in files it would leave alone.
+	NotLoaded []string
 	// ScriptOutput is what the install script printed, on both of its
 	// streams.
 	ScriptOutput string
@@ -556,6 +559,54 @@ type entryFile struct {
 	entry, mark string
 	// drop is a line that a new setup takes out of the file, or empty.
 	drop string
+}
+
+// hasActiveMark is a line check for Status, not a shell or Git parser.
+func (f entryFile) hasActiveMark(text string) bool {
+	for line := range strings.Lines(strings.TrimPrefix(text, "\ufeff")) {
+		line = strings.TrimLeft(line, " \t")
+		if strings.HasPrefix(line, "#") || f.rel == ".gitconfig" && strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.Contains(line, f.mark) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) notLoaded(wouldWrite []string) ([]string, error) {
+	var inactive []string
+	for _, f := range entryFiles {
+		if slices.Contains(wouldWrite, f.rel) {
+			continue
+		}
+		path := c.abs(f.rel)
+		info, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return inactive, err
+		}
+		// A link to /dev/null can turn off a startup file. Don't read
+		// character devices to look for startup entries.
+		if info.Mode()&os.ModeCharDevice != 0 {
+			inactive = append(inactive, f.rel)
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			return inactive, fmt.Errorf("%s is not a regular file", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return inactive, err
+		}
+		if err == nil && !f.hasActiveMark(string(data)) {
+			inactive = append(inactive, f.rel)
+		}
+	}
+	return inactive, nil
 }
 
 // entryFiles are the person's own files that load Lodge's files.

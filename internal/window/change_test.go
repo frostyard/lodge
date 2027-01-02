@@ -583,7 +583,8 @@ func TestExplainNamesTheNextStep(t *testing.T) {
 		{"anything else", errors.New("disk full"), nil, "Disk full.", "The console has what Lodge ran."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			text, advice := explain(tc.err, tc.res)
+			m := Main{}
+			text, advice := m.explain(tc.err, tc.res)
 			if !strings.Contains(text, tc.text) {
 				t.Errorf("the text %q does not hold %q", text, tc.text)
 			}

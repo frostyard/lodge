@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "status",
+  "correction": "Report startup paths linked to /dev/null as not loading Lodge, rather than failing to report status.",
+  "evidence": "Build 1249 blocking review of e6f2cd2c, based on frostyard/lodge#43: status failed on a link to /dev/null at ~/.bashrc or ~/.gitconfig, where main reported the inactive entry.",
+  "promoted_to": "lodge/change_test.go"
+}

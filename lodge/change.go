@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 )
@@ -454,8 +453,8 @@ type Status struct {
 	// Pending are changes in the setup repo that this computer does not
 	// have yet. InstallScript stands for the install script.
 	Pending []string
-	// NotLoaded are the person's own files that no longer hold the entry
-	// that loads Lodge's file. Entry returns the entry of each.
+	// NotLoaded are startup files with a missing or commented-out Lodge
+	// entry. Entry returns the entry of each.
 	NotLoaded []string
 	// Uncommitted are paths in the setup repo with changes that are not
 	// committed.
@@ -541,14 +540,8 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 	if script {
 		st.Pending = append(st.Pending, InstallScript)
 	}
-	for _, f := range entryFiles {
-		data, err := os.ReadFile(c.abs(f.rel))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-		if err == nil && !strings.Contains(string(data), f.mark) {
-			st.NotLoaded = append(st.NotLoaded, f.rel)
-		}
+	if st.NotLoaded, err = c.notLoaded(nil); err != nil {
+		return nil, err
 	}
 	if st.Uncommitted, err = c.uncommitted(ctx); err != nil {
 		return nil, err
