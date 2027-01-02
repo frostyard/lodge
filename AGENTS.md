@@ -99,6 +99,10 @@ design doc as intent.
     ([window spec](docs/specs/lodge-window.md#rules), rule 14).
   - A page other than Home starts with `Main.ready`, which draws the
     states without an answer: still looking, an error, no setup.
+  - A look checks for chezmoi even before a setup exists. Advice for a
+    missing chezmoi comes from the snapshot's check of Homebrew's prefix.
+    Finding chezmoi again clears its missing-program report, not the
+    console's history (`TestLookingAgainClearsTheMissingChezmoiError`).
   - The shell has one scroller for every page, and `Main.View` scrolls it
     to the top when the page changes (`TestAPageOpensAtItsTop`). A page
     draws nothing above its header that comes and goes: the report of a

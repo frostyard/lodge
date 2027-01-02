@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"golang.org/x/sys/unix"
 )
 
 // UnknownToolError means that the catalog has no tool of that name, and
@@ -109,13 +111,21 @@ func isExecutable(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
+// CheckChezmoi reports whether Lodge can find chezmoi, without running it.
+func (c *Client) CheckChezmoi() error { return c.requireProgram(c.chezmoi) }
+
 // requirePrograms fails when chezmoi or Git is missing, before a call runs
 // either.
 func (c *Client) requirePrograms() error {
-	for _, program := range []string{c.chezmoi, c.git} {
-		if _, ok := c.find(program); !ok {
-			return &MissingProgramError{Program: filepath.Base(program)}
-		}
+	if err := c.CheckChezmoi(); err != nil {
+		return err
+	}
+	return c.requireProgram(c.git)
+}
+
+func (c *Client) requireProgram(program string) error {
+	if _, ok := c.find(program); !ok {
+		return &MissingProgramError{Program: filepath.Base(program)}
 	}
 	return nil
 }
@@ -135,6 +145,22 @@ const (
 // brewQuestion is the environment of a question to Homebrew: a question
 // must not start an update of Homebrew itself.
 var brewQuestion = []string{"HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ENV_HINTS=1"}
+
+// BrewPrefixUnwritable reports a known refusal to write to the active
+// Homebrew prefix. It neither installs anything nor tries to write a file.
+func (c *Client) BrewPrefixUnwritable(ctx context.Context) bool {
+	out, err := c.run(ctx, c.home, brewQuestion, Brew, "--prefix")
+	prefix := strings.TrimSpace(out)
+	if err != nil || !filepath.IsAbs(prefix) {
+		return false
+	}
+	info, err := os.Stat(prefix)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	err = unix.Faccessat(unix.AT_FDCWD, prefix, unix.W_OK, unix.AT_EACCESS)
+	return errors.Is(err, unix.EACCES) || errors.Is(err, unix.EROFS)
+}
 
 // brewFormula asks Homebrew for the formula that name stands for. A
 // formula's alias gives the formula's own name: "rg" gives "ripgrep".

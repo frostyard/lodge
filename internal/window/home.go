@@ -311,18 +311,19 @@ func (m *Main) differenceCard(d difference) {
 // readProblem draws why the engine gave no answer.
 func (m *Main) readProblem(err error) {
 	frostui.Card().Children(func() {
-		frostui.CardHeader("Lodge could not read your setup", readAdvice(err), nil)
+		title, _ := m.summary()
+		frostui.CardHeader(title, m.readAdvice(err), nil)
 		frostui.Problem(err.Error())
 	})
 }
 
 // readAdvice says what a person can do about an error of a read.
-func readAdvice(err error) string {
+func (m *Main) readAdvice(err error) string {
 	var missing *lodge.MissingProgramError
 	var config *lodge.ConfigError
 	switch {
-	case errors.As(err, &missing) && missing.Program == "chezmoi":
-		return "Lodge needs chezmoi. `brew install chezmoi` installs it; then look again."
+	case missingChezmoi(err):
+		return m.chezmoiAdvice()
 	case errors.As(err, &missing):
 		return fmt.Sprintf("Install %s, then look again.", missing.Program)
 	case errors.As(err, &config):
