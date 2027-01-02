@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1113,5 +1114,91 @@ func TestReportsAFolderInTheWayAndResendsAMissingBranch(t *testing.T) {
 	mustSay(t, "sending again", out, "Sent your whole setup again", "2 changes")
 	if got := gitIn(t, repo, "rev-parse", "main"); got != a.git("rev-parse", "HEAD") {
 		t.Fatalf("the actual sync did not restore the branch: %s", got)
+	}
+}
+
+func TestSyncPrintsACleanHistoryRecipeOnlyWhenItKeepsTheRemoteChanges(t *testing.T) {
+	for _, state := range []string{"empty", "ancestor", "diverged"} {
+		t.Run(state, func(t *testing.T) {
+			p := newPerson(t)
+			p.ok("setup", "--tools", "bat")
+			p.git("config", "user.name", "Your Name")
+			p.git("config", "user.email", "you@example.com")
+			repo := emptyRepo(t)
+			syncArgs := []string{"sync"}
+			if state == "empty" {
+				syncArgs = append(syncArgs, "--to", repo)
+			} else {
+				p.ok("sync", "--to", repo)
+				q := newPerson(t)
+				q.ok("setup", repo)
+				q.write("remote-note", "keep what the other computer sent\n")
+				q.ok("add", "./remote-note")
+				q.ok("sync")
+				if state == "ancestor" {
+					p.ok("sync")
+				}
+			}
+			before := gitIn(t, repo, "for-each-ref")
+			base := p.git("rev-parse", "HEAD")
+			p.git("branch", "lodge-secret-backup", base)
+			p.git("branch", "lodge-secret-backup-1/keep", base)
+			sum := sha256.Sum256([]byte("a fake token for the Sync history recipe"))
+			body := strings.NewReplacer("+", "a", "/", "b", "=", "c").Replace(base64.StdEncoding.EncodeToString(sum[:]))
+			token := "ghp" + "_" + body[:36]
+			p.write("example", "export GITHUB_TOKEN="+token+"\n")
+			p.ok("add", "./example", "--no-scan")
+			leaked := p.git("rev-parse", "HEAD")
+			sourcePath := p.git("diff", "--name-only", "HEAD^", "HEAD")
+			blob := p.git("rev-parse", "HEAD:"+sourcePath)
+			p.write("example", "now clean\n")
+			p.ok("save")
+			old := p.git("rev-parse", "HEAD")
+			tree := p.git("rev-parse", "HEAD^{tree}")
+
+			for _, dry := range []bool{true, false} {
+				args := slices.Clone(syncArgs)
+				if dry {
+					args = append(args, "--dry-run")
+				}
+				_, stderr := p.fails(args...)
+				mustSay(t, "sync of a removed secret", stderr, fmt.Sprintf("setup repo file %q", sourcePath), "nothing was sent")
+				mustNotSay(t, "sync of a removed secret", stderr, token)
+				if got := gitIn(t, repo, "for-each-ref"); got != before || p.git("rev-parse", "HEAD") != old {
+					t.Fatal("a refusal changed a branch")
+				}
+				if state == "diverged" {
+					mustSay(t, "sync with a remote change", stderr, "Fetch the destination branch with Git without pushing")
+					mustNotSay(t, "sync with a remote change", stderr, "commit-tree", "reset --soft")
+					continue
+				}
+				mustSay(t, "sync history recipe", stderr, "The backup branch still holds the secret", "keep it on this computer and delete it when done")
+				if dry {
+					continue
+				}
+				_, recipe, ok := strings.Cut(stderr, "\n(\n")
+				recipe, _, end := strings.Cut(recipe, "\n)")
+				if !ok || !end {
+					t.Fatalf("no complete Bash recipe in the error: %s", stderr)
+				}
+				cmd := exec.Command("bash", "-c", "(\n"+recipe+"\n)")
+				cmd.Dir = filepath.Join(p.home, ".local", "share", "chezmoi")
+				cmd.Env = p.env
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("the printed recipe failed: %v\n%s", err, out)
+				}
+				if p.git("rev-parse", "HEAD^{tree}") != tree || p.git("rev-parse", "lodge-secret-backup") != base ||
+					p.git("rev-parse", "lodge-secret-backup-1/keep") != base || p.git("rev-parse", "lodge-secret-backup-2") != old {
+					t.Fatal("the recipe changed the tree or lost a backup")
+				}
+				if state == "ancestor" && p.git("rev-parse", "HEAD^") != base {
+					t.Fatal("the new commit does not keep the remote tip as its parent")
+				}
+				p.ok(syncArgs...)
+				sent := gitIn(t, repo, "rev-list", "--objects", "--all")
+				mustNotSay(t, "remote objects", sent, blob, leaked)
+				mustSay(t, "remote objects", sent, p.git("rev-parse", "HEAD"))
+			}
+		})
 	}
 }

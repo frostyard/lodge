@@ -69,6 +69,7 @@ func explain(err error, res *sdk.Result) error {
 	}
 	var conflict *sdk.ConflictError
 	var secret *sdk.SecretFileError
+	var historySecret *sdk.HistorySecretError
 	var config *sdk.ConfigError
 	var unknown *sdk.UnknownToolError
 	var missing *sdk.MissingProgramError
@@ -108,6 +109,8 @@ func explain(err error, res *sdk.Result) error {
 		advice = sdk.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know"
+	case errors.As(err, &historySecret):
+		advice = historySecretAdvice(historySecret)
 	case errors.As(err, &secret) && secret.Found != "":
 		advice = "A setup repo can be public. Take the secret out of the file, or run the command again with --no-scan when that is not a secret"
 	case errors.As(err, &secret):
@@ -128,6 +131,39 @@ func explain(err error, res *sdk.Result) error {
 		return err
 	}
 	return fmt.Errorf("%w\n%s", err, advice)
+}
+
+// historySecretAdvice offers a Bash recipe only when the existing tree can
+// be recommitted without dropping any change from the destination branch.
+func historySecretAdvice(secret *sdk.HistorySecretError) string {
+	const skip = "Use --no-scan only if this is not a secret."
+	if secret.Merging {
+		return "Lodge took the merge back. Remove the secret from the content being merged before syncing again. " + skip
+	}
+	if secret.RemoteTip != "" && !secret.ContainsTip {
+		return "A setup repo can be public. Fetch the destination branch with Git without pushing. Integrate its changes and remove the secret from every affected local commit before syncing again. Do not replace the destination's changes with your local tree. " + skip
+	}
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+	parent, guard := "", ""
+	if secret.RemoteTip != "" {
+		parent = " -p " + quote(secret.RemoteTip)
+		guard = "  git merge-base --is-ancestor " + quote(secret.RemoteTip) + " HEAD\n"
+	}
+	return "A setup repo can be public. First remove the secret from any current files and commit those edits. " + skip + "\n" +
+		"If the latest commit is clean, run this in Bash from your setup repo. It keeps the current files in one new commit. " +
+		"The backup branch still holds the secret: keep it on this computer and delete it when done. Then try Sync again.\n" +
+		"(\n  set -e\n  test \"$(git symbolic-ref --quiet HEAD)\" = " + quote("refs/heads/"+secret.Branch) + "\n" + guard +
+		`  backup=lodge-secret-backup
+  n=0
+  while test -n "$(git for-each-ref --count=1 --format='%(refname)' "refs/heads/$backup")"; do
+    n=$((n+1))
+    backup=lodge-secret-backup-$n
+  done
+  git branch -- "$backup" HEAD
+  printf 'Local backup branch: %s\n' "$backup"
+  clean=$(git commit-tree 'HEAD^{tree}'` + parent + ` -m 'Keep the setup without its unsent history')
+  git reset --soft "$clean"
+)`
 }
 
 // toolNames returns the names of tools.

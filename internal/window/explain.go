@@ -37,6 +37,7 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var folder *lodge.PathTypeError
 	var ignored *lodge.IgnoredFileError
 	var secret *lodge.SecretFileError
+	var historySecret *lodge.HistorySecretError
 	var config *lodge.ConfigError
 	var missing *lodge.MissingProgramError
 	var diverged *lodge.DivergedError
@@ -63,6 +64,10 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 		advice = lodge.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know."
+	case errors.As(err, &historySecret) && historySecret.Merging:
+		advice = "Lodge took the merge back. Remove the secret from the content being merged before you use Sync again."
+	case errors.As(err, &historySecret):
+		advice = "Use Git in a terminal to remove the secret from every affected local commit, not just the current file. Keep the changes that are already on the other computer. Then use Sync again."
 	case errors.As(err, &secret) && secret.Found != "":
 		advice = "A setup repo can be public. Take the secret out of the file, then try again."
 	case errors.As(err, &secret):

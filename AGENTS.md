@@ -267,13 +267,16 @@ design doc as intent.
 - **`Setup` clones, and only `Sync` pushes; it never forces**
   ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). A clone
   without a checked-out commit takes `main` if it exists, without changing
-  the remote. `Sync` works with `origin` and the local repo's branch. Git
-  calls that talk to the remote get `network` (`GIT_TERMINAL_PROMPT=0`).
+  the remote. `Sync` works with `origin`'s one push destination and the
+  local repo's branch. Git calls that talk to the remote get `network`
+  (`GIT_TERMINAL_PROMPT=0`).
   `Sync` runs those calls from the setup repo, even when the incoming path
   check fetches into a temporary object store (`Client.incomingSource`).
   `Sync` starts only when the person's edits are saved (`ErrUnsaved`), and
-  scans their files before it sends a commit. If the remote has no branches,
-  it sends every commit even when a tracking ref is left over from the last
+  scans their present files and outgoing blobs against the push destination's
+  reported tip ([ADR-0025](docs/adr/0025-scan-unsent-setup-history.md)). It
+  checks a new merge's staged changes before committing. If the destination
+  has no branches, it sends every commit even when a tracking ref is left over from the last
   sync (ADR-0023). Two computers' changes become one merge commit of kind
   `sync`: Git merges the person's files, `mergeChoices` merges `.lodge.toml`,
   and `writeGenerated` writes Lodge's files again, so a new key of
