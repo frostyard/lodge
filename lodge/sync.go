@@ -613,6 +613,7 @@ func mergeChoices(base, ours, theirs Choices) (merged Choices, clashes []string)
 		}
 		return ""
 	}
+	merged.KeepBashKeys = pick("Keep Bash keys", on(base.KeepBashKeys), on(ours.KeepBashKeys), on(theirs.KeepBashKeys)) != ""
 	merged.Git.Aliases = pick("", on(base.Git.Aliases), on(ours.Git.Aliases), on(theirs.Git.Aliases)) != ""
 	merged.Git.Defaults = pick("", on(base.Git.Defaults), on(ours.Git.Defaults), on(theirs.Git.Defaults)) != ""
 	return merged, clashes

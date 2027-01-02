@@ -591,3 +591,72 @@ echo "mise is a $(type -t mise)"
 		t.Error("mise wrote its global config: a call that Lodge stops reached the program")
 	}
 }
+
+func TestCatalogToolsKeepBashKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tools []string
+		want  []BoundKey
+	}{
+		{"both", []string{"fzf", "atuin"}, []BoundKey{
+			{Key: "Ctrl+X h", Tool: "atuin", Keymaps: []string{"emacs", "vi-insert"}},
+			{Key: "Ctrl+X f", Tool: "fzf", Keymaps: []string{"emacs", "vi-insert"}},
+		}},
+		{"fzf only", []string{"fzf"}, []BoundKey{
+			{Key: "Ctrl+X h", Tool: "fzf", Keymaps: []string{"emacs", "vi-insert"}},
+			{Key: "Ctrl+X f", Tool: "fzf", Keymaps: []string{"emacs", "vi-insert"}},
+		}},
+		{"atuin only", []string{"atuin"}, []BoundKey{{Key: "Ctrl+X h", Tool: "atuin", Keymaps: []string{"emacs", "vi-insert"}}}},
+		{"neither", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, cat, _ := realTools(t)
+			c.env = append(c.env, "INPUTRC=/dev/null", "ATUIN_AUTO_SYNC=false", "ATUIN_UPDATE_CHECK=false", "ATUIN_DAEMON__ENABLED=false")
+			steps := shellSteps(Choices{Tools: tc.tools, KeepBashKeys: true}, cat)
+			states := snapshots(t, c, steps)
+			last := states[len(states)-1]
+			if got := observedBashKeys(last); !slices.EqualFunc(got, tc.want, func(a, b BoundKey) bool {
+				return a.Tool == b.Tool && a.Key == b.Key && slices.Equal(a.Keymaps, b.Keymaps)
+			}) {
+				t.Errorf("observed shortcuts = %+v, want %+v", got, tc.want)
+			}
+			for _, mode := range keymaps {
+				for _, seq := range append(slices.Clone(arrowKeys), `\C-r`, `\C-t`, `\C-z`, `\ec`, `/`) {
+					id := mode + " " + seq
+					if last.keys[id] != states[0].keys[id] {
+						t.Errorf("%s: %q became %q", id, states[0].keys[id], last.keys[id])
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCatalogToolsKeepPersonalBindingsOnSource(t *testing.T) {
+	c, cat, _ := realTools(t)
+	c.env = append(c.env, "INPUTRC=/dev/null", "ATUIN_AUTO_SYNC=false", "ATUIN_UPDATE_CHECK=false", "ATUIN_DAEMON__ENABLED=false")
+	personal := shellStep{name: "personal", lines: `
+for m in emacs vi-insert vi-command; do
+  bind -m "$m" '"\C-z": "PERSONAL-Z"'
+  bind -m "$m" '"\C-t": "PERSONAL-T"'
+  bind -m "$m" '"/": "PERSONAL-SLASH"'
+  bind -m "$m" -x '"\C-r": : my-r'
+  bind -m "$m" -x '"\ec": : my-alt-c'
+  bind -m "$m" -x '"\e[A": : my-up'
+done
+bind -m emacs -x '"\C-xh": : my-h'
+bind -m emacs '"\C-xfg": "LONGER"'
+bind -m vi-insert -x '"\C-x": : my-prefix'
+`}
+	steps := shellSteps(Choices{Tools: []string{"fzf", "atuin", "zoxide"}, KeepBashKeys: true}, cat)
+	var script strings.Builder
+	for _, step := range steps {
+		script.WriteString(step.lines)
+	}
+	states := snapshots(t, c, []shellStep{personal, {name: "first", lines: script.String()}, {name: "second", lines: script.String()}})
+	for _, state := range states[2:] {
+		if !maps.Equal(states[1].keys, state.keys) {
+			t.Errorf("personal bindings changed: %v", changed(states[1], state))
+		}
+	}
+}

@@ -19,6 +19,7 @@ const (
 	changeAdd     = "add"
 	changeForget  = "forget"
 	changeGit     = "git"
+	changeShell   = "shell"
 	// changeRefresh, in refresh.go, and changeSync, in sync.go, are the
 	// other two.
 )
@@ -434,6 +435,8 @@ func (c *Client) Apply(ctx context.Context) (*Result, error) {
 
 // Status is how this computer and the setup repo differ from the setup.
 type Status struct {
+	// KeepBashKeys is the setup's choice for new shells.
+	KeepBashKeys bool
 	// Tools are the tools in the setup, in the order of their names.
 	Tools []SetupTool
 	// Files are the person's own files in the setup, in the order of their
@@ -530,6 +533,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		Pending:  slices.Concat(f.pending, f.restore),
 	}
 	st.Tools = choices.setupTools(cat)
+	st.KeepBashKeys = choices.KeepBashKeys
 	if st.Outdated, err = c.stale(choices, cat); err != nil {
 		return nil, err
 	}

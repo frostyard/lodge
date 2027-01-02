@@ -7,16 +7,16 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** The engine and 13 commands work (`lodge setup`,
-`status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
+**State:** The engine and 14 commands work (`lodge setup`,
+`status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`, `shell`,
 `undo`, `history`, `apply`, `sync`), for
 the 26 tools of the catalog, other formulae from Homebrew core and tools
 from the mise registry.
 The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
-Shell and Git (the Git settings, the check of the shell), Your files
-(keep a file, take one out) and History (the changes, with undo when the
-newest can be undone) ([window spec](docs/specs/lodge-window.md)). A release
+Shell and Git (the Git settings, the Bash key choice, the check of the
+shell), Your files (keep a file, take one out) and History (the changes,
+with undo when the newest can be undone) ([window spec](docs/specs/lodge-window.md)). A release
 builds its Debian package
 ([ADR-0021](docs/adr/0021-package-the-window-alone-as-a-debian-package.md)).
 The design is intent until its roadmap phase lands.
@@ -194,8 +194,9 @@ design doc as intent.
   [ADR-0008](docs/adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
   `Client.begin` takes the lock and checks existing setups before a
   change. `Setup` has its own checks for starting or bringing a setup.
-  For an existing setup, `--tools` or `--starter` must match the saved
-  choices before following the same apply or dry-run path as plain `setup`.
+  For an existing setup, `--tools`, `--starter` and `--keep-bash-keys`
+  must match the saved choices when given before following the same apply
+  or dry-run path as plain `setup`.
   The contract, with the test for each rule, is
   [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
   the commit that changes the behaviour.
@@ -324,6 +325,11 @@ design doc as intent.
   `~/.bash_aliases` alone. Use the same path check for the preview and the
   start; keep the seeded files out of `render` and `lodgeOwned`
   ([ADR-0025](docs/adr/0025-seed-personal-bash-files-with-the-starter.md)).
+- **Keep Bash keys leaves the default integration untouched.** In the
+  optional mode, never load fzf's key-writing initializer in the parent
+  shell, and let Snow's selected Atuin snippet initialize first when it
+  loads. Test Readline's functions, macros and shell-command binds before
+  adding a chord ([ADR-0026](docs/adr/0026-offer-a-choice-to-keep-bash-keys.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
@@ -362,10 +368,10 @@ design doc as intent.
   account's Bash sends
   ([ADR-0017](docs/adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md):
   no shell lines of Lodge's set `PS0` to `PS4`, which
-  `TestLodgesShellLinesDoNotSetThePrompt` holds everywhere). These 3 tests skip on a computer
-  without Starship, fzf, direnv, Atuin and zoxide, and so in GitHub's CI.
-  A fourth, `TestCatalogToolsHaveTheInstallersOwnNames`, asks the real
-  Homebrew and mise for every entry's name, and skips without them.
+  `TestLodgesShellLinesDoNotSetThePrompt` holds everywhere). These tests,
+  including the Keep Bash keys tests, skip without Starship, fzf, direnv,
+  Atuin and zoxide. Another, `TestCatalogToolsHaveTheInstallersOwnNames`,
+  asks the real Homebrew and mise for each entry, and skips without them.
   Before a new entry merges, or a change to a `.bash` file, `keys` or
   `order`, run them on a
   computer that has the programs, and record the versions in the design's

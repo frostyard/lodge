@@ -32,12 +32,15 @@ const (
 type ShellReport struct {
 	// Tools are the parts of Lodge's shell lines, in the order they load:
 	// "mise" when mise installs a tool of the setup, then each tool that
-	// has shell lines, then OwnLines, Lodge's own lines for `brew` and
+	// has shell lines (or BashKeysLines for the optional integration), then
+	// OwnLines, Lodge's own lines for `brew` and
 	// `mise`.
 	Tools []string
-	// Keys are the keys that the catalog says those tools bind. Check
-	// reads them from the catalog, not from a shell.
+	// Keys are the catalog keys, or the optional Lodge shortcuts that
+	// Check observed when Keep Bash keys is on.
 	Keys []BoundKey
+	// KeepBashKeys says whether Keys reports observed optional shortcuts.
+	KeepBashKeys bool
 	// NotLoaded is true when ~/.bashrc does not hold the line that loads
 	// Lodge's lines. Check then starts no shell.
 	NotLoaded bool
@@ -66,7 +69,7 @@ func (r *ShellReport) Clean() bool {
 	return !r.NotLoaded && len(r.Inactive)+len(r.Dropped)+len(r.Clashes)+len(r.LostHooks) == 0
 }
 
-// BoundKey is a key that the setup's tools bind in Bash's default keymap.
+// BoundKey is a catalog key or an observed optional Lodge shortcut.
 type BoundKey struct {
 	// Key is the key as a person reads it, such as "Ctrl+R".
 	Key string
@@ -74,6 +77,8 @@ type BoundKey struct {
 	Tool string
 	// Also are the other tools of the setup that bind it.
 	Also []string
+	// Keymaps lists the maps where Check observed an optional shortcut.
+	Keymaps []string
 }
 
 // Clash is one alias, function or key that a tool of the setup sets up, and
@@ -175,7 +180,7 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 		return nil, err
 	}
 	steps := shellSteps(choices, cat)
-	rep := &ShellReport{DryRun: c.dryRun, Keys: boundKeys(steps)}
+	rep := &ShellReport{DryRun: c.dryRun, Keys: boundKeys(steps), KeepBashKeys: choices.KeepBashKeys}
 	for _, step := range steps {
 		rep.Tools = append(rep.Tools, step.name)
 	}
@@ -216,8 +221,19 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	script.WriteString(sourceLine(c.systemBashrc))
 	script.WriteString(dumpCall(snapshotBase))
 	names := []string{snapshotBase}
+	finishKeys := ""
+	if choices.KeepBashKeys {
+		// A non-PTY check does not get to its first prompt. Run only the
+		// waiting one-shot from Lodge, not the rest of PROMPT_COMMAND.
+		finishKeys = `for __lodge_pc in "${PROMPT_COMMAND[@]}"; do
+  if [[ $__lodge_pc == __lodge_keys_finish ]] && \builtin declare -F __lodge_keys_finish >/dev/null; then __lodge_keys_finish; fi
+done` + "\n"
+	}
 	for _, step := range steps {
 		script.WriteString(step.lines)
+		if step.name == BashKeysLines {
+			script.WriteString(finishKeys)
+		}
 		script.WriteString(dumpCall(step.name))
 		names = append(names, step.name)
 	}
@@ -228,7 +244,7 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	// The second shell: the files that the Bash of a terminal window
 	// reads.
 	yours, err := c.readShell(ctx, bash,
-		dumpFunction(mark)+sourceLine(c.systemBashrc)+sourceLine(c.abs(".bashrc"))+dumpCall(snapshotYours),
+		dumpFunction(mark)+sourceLine(c.systemBashrc)+sourceLine(c.abs(".bashrc"))+finishKeys+dumpCall(snapshotYours),
 		mark, true, []string{snapshotYours})
 	if err != nil {
 		return nil, err
@@ -239,6 +255,9 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 		states[i] = lodges[name]
 	}
 	compareShells(rep, steps, states, yours[snapshotYours])
+	if choices.KeepBashKeys {
+		rep.Keys = append(rep.Keys, observedBashKeys(yours[snapshotYours])...)
+	}
 	rep.Compared = true
 	return rep, nil
 }
@@ -710,6 +729,12 @@ func boundKeys(steps []shellStep) []BoundKey {
 // `\e\C-e`. It returns seq itself for a sequence of several keys, and for
 // a key without Ctrl or Alt.
 func KeyName(seq string) string {
+	switch seq {
+	case `\C-xh`:
+		return "Ctrl+X h"
+	case `\C-xf`:
+		return "Ctrl+X f"
+	}
 	prefix, rest := "", seq
 	if r, ok := strings.CutPrefix(rest, `\e`); ok && r != "" {
 		prefix, rest = "Alt+", r

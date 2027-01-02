@@ -106,6 +106,8 @@ func TestADryRunChangesNothing(t *testing.T) {
 		if !slices.Equal(res.Saved, []string{".bashrc"}) {
 			t.Fatalf("Save: Saved = %q, want .bashrc", res.Saved)
 		}
+		res, err = dry.SetKeepBashKeys(ctx, true)
+		mustBeDry(t, "SetKeepBashKeys", res, err, "Turn Keep Bash keys on")
 		res, err = dry.Apply(ctx)
 		mustBeDry(t, "Apply", res, err, "")
 		res, err = dry.Setup(ctx, lodge.SetupOptions{})

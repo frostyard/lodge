@@ -717,6 +717,7 @@ type resultDocument struct {
 	MiseInstallAdvice string           `json:"mise_install_advice,omitzero"`
 	Sync              *syncDocument    `json:"sync,omitzero"`
 	Git               *gitDocument     `json:"git,omitzero"`
+	KeepBashKeys      *bool            `json:"keep_bash_keys,omitzero"`
 }
 
 type changeDocument struct {
@@ -781,6 +782,7 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	for _, t := range res.NotInstalled {
 		doc.NotInstalled = append(doc.NotInstalled, newToolDocument(t))
 	}
+	doc.KeepBashKeys = res.KeepBashKeys
 	if res.Git != nil {
 		g := newGitDocument(res.Git)
 		doc.Git = &g

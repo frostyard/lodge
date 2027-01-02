@@ -22,9 +22,11 @@ type CatalogTool struct {
 	Starter bool
 	// InSetup says that the setup on this computer has the tool.
 	InSetup bool
-	// Keys are the keys that the tool binds in Bash, as a person reads
-	// them.
+	// Keys are the default keys or the optional chords the tool can
+	// offer, as a person reads them.
 	Keys []string
+	// KeysConditional means these shortcuts are offered, not guaranteed.
+	KeysConditional bool
 	// Shell says that the tool adds lines to the shell's startup.
 	Shell bool
 	// Git says that the tool adds Git settings.
@@ -68,6 +70,16 @@ func (c *Client) CatalogTools(ctx context.Context) ([]CatalogTool, error) {
 		}
 		if tool.InSetup {
 			tool.Installer = choices.installerFor(t)
+		}
+		if choices.KeepBashKeys {
+			switch t.Name {
+			case "atuin":
+				tool.Keys = []string{"Ctrl+X h"}
+				tool.KeysConditional = true
+			case "fzf":
+				tool.Keys = []string{"Ctrl+X f", "Ctrl+X h"}
+				tool.KeysConditional = true
+			}
 		}
 		if t.Settings != "" {
 			tool.Settings = lodgeDir + "/" + t.Settings

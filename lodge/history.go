@@ -91,7 +91,7 @@ func (c *Client) History(ctx context.Context, limit int) (*History, error) {
 // reverses. commit and subject name the commit for the person.
 func undoRefusal(kind, commit, subject string) error {
 	switch kind {
-	case changeInstall, changeRemove, changeUndo, changeAdd, changeForget, changeGit:
+	case changeInstall, changeRemove, changeUndo, changeAdd, changeForget, changeGit, changeShell:
 		return nil
 	case changeSetup:
 		return fmt.Errorf("%w: the setup has no change yet", ErrCannotUndo)

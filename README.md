@@ -66,6 +66,7 @@ lodge install node --version 22
 lodge status                 # see what differs
 lodge add ripgrep            # keep a tool that is installed already
 lodge add ~/.config/starship.toml   # keep a settings file of yours
+lodge shell --keep-bash-keys on
 lodge check                  # where your shell differs from what your tools set up
 lodge undo                   # reverse the newest change if Lodge can undo it
 lodge history                # the changes of your setup, the newest first

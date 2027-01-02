@@ -54,7 +54,11 @@ func catalogNotes(t sdk.CatalogTool) string {
 		notes = append(notes, "from mise")
 	}
 	if len(t.Keys) > 0 {
-		notes = append(notes, "binds "+and(t.Keys))
+		verb := "binds "
+		if t.KeysConditional {
+			verb = "can bind "
+		}
+		notes = append(notes, verb+and(t.Keys))
 	}
 	if t.Git {
 		notes = append(notes, "Git settings")
@@ -127,14 +131,15 @@ func writeCatalog(w io.Writer, tools []sdk.CatalogTool, has bool) error {
 }
 
 type catalogToolDocument struct {
-	Name      string   `json:"name"`
-	About     string   `json:"about"`
-	Installer string   `json:"installer"`
-	Starter   bool     `json:"starter"`
-	InSetup   bool     `json:"in_setup"`
-	Keys      []string `json:"keys"`
-	Shell     bool     `json:"shell"`
-	Git       bool     `json:"git"`
+	Name            string   `json:"name"`
+	About           string   `json:"about"`
+	Installer       string   `json:"installer"`
+	Starter         bool     `json:"starter"`
+	InSetup         bool     `json:"in_setup"`
+	Keys            []string `json:"keys"`
+	KeysConditional bool     `json:"keys_conditional,omitzero"`
+	Shell           bool     `json:"shell"`
+	Git             bool     `json:"git"`
 	// Settings is the settings file that comes with the tool, as a path
 	// relative to the home directory.
 	Settings string `json:"settings,omitzero"`
@@ -167,7 +172,7 @@ func newCatalogDocument(tools []sdk.CatalogTool, has bool) catalogDocument {
 			}
 			group.Tools = append(group.Tools, catalogToolDocument{
 				Name: t.Name, About: t.About, Installer: t.Installer, Starter: t.Starter, InSetup: t.InSetup,
-				Keys: keys, Shell: t.Shell, Git: t.Git, Settings: t.Settings,
+				Keys: keys, KeysConditional: t.KeysConditional, Shell: t.Shell, Git: t.Git, Settings: t.Settings,
 			})
 		}
 		doc.Groups = append(doc.Groups, group)

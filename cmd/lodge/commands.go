@@ -39,7 +39,7 @@ func withNoScan(cmd *cobra.Command) *cobra.Command {
 
 func newSetupCmd() *cobra.Command {
 	var tools []string
-	var replace, starter bool
+	var replace, starter, keepKeys bool
 	cmd := &cobra.Command{
 		Use:   "setup [repo]",
 		Short: "Start a new setup, or bring yours to this computer",
@@ -62,7 +62,7 @@ A tool switched on only in Snow Manager no longer gets set up when Bash
 starts. The backup still has the line.
 
 On a computer that has a setup, "lodge setup" applies it again. You can
-repeat --tools or --starter if their choices match the setup. If a file
+repeat --tools, --starter or --keep-bash-keys if they match the setup. If a file
 can be replaced, --replace lets Lodge write over it after keeping a copy.
 If a folder is in the way, move it and try again; --replace cannot override
 that refusal.`,
@@ -78,6 +78,9 @@ that refusal.`,
 				return failure(err, nil)
 			}
 			opts := sdk.SetupOptions{Tools: tools, Starter: starter, ReplaceExisting: replace}
+			if cmd.Flags().Changed("keep-bash-keys") {
+				opts.KeepBashKeys = &keepKeys
+			}
 			if len(args) == 1 {
 				opts.From = args[0]
 			}
@@ -92,6 +95,7 @@ that refusal.`,
 		},
 	}
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
+	cmd.Flags().BoolVar(&keepKeys, "keep-bash-keys", false, "keep Bash’s usual keys and put history and file search on Ctrl+X chords")
 	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
 	cmd.Flags().BoolVar(&replace, "replace", false, "back up and replace files that are in the way, not folders")
 	return withNoScan(cmd)
@@ -308,7 +312,7 @@ func newUndoCmd() *cobra.Command {
 		Use:   "undo",
 		Short: "Reverse the newest change if Lodge can undo it",
 		Long: `Reverse the newest change if it installed, kept or removed a tool, kept or
-forgot a file, changed the Git settings, or was itself an undo. Undo makes
+forgot a file, changed the Git settings or the Bash key choice, or was itself an undo. Undo makes
 one new commit in your setup repo. A second "lodge undo" brings the change back.
 
 Undo does not uninstall a tool. It leaves "lodge save" alone rather than

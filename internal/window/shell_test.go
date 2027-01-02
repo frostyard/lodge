@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -333,5 +334,51 @@ func TestADryRunOfShellAndGitChangesNothing(t *testing.T) {
 	}
 	if g := p.git(); g.Name != "" || g.Aliases || g.Defaults {
 		t.Errorf("Git in the setup changed in a dry run: %+v", g)
+	}
+}
+
+func TestKeepBashKeysFromTheWindow(t *testing.T) {
+	ctx := t.Context()
+	p, q := newPerson(t), newPerson(t)
+	p.look()
+	tt := p.window()
+	if isOn(tt, "Keep Bash keys") {
+		t.Fatal("the choice is on before starting a setup")
+	}
+	click(t, tt, "Keep Bash keys")
+	click(t, tt, "Start a setup")
+	p.done(tt)
+	if _, err := q.client(false).Setup(ctx, lodge.SetupOptions{Starter: true, KeepBashKeys: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	sameSetup(t, p, q)
+	p.open(tt, "shell")
+	scrollDown(t, tt, "Shell and Git")
+	if !isOn(tt, "Keep Bash keys") {
+		t.Fatal("the window did not show the setup's choice")
+	}
+	click(t, tt, "Keep Bash keys")
+	p.done(tt)
+	if isOn(tt, "Keep Bash keys") {
+		t.Fatal("the window did not turn the choice off")
+	}
+	if _, err := q.client(false).SetKeepBashKeys(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	sameSetup(t, p, q)
+}
+
+func TestADryRunOfKeepBashKeysFromTheWindowChangesNothing(t *testing.T) {
+	p := newPersonWith(t, Options{DryRun: true})
+	p.setup("fzf")
+	before := p.setupFiles()
+	p.look()
+	tt := p.window()
+	p.open(tt, "shell")
+	click(t, tt, "Keep Bash keys")
+	p.done(tt)
+	hasAll(t, tt, "Turn Keep Bash keys on in your setup.")
+	if !maps.Equal(before, p.setupFiles()) || p.status().KeepBashKeys {
+		t.Fatal("a dry run changed the setup's choice or files")
 	}
 }

@@ -306,6 +306,7 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 		{[]string{"remove", ".config/kept.toml", "-n"}, []string{"Would take ~/.config/kept.toml out of your setup. The file would stay on this computer."}},
 		{[]string{"save", "--dry-run"}, []string{"Would save your edits to ~/.bashrc."}},
 		{[]string{"undo", "--dry-run"}, []string{"Would reverse the last change.", "Undo: Install zoxide"}},
+		{[]string{"shell", "--keep-bash-keys", "on", "--dry-run"}, []string{"Keep Bash keys would be on.", "Would make this change in your setup repo: Turn Keep Bash keys on"}},
 		{[]string{"git", "--aliases", "on", "--name", "A Name", "--dry-run"}, []string{"Git in your setup would be: name A Name, no email, aliases on, defaults off.", "Would make this change in your setup repo: Set the Git settings: name, aliases on", "  ~/.config/lodge/gitconfig\n"}},
 		{[]string{"apply", "--dry-run"}, []string{"This computer would still differ from your setup."}},
 		{[]string{"setup", "--replace", "--dry-run"}, []string{"This computer would still differ from your setup."}},
@@ -1114,4 +1115,20 @@ func TestReportsAFolderInTheWayAndResendsAMissingBranch(t *testing.T) {
 	if got := gitIn(t, repo, "rev-parse", "main"); got != a.git("rev-parse", "HEAD") {
 		t.Fatalf("the actual sync did not restore the branch: %s", got)
 	}
+}
+
+func TestKeepBashKeysFromTheCommand(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup", "--tools", "atuin,fzf,zoxide", "--keep-bash-keys")
+	current, _ := p.ok("shell", "--json")
+	mustSay(t, "saved choice", current, `"keep_bash_keys": true`)
+	catalog, _ := p.ok("catalog")
+	mustSay(t, "catalog of the setup", catalog, "can bind Ctrl+X h", "can bind Ctrl+X f and Ctrl+X h")
+	p.ok("setup", "--keep-bash-keys")
+	p.ok("shell", "--keep-bash-keys", "off")
+	catalog, _ = p.ok("catalog")
+	mustSay(t, "catalog with the choice off", catalog, "binds Ctrl+R", "binds Ctrl+R, Ctrl+T and Alt+C")
+	p.ok("undo")
+	current, _ = p.ok("shell", "--json")
+	mustSay(t, "undo restores the choice", current, `"keep_bash_keys": true`)
 }

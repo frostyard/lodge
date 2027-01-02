@@ -65,6 +65,8 @@ type Result struct {
 	Sync *SyncReport
 	// Git is what the setup says about Git after SetGit.
 	Git *GitSettings
+	// KeepBashKeys is the choice written or previewed by SetKeepBashKeys.
+	KeepBashKeys *bool
 	// DryRun is true when the call only checked and reported, because the
 	// client's options asked for a dry run. Commit is empty then.
 	DryRun bool
@@ -86,6 +88,8 @@ type SetupOptions struct {
 	// sets of Git settings (ADR-0015), plus places for personal Bash lines
 	// (ADR-0025). Tools adds to the starter tools.
 	Starter bool
+	// KeepBashKeys selects or matches the choice. Nil leaves it unspecified.
+	KeepBashKeys *bool
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
 	// that were changed by hand. Lodge copies each one to its backup
@@ -106,6 +110,9 @@ type SetupOptions struct {
 func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) {
 	if err := c.checkConfig(ctx); err != nil {
 		return nil, err
+	}
+	if opts.From != "" && opts.KeepBashKeys != nil {
+		return nil, errors.New("a setup that comes from a repo brings its own Bash key choice: leave out that choice or the repo")
 	}
 	if opts.From != "" && (len(opts.Tools) > 0 || opts.Starter) {
 		return nil, errors.New("a setup that comes from a repo brings its own tools: leave out the tools and the starter setup, or leave out the repo")
@@ -148,13 +155,14 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	}
 	var starterFiles []starterBashFile
 	switch {
-	case has && (len(opts.Tools) > 0 || opts.Starter):
+	case has && (len(opts.Tools) > 0 || opts.Starter || opts.KeepBashKeys != nil):
 		current, err := c.loadChoices(cat)
 		if err != nil {
 			return nil, err
 		}
 		wanted, err := c.newChoices(ctx, opts, cat)
-		if err != nil || !slices.Equal(wanted.setupTools(cat), current.setupTools(cat)) ||
+		if err != nil || ((len(opts.Tools) > 0 || opts.Starter) && !slices.Equal(wanted.setupTools(cat), current.setupTools(cat))) ||
+			(opts.KeepBashKeys != nil && current.KeepBashKeys != *opts.KeepBashKeys) ||
 			(opts.Starter && (!current.Git.Aliases || !current.Git.Defaults)) {
 			return nil, fmt.Errorf("%w in %s", ErrHasSetup, c.source)
 		}

@@ -175,8 +175,23 @@ fi
 	slices.SortStableFunc(shells, func(a, b Tool) int {
 		return cmp.Or(cmp.Compare(a.Order, b.Order), cmp.Compare(a.Name, b.Name))
 	})
+	fzf, atuin := "false", "false"
 	for _, t := range shells {
+		if choices.KeepBashKeys {
+			switch t.Name {
+			case "fzf":
+				fzf = "true"
+				continue
+			case "atuin":
+				atuin = "true"
+				continue
+			}
+		}
 		steps = append(steps, shellStep{name: t.Name, lines: ensureNewline(t.Shell), keys: t.Keys})
+	}
+	if fzf == "true" || atuin == "true" {
+		steps = append(steps, shellStep{name: BashKeysLines,
+			lines: strings.NewReplacer("@FZF@", fzf, "@ATUIN@", atuin).Replace(keepBashKeysLines)})
 	}
 	// Last, so that it wraps the `mise` that `mise activate` set up, and
 	// so that no tool's lines run through it.

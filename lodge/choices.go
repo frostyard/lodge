@@ -36,8 +36,9 @@ type Choices struct {
 	// when it is not the catalog's, and for every other tool.
 	Installer map[string]string `toml:"installer"`
 	// Versions sets the version of a tool that mise installs.
-	Versions map[string]string `toml:"versions"`
-	Git      GitChoices        `toml:"git"`
+	Versions     map[string]string `toml:"versions"`
+	Git          GitChoices        `toml:"git"`
+	KeepBashKeys bool              `toml:"keep_bash_keys"`
 }
 
 // GitChoices is the [git] table.
@@ -208,6 +209,9 @@ func (c *Choices) encode() []byte {
 		quoted[i] = strconv.Quote(name)
 	}
 	fmt.Fprintf(&b, "tools = [%s]\n", strings.Join(quoted, ", "))
+	if c.KeepBashKeys {
+		b.WriteString("keep_bash_keys = true\n")
+	}
 	writeTable(&b, "installer", c.Installer)
 	writeTable(&b, "versions", c.Versions)
 	// The keys of [git] are in order, like those of the other tables, and

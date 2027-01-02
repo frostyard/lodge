@@ -126,7 +126,7 @@ v0.13.1:
 | --- | --- | --- | --- |
 | Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. When a look finds chezmoi but no setup: the two ways to get one |
 | Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for Homebrew core formulae and tools from the mise registry, and the tools that this computer has outside the setup |
-| Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, every key that a tool binds with the tool that has it, and the check of the shell |
+| Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `SetKeepBashKeys`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, the Bash key choice, the tools' shortcuts, and the check of the shell |
 | Your files | built | `Status`, `AddFile`, `RemoveFile`, `Save` | The files of the person's that the setup keeps (`Status.Files`), each with how it stands on this computer, and a field that keeps another |
 | History | built | `History`, `Status`, `Undo` | The changes of the setup, the newest first, each with its time and its commit, and undo when the newest can be undone |
 
@@ -143,7 +143,7 @@ Home's buttons, and the call that each makes:
 
 | Button | Where | Call |
 | --- | --- | --- |
-| Start a setup | A computer with chezmoi but no setup | `Setup` with `Starter` as the switch says; the switch starts on |
+| Start a setup | A computer with chezmoi but no setup | `Setup` with `Starter` from the starter switch (starts on) and `KeepBashKeys` from **Keep Bash keys** (starts off) |
 | Bring it here | A computer with chezmoi but no setup | `Setup` with `From`, the address in the field |
 | Save your edits | `Unsaved` | `Save` |
 | Bring in line | `Pending`, `NotInstalled`, `Outdated` | `Apply` |
@@ -183,12 +183,14 @@ Shell and Git's controls, and the call that each makes:
 | Save, under the name and the email address | `SetGit` with `Name` and `Email`, each without the spaces around it, when one differs from the setup. An empty field clears one |
 | Short Git commands | `SetGit` with `Aliases` |
 | Git defaults | `SetGit` with `Defaults` |
+| Keep Bash keys | `SetKeepBashKeys` with the new choice; the result asks for a new Bash |
 | Check your shell | `Check`, as a job that can be stopped |
 
-The keys come from the catalog until a check has run: a key that two tools
-bind then names both. After a check they are `ShellReport.Keys`, which
-names the tool that loads later. The page shows a check's findings until
-the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
+With the default choice, the keys come from the catalog until a check has
+run; after a check, `ShellReport.Keys` names the tool that loads later.
+With Keep Bash keys, the page shows possible chords until a check runs
+and then lists the observed Lodge shortcuts with their keymaps. The page
+shows a check's findings until the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
 `NotLoaded`.
 
 Your files' controls, and the call that each makes:
@@ -448,6 +450,8 @@ Homebrew and mise.
   Xvfb by hand.
 
 ## References
+
+- Bash key choice: [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md)
 
 - Rationale: [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0020](../adr/0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md),

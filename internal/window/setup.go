@@ -17,8 +17,9 @@ import (
 type forms struct {
 	// starter and from are the choices of a computer without a setup: the
 	// starter tools, and the address of a setup to bring.
-	starter *ui.Signal[bool]
-	from    *ui.Signal[string]
+	starter  *ui.Signal[bool]
+	keepKeys *ui.Signal[bool]
+	from     *ui.Signal[string]
 	// syncTo is the address of the Git repo for a setup that syncs with
 	// none yet.
 	syncTo *ui.Signal[string]
@@ -44,7 +45,7 @@ type forms struct {
 
 func newForms() forms {
 	return forms{
-		starter: ui.NewSignal(true), from: ui.NewSignal(""), syncTo: ui.NewSignal(""),
+		starter: ui.NewSignal(true), keepKeys: ui.NewSignal(false), from: ui.NewSignal(""), syncTo: ui.NewSignal(""),
 		toolFilter: ui.NewSignal(""), tool: ui.NewSignal(""), toolVersion: ui.NewSignal(""),
 		toolWith: ui.NewSignal(0), others: ui.NewSignal(false),
 		gitName: ui.NewSignal(""), gitEmail: ui.NewSignal(""),
@@ -72,7 +73,8 @@ func address(home, typed string) string {
 // Neither this nor BringSetup asks the engine to replace files. A folder
 // refusal is not a request to replace anything.
 func (m *Main) StartSetup() {
-	opts := lodge.SetupOptions{Starter: m.forms.starter.Peek()}
+	keep := m.forms.keepKeys.Peek()
+	opts := lodge.SetupOptions{Starter: m.forms.starter.Peek(), KeepBashKeys: &keep}
 	m.change("Start your setup", "setup",
 		func(ctx context.Context) (*lodge.Result, error) { return m.eng.Setup(ctx, opts) },
 		setupSaid("", tilde(m.eng.Home(), m.eng.Source())))
@@ -112,6 +114,7 @@ func (m *Main) setupCards() {
 			frostui.SwitchRow("Start with Lodge's starter tools",
 				"A prompt, everyday tools, Git settings and places for your own Bash lines in ~/.config/lodge-user/bash/.",
 				m.forms.starter)
+			frostui.SwitchRow("Keep Bash keys", keepBashKeysNote, m.forms.keepKeys).Disabled(busy)
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
 				frostui.PrimaryButton("Start a setup").Disabled(busy).OnClick(m.StartSetup)
 			})

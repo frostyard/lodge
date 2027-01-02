@@ -59,6 +59,7 @@ Lodge keeps three things outside the repo:
 | --- | --- | --- | --- |
 | `version` | integer | yes | `1` |
 | `tools` | array of strings | yes | Tool names, in order, each once: a catalog name, or the name an installer knows a tool outside the catalog by. Lower-case letters, digits and `._+@-` |
+| `keep_bash_keys` | boolean | no | Defaults to `false`; Lodge writes it only when `true` (rule 75) |
 | `[installer]` | table of strings | no | Each key is in `tools`; each value is `"brew"` or `"mise"`. A catalog tool has a key only when its installer is not the catalog's. A tool outside the catalog always has one |
 | `[versions]` | table of strings | no | Each key is in `tools` and is installed by mise; each value is not empty |
 | `[git]` `name` | string | no | No control character |
@@ -140,7 +141,7 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
+| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). With Keep Bash keys, replace the fzf and Atuin steps with the optional shortcut step (rule 75). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
@@ -181,7 +182,7 @@ The two entries in the person's files are:
 
 Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
-`RemoveFile`, `SetGit`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
+`RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
 the call is a dry run. `Catalog()` and `Groups()` are functions of the
 package: they read the catalog only.
 
@@ -194,6 +195,8 @@ package: they read the catalog only.
 | `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
 | `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
 | `SetGit(GitOptions)` | Sets `name`, `email`, `aliases` and `defaults` of `[git]`, each when the option names it, then applies (rule 55). An empty `Name` or `Email` clears the value. | `Set the Git settings: <what changed>`, such as `name, aliases on` |
+| `SetKeepBashKeys(on)` | Saves and applies the Bash key choice (rule 75) | `Turn Keep Bash keys on` or `Turn Keep Bash keys off` |
+| `KeepBashKeys()` | Returns the saved Bash key choice without starting Bash | none |
 | `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit if it is of a kind listed in rule 9, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
@@ -202,14 +205,14 @@ package: they read the catalog only.
 | `History(limit)` | Lists the setup's changes, the newest first, at most `limit` of them, and says why `Undo` does not reverse the newest (rule 72); changes nothing | none |
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
-| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
+| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists catalog keys (rule 49) or observed Keep Bash keys shortcuts (rule 75). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
-| `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for several keys, and for a key without Ctrl or Alt | none |
+| `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for most multi-key sequences and for a key without Ctrl or Alt; it also names Ctrl+X h and Ctrl+X f | none |
 
 Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 `install <tool>`, `remove <tool>`, `add <path>`, `forget <path>`, `git`,
-`save`, `undo <short hash>`, `sync` or `refresh`. A path is relative to the home directory.
+`shell`, `save`, `undo <short hash>`, `sync` or `refresh`. A path is relative to the home directory.
 `AddTool` makes a commit of kind `install <tool>`.
 
 | `Result` field | Holds |
@@ -220,6 +223,7 @@ Each commit has a trailer `Lodge-Change: <kind>`, where the kind is `setup`,
 | `Tool` | The tool that `Install`, `AddTool` or `Remove` changed, as the setup holds it: after an install, before a removal |
 | `Copies` | After `AddTool`: each copy of `Tool` that the setup does not install, as in `Status.Copies` |
 | `File` | The file that `AddFile` or `RemoveFile` changed in the setup: its `Path`, relative to the home directory, and its permissions on this computer `Before` and `After` the call (rule 31) |
+| `KeepBashKeys` | After `SetKeepBashKeys`: the saved or proposed choice |
 | `Git` | After `SetGit`: the Git settings as the setup then holds them, as `Git()` returns them. In a dry run, as the setup would hold them |
 | `Saved` | The person's files whose edits `Save` recorded |
 | `Backups` | The copy of each file or symbolic link that the call changed or replaced |
@@ -242,7 +246,7 @@ any other error this computer is not in line with them yet (rule 42).
 | --- | --- |
 | `ErrNoSetup` | The source directory has no `.lodge.toml` |
 | `ErrHasSetup` | The computer has a setup, and `Setup` was asked to start or bring another (rule 21) |
-| `ErrNoChange` | The setup already holds the tool that way, `AddTool` was asked for a tool of the setup, the tool is not in the setup, the file is already in the setup or is not in it, no file has an edit to save, or `SetGit` named no setting or only values that the setup has |
+| `ErrNoChange` | The setup already holds the tool that way, `AddTool` was asked for a tool of the setup, the tool is not in the setup, the file is already in the setup or is not in it, no file has an edit to save, or a Git or Bash key change asked for the values that the setup already has |
 | `ErrLocked` | Another Lodge holds the lock |
 | `ErrCannotUndo` | The last commit is not one that `Undo` reverses (rule 9) |
 | `ErrNoRemote` | `Sync` was called without `To` for a setup that syncs with no repo (rule 37) |
@@ -261,6 +265,7 @@ any other error this computer is not in line with them yet (rule 42).
 
 | `Status` field | Lists |
 | --- | --- |
+| `KeepBashKeys` | The saved choice for new Bash sessions (rule 75) |
 | `Tools` | The tools in the setup, each with its `Name`, `About`, `Package`, `Installer` and, for a tool from mise, `Version` |
 | `Files` | The person's own files in the setup, `~/.bashrc` and `~/.gitconfig` included, relative to the home directory |
 | `Unsaved` | The person's files with edits that `Save` has not recorded |
@@ -298,8 +303,9 @@ any other error this computer is not in line with them yet (rule 42).
 
 | `ShellReport` field | Holds |
 | --- | --- |
-| `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines, then `lodge` (`OwnLines`), Lodge's own lines (rule 69) |
-| `Keys` | The keys that the catalog states for those tools, in that order: each with its `Key`, the `Tool` that has it, and the tools that `Also` bind it (rule 49) |
+| `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines (or `bash-keys` for the optional fzf and Atuin lines), then `lodge` (`OwnLines`), Lodge's own lines (rule 69) |
+| `Keys` | With the default choice: the keys that the catalog states (rule 49). With Keep Bash keys: the Lodge shortcuts observed with their `Keymaps`, and none if Bash was not started (rule 75). Each entry names its `Key`, `Tool`, and the tools that `Also` bind it |
+| `KeepBashKeys` | Whether the setup uses the optional Bash key choice (rule 75) |
 | `Compared` | `true` when `Check` started the two shells and compared them: not in a dry run, and not with `NotLoaded` |
 | `NotLoaded` | `true` when `~/.bashrc` does not hold Lodge's entry; `Check` then starts no shell (rule 47) |
 | `Inactive` | The entries of `Tools` whose lines add nothing to a shell (rule 46) |
@@ -476,15 +482,16 @@ has them (rule 50). The
    linked to `/dev/null` is also listed under `NotLoaded`
    (`TestStatusNamesAStartupFileLinkedToDevNull`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
-   `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
-   when it puts the changes of two computers together, and none otherwise.
+   `RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save` and `Undo` each make
+   one commit. `Sync` makes one when it puts the changes of two computers
+   together, and none otherwise.
    `Apply` and `Setup` make one when they write Lodge's files again (rule
    61). Each refuses to start when the repo has changes that are not committed,
    and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`,
    `TestWritingAgainStopsBeforeTheRepoChanges`).
 9. **Undo reverses a change to the tools, to the list of files or to the
-   Git settings.** It reverses a commit of kind `install`, `remove`, `add`,
-   `forget`, `git` or `undo`.
+   Git or Bash settings.** It reverses a commit of kind `install`, `remove`,
+   `add`, `forget`, `git`, `shell` or `undo`.
    The reversal of an `add` or a `forget` leaves the file on this computer
    as it is. It returns `ErrCannotUndo` for the start of the setup,
    for a `save` (that would write over the person's file with older
@@ -568,11 +575,12 @@ has them (rule 50). The
 21. **A computer has one setup.** On a computer that has a setup, `Setup`
     with `Tools` or `Starter` applies the existing setup only if the tools
     match exactly, including their installers and versions. `Starter`
-    also requires both Git sets to be on. A mismatch returns `ErrHasSetup`
+    also requires both Git sets to be on. When supplied, `KeepBashKeys`
+    must match the saved choice. A mismatch returns `ErrHasSetup`
     without changing the setup. The same `From` again applies the setup,
     so a second try with `ReplaceExisting` works. A different `From`
-    returns `ErrHasSetup`; `From` together with `Tools` or `Starter` is
-    refused
+    returns `ErrHasSetup`; `From` together with `Tools`, `Starter` or
+    `KeepBashKeys` is refused
     (`TestSetupOnAnEmptyHomeWritesLodgesEntries`,
     `TestSetupChangeSaveUndoAndSecondHome`,
     `TestTheStarterRefusesADifferentSetupOrARepo`,
@@ -618,9 +626,11 @@ has them (rule 50). The
     computer. A name that is not a tool name reaches no installer
     (`TestInstallRefusesAToolThatNoInstallerHas`).
 25. **The catalog orders the shell lines.** `shell.bash` loads mise first,
-    then each tool's lines by its entry's `order`. Atuin's lines come after
-    fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's, and zoxide's come last
-    of the tools'. Lodge's own lines come after them (rule 63)
+    then each tool's lines by its entry's `order`. With the default choice,
+    Atuin's lines come after fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's,
+    and zoxide's come last of the tools'. Keep Bash keys replaces the fzf
+    and Atuin steps with its own step after the other tools (rule 75).
+    Lodge's installer lines come last in both cases (rule 63)
     (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
     `TestReadCatalogRejectsABadEntry`).
 26. **Lodge says which program is missing.** A call on a computer without
@@ -926,9 +936,10 @@ has them (rule 50). The
     `TestCheckReportsAToolWhoseLinesAddNothing`).
 49. **The catalog states the keys that a tool binds** (ADR-0013). `keys` of
     an entry lists them as a person reads them, and an entry without shell
-    lines has none. `ShellReport.Keys` lists the keys of the setup's tools
-    from the catalog. A key that several of them state belongs to the one
-    that loads last, and `Also` names the others. With the real programs,
+    lines has none. With the default choice, `ShellReport.Keys` lists
+    the keys of the setup's tools from the catalog. A key that several of
+    them state belongs to the one that loads last, and `Also` names the
+    others. With the real programs,
     the keys that each tool's lines change in the `emacs` keymap of a Bash
     are the ones its entry states, apart from the keys that the tool binds
     for its own lines to press, and no tool changes an arrow key
@@ -1351,6 +1362,33 @@ has them (rule 50). The
     (`TestMiseAdviceAndRetryWithoutChangingPath`,
     `TestInactiveStartupEntriesAndMissingMiseAreReportedTogether`,
     `TestNewBashFindsLocalMiseWithoutALogin`).
+
+75. **Keep Bash keys is a choice, not a new default.** An existing setup
+    without `keep_bash_keys` and a new setup without the choice keep the
+    default fzf and Atuin integration. The choice takes effect in a new
+    Bash. Sync puts it together as it does the other switches, and Undo
+    can reverse the change.
+
+    - On Bash 5.2 or newer, Lodge's optional lines do not assign Ctrl+R,
+      Ctrl+T, Alt+C, Ctrl+Z, Up or vi command-mode `/`. Snow's own active
+      switch may still assign keys. Lodge lets Snow initialize Atuin when
+      the Snow loader actually runs. It does not load the fzf default
+      initializer into the person's Bash in this mode.
+    - On Bash 5.2 or newer, in emacs and vi insert, Lodge offers Ctrl+X h for Atuin when
+      available, otherwise for fzf when available, and Ctrl+X f for fzf's
+      file picker. Without either tool it adds no chord. This mode does
+      not install fzf's completion integration. On older Bash it adds no
+      optional integration.
+    - An occupied chord or incompatible personal Ctrl+X prefix is left
+      alone, and a second source does not rebind the chords. Readline
+      cannot distinguish a binding identical to Bash's default; in vi
+      insert, Ctrl+X bound to `self-insert` counts as the default, even
+      if the person set it explicitly, and the chords may take the prefix.
+    - `CatalogTools` gives possible chords (`KeysConditional`); `Check`
+      gives the optional Lodge chords found in the person's Bash, naming
+      their maps. Neither treats Snow's own keys as Lodge's shortcuts.
+      See [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md) (`TestKeepBashKeysFromTheCommand`,
+      `TestCatalogToolsKeepBashKeys`, `TestCatalogToolsKeepPersonalBindingsOnSource`).
 
 ## Not covered yet
 

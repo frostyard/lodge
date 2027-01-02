@@ -26,11 +26,12 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `lodge add <tool or file>` | `AddTool`, `AddFile` | Keeps an installed Homebrew formula or a tool requested by mise's own config, with that installer (rule 11). A settings file of the person's goes into the setup; a file that usually holds a secret is refused (rules 9 and 10). |
 | `lodge save` | `Save` | Records the edits to the person's own files in the setup repo. |
 | `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
-| `lodge undo` | `Undo` | Reverses the newest change only if it installed, kept or removed a tool, kept or forgot a file, changed the Git settings, or was itself an undo ([setup repo spec](setup-repo.md#rules), rule 9). |
+| `lodge shell` | `KeepBashKeys`, `SetKeepBashKeys` | Shows the saved choice, or with `--keep-bash-keys on\|off`, changes it for new Bash sessions (setup repo rule 75). |
+| `lodge undo` | `Undo` | Reverses the newest change only if it installed, kept or removed a tool, kept or forgot a file, changed the Git settings or the Bash key choice, or was itself an undo ([setup repo spec](setup-repo.md#rules), rule 9). |
 | `lodge history` | `History` | Lists the changes of the setup, the newest first, and says whether `lodge undo` reverses the newest. Changes nothing (rule 20). |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
-| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
+| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists catalog keys or the observed Keep Bash keys shortcuts. Changes nothing (rule 15). |
 
 ### Flags
 
@@ -38,6 +39,8 @@ shows mise's own install command as advice, not as a step Lodge runs
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
 | `--starter` | `setup` | Start a new setup with the starter tools of the catalog, both Git sets on and places for personal Bash lines (rule 17) |
+| `--keep-bash-keys` | `setup` | Start a setup with Keep Bash keys. The default is off. On a computer with a setup the flag must match the saved choice. |
+| `--keep-bash-keys on\|off` | `shell` | Change Keep Bash keys for new Bash sessions. |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept; not folders |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
@@ -98,6 +101,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `not_installed` | array of objects | The tools of the setup that their installer still does not hold after the install script ran for them, each as in `tool` above (rule 19) |
 | `mise_install_advice` | string | Advice when the setup needs mise but Lodge cannot find it, including in setup and install previews |
 | `sync` | object | After `sync`: `remote` (the address) and `branch`; `first`, `true` when that repo had no branches; `restored`, present and true when it had no branches but this computer still had a tracking ref for its branch; `combined`, `true` when Lodge put the changes of both sides together; `behind`, `true` in a dry run when that repo holds changes that this computer does not have; and `received` and `sent`, the changes that came and went, oldest first, each an object with `commit` and `subject`. Both lists are present, and `[]` when empty. In a dry run `sent` is what the command would send |
+| `keep_bash_keys` | boolean | After `shell` with a change: the saved or proposed choice. A plain `shell --json` prints this key alone. |
 | `git` | object | After `git` with a change: the Git settings as the setup then holds them, or would hold them in a dry run, as [the Git document](#the-git-document) |
 
 ```json
@@ -144,8 +148,9 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `dry_run` | boolean | `true` when the run was a dry run |
 | `compared` | boolean | `true` when Lodge started the two shells and compared them: not in a dry run, and not with `not_loaded` |
 | `clean` | boolean | `true` when `not_loaded` is `false` and `inactive`, `dropped`, `clashes` and `lost_hooks` are empty. Read it with `compared` |
-| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for `brew` and `mise` (rule 18). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
-| `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools of the setup that bind it |
+| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines (or `bash-keys` for the optional fzf and Atuin steps), then `lodge`, Lodge's own lines for `brew` and `mise` (rule 18). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
+| `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools that bind it. With Keep Bash keys, lists the observed Lodge shortcuts with `keymaps` instead. |
+| `keep_bash_keys` | boolean | Present and `true` with Keep Bash keys. |
 | `not_loaded` | boolean | `true` when `~/.bashrc` does not hold Lodge's line |
 | `inactive` | array of strings | The tools whose lines add nothing to a new shell |
 | `dropped` | array of strings | The tools of which the person's shell has nothing |
@@ -205,7 +210,8 @@ Each tool is an object:
 | `installer` | string | `brew` or `mise`: the setup's choice for a tool that the setup has, else the catalog's |
 | `starter` | boolean | `true` for a tool that `setup --starter` puts in a new setup |
 | `in_setup` | boolean | `true` for a tool that the setup on this computer has |
-| `keys` | array of strings | The keys that the tool binds in Bash, such as `Ctrl+R` |
+| `keys` | array of strings | The keys that the tool binds in Bash, such as `Ctrl+R`, or the choices it can offer when `keys_conditional` is present |
+| `keys_conditional` | boolean | Present and `true` for fzf and Atuin with Keep Bash keys; the listed chords depend on available tools and free keys |
 | `shell`, `git` | boolean | Whether the tool brings lines for the shell, and Git settings |
 | `settings` | string | The settings file that comes with the tool, relative to the home directory; left out for a tool without one |
 
@@ -406,9 +412,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       shell has nothing, and each tool whose lines add nothing. A key has
       the name a person reads, with its keymap unless that is Bash's
       default.
-    - The text lists the keys that the setup's tools bind, says which tool
-      has a key that two of them bind, and marks a key that the person's
-      shell has another way.
+    - With the default choice, the text lists the catalog keys, says which
+      tool has a key that two bind, and marks a key that the person's shell
+      has another way. With Keep Bash keys it lists the Lodge shortcuts
+      observed in the person's shell and their keymaps.
     - A difference is not a failure: the exit status is 0.
     - `--dry-run` starts no shell, and says so.
     - For a `~/.bashrc` without Lodge's line, the text shows the line to
@@ -590,6 +597,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 - Shell completion and a manual page: the release tooling adds them.
 
 ## References
+
+- Bash key choice: [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md)
 
 - Rationale: [ADR-0006](../adr/0006-write-lodge-in-go-with-one-package-behind-command-and-window.md),
   [ADR-0005](../adr/0005-install-with-homebrew-first-and-mise-for-languages.md),

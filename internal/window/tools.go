@@ -76,6 +76,9 @@ func adds(t lodge.CatalogTool) string {
 		if len(t.Keys) == 1 {
 			keys = "the key "
 		}
+		if t.KeysConditional {
+			keys = "possible keys: "
+		}
 		parts = append(parts, keys+strings.Join(t.Keys, ", "))
 	}
 	if t.Git {

@@ -34,6 +34,7 @@ what it would do without changing anything.`,
 		newSyncCmd(),
 		newCheckCmd(),
 		newGitCmd(),
+		newShellCmd(),
 		newCatalogCmd(),
 		newHistoryCmd(),
 	)

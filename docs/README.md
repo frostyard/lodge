@@ -38,6 +38,7 @@ Docs are split by the question they answer:
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
 - [0025 — Seed personal Bash files with the starter](adr/0025-seed-personal-bash-files-with-the-starter.md)
+- [0026 — Offer a choice to keep Bash keys](adr/0026-offer-a-choice-to-keep-bash-keys.md)
 
 ### Org-wide decisions
 
