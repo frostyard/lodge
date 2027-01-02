@@ -293,6 +293,20 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 	if err := c.scanEntryFiles(ctx); err != nil {
 		return err
 	}
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return err
+	}
+	defer clean()
+	if err := os.Mkdir(look.source, 0o700); err != nil {
+		return err
+	}
+	if err := look.initSetupRepo(ctx); err != nil {
+		return err
+	}
+	if err := look.checkInitialWrites(ctx, choices, cat, starterFiles); err != nil {
+		return err
+	}
 	res.Tools = choices.setupTools(cat)
 	res.MiseMissing = c.miseMissingFor(res.Tools)
 	var would, existing []string
@@ -392,7 +406,10 @@ func (c *Client) cloneAndCheck(ctx context.Context, from string, cat catalog) er
 	if err != nil {
 		return err
 	}
-	return c.checkGenerated(choices, cat)
+	if err := c.checkGenerated(choices, cat); err != nil {
+		return err
+	}
+	return c.checkIgnoredWrites(ctx, generatedPaths(choices, cat)...)
 }
 
 const setupBranch = "main"
@@ -452,9 +469,61 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	return nil
 }
 
+func (c *Client) initSetupRepo(ctx context.Context) error {
+	_, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch)
+	return err
+}
+
+// checkInitialWrites lets chezmoi name the adopted entry files without
+// changing the real home, then checks all paths needed in the first commit.
+func (c *Client) checkInitialWrites(ctx context.Context, choices Choices, cat catalog, starterFiles []starterBashFile) error {
+	dest, err := os.MkdirTemp("", "lodge-entries-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dest) }()
+	args := []string{"--destination", dest, "add", "--secrets=ignore", "--"}
+	for _, f := range entryFiles {
+		old, err := os.ReadFile(c.abs(f.rel))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		path := filepath.Join(dest, f.rel)
+		if err := os.WriteFile(path, []byte(f.adopted(string(old), starterFiles)), 0o644); err != nil {
+			return err
+		}
+		if info, err := os.Lstat(c.abs(f.rel)); err == nil {
+			if err := os.Chmod(path, info.Mode().Perm()); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		args = append(args, path)
+	}
+	paths, err := c.previewSourceWrites(ctx, args...)
+	if err != nil {
+		return err
+	}
+	return c.checkIgnoredWrites(ctx, append(paths, initialSourcePaths(choices, cat, starterFiles)...)...)
+}
+
+// initialSourcePaths lists the source files Lodge writes for the first commit,
+// apart from the entry files named by chezmoi.
+func initialSourcePaths(choices Choices, cat catalog, starterFiles []starterBashFile) []string {
+	paths := generatedPaths(choices, cat)
+	for _, f := range starterFiles {
+		paths = append(paths, f.sourcePath())
+	}
+	return paths
+}
+
 // buildSetup prepares the initial commit in the staging directory.
 func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result, starterFiles []starterBashFile) (string, error) {
-	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch); err != nil {
+	if err := c.initSetupRepo(ctx); err != nil {
+		return "", err
+	}
+	if err := c.checkInitialWrites(ctx, choices, cat, starterFiles); err != nil {
 		return "", err
 	}
 
@@ -482,7 +551,11 @@ func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, r
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return "", err
 	}
-	return c.commit(ctx, startSubject, changeSetup)
+	copies, err := c.sourceCopies(ctx, own...)
+	if err != nil {
+		return "", err
+	}
+	return c.commit(ctx, startSubject, changeSetup, append(copies, initialSourcePaths(choices, cat, starterFiles)...)...)
 }
 
 // checkEntryFiles refuses links and checks access without creating or

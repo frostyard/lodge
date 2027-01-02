@@ -1,6 +1,7 @@
 package lodge_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,15 +146,11 @@ func TestSyncReceivesIntoAShallowClone(t *testing.T) {
 	}
 }
 
-func TestGeneratedFilesThatGitIgnoresDoNotBlockChanges(t *testing.T) {
+func TestTrackedGeneratedFilesThatMatchIgnoreRulesDoNotBlockChanges(t *testing.T) {
 	ctx := t.Context()
-	h := newHome(t)
+	h := setUp(t, "starship")
 	h.write(".config/git/ignore", "Brewfile\nlodge.toml\n*.conf\nstarship.toml\n")
-	checked(t)(h.Setup(ctx, lodge.SetupOptions{}))
 	for _, change := range []func(*lodge.Client) (*lodge.Result, error){
-		func(c *lodge.Client) (*lodge.Result, error) {
-			return c.Install(ctx, "starship", lodge.InstallOptions{})
-		},
 		func(c *lodge.Client) (*lodge.Result, error) { return c.Install(ctx, "jq", lodge.InstallOptions{}) },
 		func(c *lodge.Client) (*lodge.Result, error) { return c.Undo(ctx) },
 	} {
@@ -169,6 +166,7 @@ func TestGeneratedFilesThatGitIgnoresDoNotBlockChanges(t *testing.T) {
 	}
 	path := repoLodgeDir + "/starship.toml"
 	h.repoWrite(path, "# outdated starship settings\n")
+	h.git("commit", "-am", "Record outdated settings")
 	before := h.everything()
 	checked(t)(h.dry().Apply(ctx))
 	if h.everything() != before {
@@ -177,6 +175,182 @@ func TestGeneratedFilesThatGitIgnoresDoNotBlockChanges(t *testing.T) {
 	checked(t)(h.Apply(ctx))
 	if strings.Contains(h.repoRead(path), "outdated starship settings") || h.repoRead(path) != h.read(".config/lodge/starship.toml") {
 		t.Fatal("Apply did not refresh the ignored starship settings")
+	}
+}
+
+func requireIgnoredWrite(t *testing.T, res *lodge.Result, err error, paths ...string) {
+	t.Helper()
+	var ignored *lodge.IgnoredWriteError
+	if !errors.As(err, &ignored) || !strings.Contains(err.Error(), "adjust your Git ignore rules") {
+		t.Fatalf("change: %+v, %v; want a Git ignore refusal with advice", res, err)
+	}
+	if res != nil && (res.Commit != "" || res.Created || res.File != nil || len(res.Saved) > 0) {
+		t.Fatalf("refused change reported success: %+v", res)
+	}
+	for _, path := range paths {
+		if !strings.Contains(err.Error(), path) {
+			t.Errorf("refusal did not name %q: %v", path, err)
+		}
+	}
+}
+
+func TestKeepChecksGitIgnoreBeforeWritingTheSourceCopy(t *testing.T) {
+	for _, kind := range []string{"global", "repo"} {
+		t.Run(kind, func(t *testing.T) {
+			h := setUp(t)
+			if kind == "repo" {
+				// These settings are for a person's diff, not Lodge's source check.
+				h.write(".config/chezmoi/chezmoi.toml", `[diff]
+reverse = true
+exclude = ["files"]
+[[textConv]]
+pattern = "**"
+command = "/bin/false"
+`)
+			}
+			setIgnore := func(pattern string) {
+				if kind == "global" {
+					h.write(".config/git/ignore", pattern)
+				} else {
+					h.repoWrite(".gitignore", pattern)
+					h.git("add", "--", ".gitignore")
+					h.git("commit", "-m", "Change ignore rules")
+				}
+			}
+			const target = "settings dir/.prefs.local"
+			setIgnore("*.local\n")
+			h.write(target, "settings\n")
+			before := h.everything()
+			for _, c := range []*lodge.Client{h.dry(), h.Client} {
+				res, err := c.AddFile(t.Context(), target)
+				requireIgnoredWrite(t, res, err, "dot_prefs.local")
+				if h.everything() != before {
+					t.Fatal("refused Keep changed the home or source")
+				}
+			}
+			setIgnore("*.local\n!*dot_prefs.local\n")
+			checked(t)(h.AddFile(t.Context(), target))
+			path := h.git("diff", "--name-only", "HEAD^", "HEAD")
+			if got := h.git("show", "HEAD:"+path); got != "settings" {
+				t.Fatalf("Keep committed %q, want settings", got)
+			}
+		})
+	}
+}
+
+func TestSaveChecksGitIgnoreWhenTheSourceNameChanges(t *testing.T) {
+	h := setUp(t)
+	const target = ".prefs.local"
+	h.write(target, "settings\n")
+	checked(t)(h.AddFile(t.Context(), target))
+	// Saving empty contents gives the source file an empty_ prefix.
+	h.ignore("*empty_dot_prefs.local")
+	h.write(target, "")
+	before := h.everything()
+	for _, c := range []*lodge.Client{h.dry(), h.Client} {
+		res, err := c.Save(t.Context())
+		requireIgnoredWrite(t, res, err, "empty_dot_prefs.local")
+		if h.everything() != before {
+			t.Fatal("refused Save changed the home or source")
+		}
+	}
+	h.ignore("*.local\n!*empty_dot_prefs.local")
+	checked(t)(h.Save(t.Context()))
+	if got := h.git("ls-tree", "-r", "--name-only", "HEAD"); !strings.Contains(got, "empty_dot_prefs.local") {
+		t.Fatalf("Save did not commit the new source copy: %s", got)
+	}
+}
+
+func TestSetupChecksGitIgnoreForTheFirstCommit(t *testing.T) {
+	h := newHome(t)
+	h.write(".bashrc", "# keep this line\n")
+	h.write(".config/git/ignore", "*dot_bashrc\nBrewfile\n")
+	before := h.everything()
+	res, err := h.dry().Setup(t.Context(), lodge.SetupOptions{})
+	requireIgnoredWrite(t, res, err, "dot_bashrc", "Brewfile")
+	if h.everything() != before {
+		t.Fatal("refused preview changed the home")
+	}
+	res, err = h.Setup(t.Context(), lodge.SetupOptions{})
+	requireIgnoredWrite(t, res, err, "dot_bashrc", "Brewfile")
+	if h.read(".bashrc") != "# keep this line\n" || h.exists(".gitconfig") || h.exists(".local/share/lodge/backups") || h.exists(".local/share/chezmoi") {
+		t.Fatal("refused Setup wrote an entry, backup or source repo")
+	}
+}
+
+func TestSetupChecksGitIgnoreForStarterBash(t *testing.T) {
+	const src = "dot_config/lodge-user/bash/"
+	for _, test := range []struct {
+		name, pattern string
+		paths         []string
+	}{
+		{"one starter file", "/" + src + "env.bash", []string{src + "env.bash"}},
+		{"all Bash files", "*.bash", []string{src + "env.bash", src + "functions.bash", src + "aliases.bash", repoLodgeDir + "/shell.bash"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHome(t)
+			const bashrc = "# keep this line\n"
+			const ignoreFile = ".config/git/ignore"
+			h.write(".bashrc", bashrc)
+			h.write(ignoreFile, test.pattern+"\n")
+			opts := lodge.SetupOptions{Starter: true, ReplaceExisting: true}
+			before := h.everything()
+			res, err := h.dry().Setup(t.Context(), opts)
+			requireIgnoredWrite(t, res, err, test.paths...)
+			if h.everything() != before {
+				t.Fatal("refused preview changed the home")
+			}
+			res, err = h.Setup(t.Context(), opts)
+			requireIgnoredWrite(t, res, err, test.paths...)
+			if h.read(".bashrc") != bashrc || h.exists(".gitconfig") || h.exists(starterDir) ||
+				h.exists(".local/share/lodge/backups") || h.exists(".local/share/chezmoi") {
+				t.Fatal("refused setup wrote a startup file, starter file, backup or source repo")
+			}
+
+			rules := test.pattern + "\n"
+			for _, path := range test.paths {
+				rules += "!/" + path + "\n"
+			}
+			h.write(ignoreFile, rules)
+			checked(t)(h.Setup(t.Context(), opts))
+			committed := "\n" + h.git("ls-tree", "-r", "--name-only", "HEAD") + "\n"
+			for _, file := range []string{"env.bash", "functions.bash", "aliases.bash"} {
+				if !strings.Contains(committed, "\n"+src+file+"\n") || !h.exists(starterDir+"/"+file) {
+					t.Errorf("setup did not commit and apply %s after the rule was adjusted", file)
+				}
+			}
+		})
+	}
+}
+
+func TestSetupFromRepoChecksGitIgnoreBeforeRegenerating(t *testing.T) {
+	a := setUp(t)
+	path := repoLodgeDir + "/Brewfile"
+	a.repoWrite(".gitignore", "Brewfile\n")
+	a.git("rm", "--", path)
+	a.git("add", "--", ".gitignore")
+	a.git("commit", "-m", "Remove the generated file and ignore it")
+	b := newHome(t)
+	before := b.everything()
+	for _, c := range []*lodge.Client{b.dry(), b.Client} {
+		res, err := c.Setup(t.Context(), lodge.SetupOptions{From: a.source, ReplaceExisting: true})
+		requireIgnoredWrite(t, res, err, path)
+		if b.everything() != before {
+			t.Fatal("refused import changed the home or installed the clone")
+		}
+	}
+}
+
+func TestInstallChecksGitIgnoreForNewGeneratedFile(t *testing.T) {
+	h := setUp(t)
+	h.ignore("starship.toml")
+	before := h.everything()
+	for _, c := range []*lodge.Client{h.dry(), h.Client} {
+		res, err := c.Install(t.Context(), "starship", lodge.InstallOptions{})
+		requireIgnoredWrite(t, res, err, "starship.toml")
+		if h.everything() != before {
+			t.Fatal("refused Install changed the home or source")
+		}
 	}
 }
 

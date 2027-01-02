@@ -256,15 +256,15 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 	case !info.Mode().IsRegular():
 		return nil, fmt.Errorf("~/%s is not a regular file", rel)
 	}
+	if err := c.checkIgnoredTargets(ctx, rel); err != nil {
+		return nil, err
+	}
 	managed, err := c.isManaged(ctx, rel)
 	if err != nil {
 		return nil, err
 	}
 	if managed {
 		return nil, fmt.Errorf("%w: ~/%s is already in your setup", ErrNoChange, rel)
-	}
-	if err := c.checkIgnoredTargets(ctx, rel); err != nil {
-		return nil, err
 	}
 	if kind := secretKind(rel); kind != "" {
 		return nil, &SecretFileError{Path: rel, Kind: kind}
@@ -280,6 +280,16 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 	}
 
 	if err := c.scan(ctx, rel); err != nil {
+		return nil, err
+	}
+	paths, err := c.previewSourceWrites(ctx, "add", "--secrets=ignore", "--", abs)
+	if err != nil {
+		return nil, err
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("chezmoi would not write a source copy of ~/%s; check your chezmoi ignore rules", rel)
+	}
+	if err := c.checkIgnoredWrites(ctx, paths...); err != nil {
 		return nil, err
 	}
 
@@ -300,7 +310,11 @@ func (c *Client) AddFile(ctx context.Context, path string) (*Result, error) {
 	if _, err := c.cz(ctx, "add", secrets, abs); err != nil {
 		return nil, c.secretFound(err)
 	}
-	if res.Commit, err = c.commit(ctx, res.Subject, changeAdd+" "+rel); err != nil {
+	copies, err := c.sourceCopies(ctx, abs)
+	if err != nil {
+		return nil, err
+	}
+	if res.Commit, err = c.commit(ctx, res.Subject, changeAdd+" "+rel, copies...); err != nil {
 		return nil, err
 	}
 	// The file is chezmoi's now, so this computer gets the permissions

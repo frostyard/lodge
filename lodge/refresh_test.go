@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/frostyard/lodge/lodge"
 )
@@ -108,6 +110,105 @@ func TestApplyWritesLodgesFilesAgainAfterAnotherRelease(t *testing.T) {
 	if h.everything() != before || h.commits() == commits {
 		t.Fatalf("a second Apply changed something, or the first made no commit (%s commits before, %s now)", commits, h.commits())
 	}
+}
+
+const repoBrewfile = repoLodgeDir + "/Brewfile"
+
+// Earlier Lodge versions wrote the Brewfile even when Git ignored it.
+func (h *home) leaveBrewfileOutOfGit() {
+	h.t.Helper()
+	h.write(".config/git/ignore", "Brewfile\n")
+	h.git("rm", "--cached", "--", repoBrewfile)
+	h.git("commit", "-m", "Record the setup without the ignored Brewfile")
+}
+
+func TestApplyAndSetupRepairHomeWithAnUnchangedIgnoredGeneratedFile(t *testing.T) {
+	for _, name := range []string{"Apply", "Setup"} {
+		t.Run(name, func(t *testing.T) {
+			h := setUp(t)
+			h.leaveBrewfileOutOfGit()
+			change := func(c *lodge.Client) (*lodge.Result, error) {
+				if name == "Setup" {
+					return c.Setup(t.Context(), lodge.SetupOptions{})
+				}
+				return c.Apply(t.Context())
+			}
+			const homeShell = ".config/lodge/shell.bash"
+			h.remove(homeShell)
+			before, head := h.everything(), h.head()
+			res, err := change(h.dry())
+			mustBeDry(t, name, res, err, "", homeShell)
+			if h.everything() != before {
+				t.Fatal("the dry run changed the home or repo")
+			}
+			res, err = change(h.Client)
+			if err != nil || res.Commit != "" || h.head() != head || h.read(homeShell) != h.repoRead(repoShell) {
+				t.Fatalf("%s did not restore the shell without a commit: %+v, %v", name, res, err)
+			}
+		})
+	}
+}
+
+func TestRefreshLeavesAnUnchangedIgnoredGeneratedFileAlone(t *testing.T) {
+	h := setUp(t, "bat")
+	h.leaveBrewfileOutOfGit()
+	h.asAnotherReleaseLeftIt()
+	path := filepath.Join(h.source, repoBrewfile)
+	stamp := time.Unix(1, 0)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	before := h.everything()
+	res, err := h.dry().Apply(t.Context())
+	mustBeDry(t, "Apply", res, err, "Write Lodge's files again", ".config/lodge/shell.bash")
+	if h.everything() != before {
+		t.Fatal("the dry run changed the home or repo")
+	}
+	checked(t)(h.Apply(t.Context()))
+	if got := h.git("diff", "--name-only", "HEAD^", "HEAD"); got != repoShell {
+		t.Fatalf("the refresh committed %q, want only %s", got, repoShell)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.ModTime().Equal(stamp) {
+		t.Fatalf("the refresh touched the unchanged Brewfile: %v, %v", info, err)
+	}
+}
+
+func TestApplyExplainsHowToRecoverAnOutdatedUntrackedGeneratedFile(t *testing.T) {
+	h := setUp(t, "bat")
+	h.leaveBrewfileOutOfGit()
+	current := h.repoRead(repoBrewfile)
+	outdated := current + "# In an earlier release\n"
+	h.repoWrite(repoBrewfile, outdated)
+	before := h.everything()
+	for _, c := range []*lodge.Client{h.dry(), h.Client} {
+		res, err := c.Apply(t.Context())
+		requireIgnoredWrite(t, res, err, repoBrewfile)
+		if h.everything() != before {
+			t.Fatal("the refusal changed the home or repo")
+		}
+	}
+
+	// Allowing the path doesn't make the leftover copy safe to write over
+	// or commit. Follow the advice to keep it outside of the setup repo.
+	h.write(".config/git/ignore", "")
+	before = h.everything()
+	_, err := h.Apply(t.Context())
+	if err == nil || !strings.Contains(err.Error(), repoBrewfile) || !strings.Contains(err.Error(), "move untracked files out of the repo") {
+		t.Fatalf("Apply: %v; want the untracked path and recovery advice", err)
+	}
+	if h.everything() != before {
+		t.Fatal("the refusal changed the home or repo")
+	}
+	h.moveIgnored(repoBrewfile)
+	checked(t)(h.Apply(t.Context()))
+	if got := h.git("show", "HEAD:"+repoBrewfile); got != strings.TrimSpace(current) {
+		t.Fatalf("Apply committed %q, want the generated Brewfile", got)
+	}
+	if h.read("moved-backup") != outdated || h.read(".config/lodge/Brewfile") != current {
+		t.Fatal("Apply did not restore the Brewfile and leave the moved copy alone")
+	}
+	h.mustBeClean()
 }
 
 func TestSetupWritesLodgesFilesAgainToo(t *testing.T) {

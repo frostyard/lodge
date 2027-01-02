@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "setup repo",
+  "correction": "Check Git ignore rules against the source paths that a change would write, before telling the person Lodge can keep or generate the files. Existing ignored paths and paths that do not exist yet need separate checks.",
+  "evidence": "Delivery review reproduced on origin/main: Keep returned success without a commit, and starting or bringing a setup reported success while Git left source files out.",
+  "promoted_to": "lodge/ignored_test.go"
+}

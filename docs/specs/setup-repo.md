@@ -482,8 +482,8 @@ has them (rule 50). The
    `RemoveFile`, `SetGit`, `Save` and `Undo` each make one commit. `Sync` makes one
    when it puts the changes of two computers together, and none otherwise.
    `Apply` and `Setup` make one when they write Lodge's files again (rule
-   61). Each refuses to start when the repo has changes that are not committed,
-   and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`,
+   61). A change that would make a commit refuses to start when the repo
+   has changes that are not committed, and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`,
    `TestWritingAgainStopsBeforeTheRepoChanges`).
 9. **Undo reverses a change to the tools, to the list of files or to the
    Git settings.** It reverses a commit of kind `install`, `remove`, `add`,
@@ -1102,7 +1102,7 @@ has them (rule 50). The
     blocked or linked parent. A symlink at `~/.config` means no starter
     Bash files are seeded. Setup does not take `~/.bash_aliases` into the
     setup or add another loader for it. A dry run lists the starter files
-    it would seed in `Would`.
+    it would seed in `Would` if Git would commit them (rule 73).
 
     Setup appends a marked block to `~/.bashrc` for the files it seeds.
     The block loads readable regular files in an interactive Bash, in the
@@ -1153,13 +1153,14 @@ has them (rule 50). The
     when its content is not what this Lodge writes from the choices, when
     it is missing, or when it is in Lodge's folder and the choices do not
     give it. `Status.Outdated` lists those files, and `Status` is then not
-    clean. `Apply`, and `Setup` before it applies, write them again and
-    commit that as `Write Lodge's files again`, of kind `refresh`; the
-    result names the commit. They make no commit when nothing is outdated
-    or when only ignored generated files are refreshed. They stop before
-    the repo changes when it has an uncommitted change, or when a file is in
-    the way and `ReplaceExisting` is not set (rules 5 and 6). An ignored
-    personal path in the setup repo can also stop the refresh (rule 73).
+    clean. `Apply`, and `Setup` before it applies, refresh only those paths
+    and commit any Git changes as `Write Lodge's files again`, of kind
+    `refresh`; the result names the commit. When nothing is outdated, they
+    apply the setup without a refresh or a commit. A refresh stops before
+    changing the repo if it has uncommitted changes, Git would omit a file
+    the refresh needs to write, or a file is in the way and `ReplaceExisting`
+    is not set (rules 5, 6 and 73). An ignored personal path can also stop
+    a refresh if it is in the way (rule 73).
     A dry run reports the subject and the files, and
     `install script` when the script or an install list changes. `Undo` does
     not reverse the commit (rule 9). A setup that `Setup` brings from a repo
@@ -1168,6 +1169,8 @@ has them (rule 50). The
     `TestSetupWritesLodgesFilesAgainToo`,
     `TestWritingAgainTakesAwayWhatTheChoicesDoNotGive`,
     `TestWritingAgainStopsBeforeTheRepoChanges`,
+    `TestApplyAndSetupRepairHomeWithAnUnchangedIgnoredGeneratedFile`,
+    `TestRefreshLeavesAnUnchangedIgnoredGeneratedFileAlone`,
     `TestMergeWouldHasEachEntryOnceAndTheScriptLast`,
     `TestPreviewReportsAnOutdatedInstallScript`).
 62. **`CatalogTools` lists the catalog and changes nothing** (ADR-0015). It
@@ -1351,11 +1354,33 @@ has them (rule 50). The
     (`TestApplyLeavesAnIgnoredBackupInTheRepo`,
     `TestSyncLeavesAnIgnoredFileInTheRepo`,
     `TestUndoLeavesAnIgnoredFileInTheRepo`,
-    `TestGeneratedFilesThatGitIgnoresDoNotBlockChanges`,
+    `TestTrackedGeneratedFilesThatMatchIgnoreRulesDoNotBlockChanges`,
     `TestSyncReplacesAnIgnoredGeneratedFile`,
     `TestChoiceChangesAndSetupLeaveAnIgnoredBackupInTheRepo`,
     `TestAddLeavesAnIgnoredRemoveEntryInTheRepo`,
     `TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo`).
+
+    Separately, `AddFile`, `Save` and `Setup` stop if Git would omit a
+    required source file from a commit. This also applies to a new source
+    name for a saved file, to planned Bash files for a new starter setup
+    (rule 58), and to generated files that `Setup` would restore after
+    cloning. For example, a global `*.bash` rule blocks a new starter setup
+    and its dry run before startup files are changed, naming the planned
+    Bash files and Lodge's generated `shell.bash`. A change to choices uses the same check; a
+    refresh checks only outdated generated files it needs to write, not
+    unchanged files. A refusal names the source path and asks the person
+    to adjust their Git ignore rules. The dry run gives the same refusal;
+    Lodge does not force-add. If an older Lodge left an untracked generated
+    file behind, allow the path, move the untracked copy out of the setup
+    repo and apply again to regenerate and commit it. An ignore rule
+    matching a file already tracked by Git does not stop its edits from
+    being saved (`TestKeepChecksGitIgnoreBeforeWritingTheSourceCopy`,
+    `TestSaveChecksGitIgnoreWhenTheSourceNameChanges`,
+    `TestSetupChecksGitIgnoreForTheFirstCommit`,
+    `TestSetupChecksGitIgnoreForStarterBash`,
+    `TestSetupFromRepoChecksGitIgnoreBeforeRegenerating`,
+    `TestInstallChecksGitIgnoreForNewGeneratedFile`,
+    `TestApplyExplainsHowToRecoverAnOutdatedUntrackedGeneratedFile`).
 
 74. **Find mise separately from Homebrew** ([ADR-0024](../adr/0024-install-mise-separately.md)).
     The engine and the install script look on `PATH` first, then use

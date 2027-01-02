@@ -38,6 +38,7 @@ Docs are split by the question they answer:
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
 - [0025 — Scan unsent setup history before pushing](adr/0025-scan-unsent-setup-history.md)
+- [0026 — Plan Zsh and the macOS command](adr/0026-plan-zsh-and-the-macos-command.md)
 - [0027 — Seed personal Bash files with the starter](adr/0027-seed-personal-bash-files-with-the-starter.md)
 
 ### Org-wide decisions
@@ -70,7 +71,7 @@ Docs are split by the question they answer:
 
 ### Plans
 
-- [Roadmap](plans/roadmap.md) — Phases 0 to 4, each with a "Done when"
+- [Roadmap](plans/roadmap.md) — Phases 0 to 5, each with a "Done when"
 
 ## Conventions
 
