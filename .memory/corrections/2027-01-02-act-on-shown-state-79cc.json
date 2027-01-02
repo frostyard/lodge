@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "window",
+  "correction": "Bind replacement to the file states in the question and undo to the commit shown as newest. Refuse a mismatch and refresh the window.",
+  "evidence": "Delivery review of stale window actions; both reproduced with real clicks on origin/main at bc5a9ac: confirmation replaced a later edit after keeping a copy, and History reversed the newer commit.",
+  "promoted_to": "docs/specs/lodge-window.md"
+}

@@ -124,11 +124,13 @@ design doc as intent.
     window never runs the real `Check`, which reads the startup files of
     the computer: it gives the window `cannedCheck`
     (`internal/window/shell_test.go`), or a dry run.
-  - Only `Main.Replace` passes `ReplaceExisting`, after its question.
+  - Only `Main.Replace` passes `ReplaceExisting`, after its question and
+    with the file states from `StatusForReplace`.
   - `History` and `Undo` decide with one function what an undo reverses
     (`undoRefusal` in `lodge/history.go`): a new kind of change gets its
     case there, and the window's History page offers undo only when
-    `History.CannotUndo` is empty.
+    `History.CannotUndo` is empty. It passes the newest commit it drew to
+    `UndoAt`.
   - The window's words name a button, never a `lodge` command: `said.go`
     and `explain.go` write them, and `cmd/lodge/output.go` stays the
     command's.
