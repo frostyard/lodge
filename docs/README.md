@@ -37,6 +37,7 @@ Docs are split by the question they answer:
 - [0022 — Request APT publication for the window](adr/0022-request-apt-publication-for-the-window.md)
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
+- [0025 — Seed personal Bash files with the starter](adr/0025-seed-personal-bash-files-with-the-starter.md)
 
 ### Org-wide decisions
 

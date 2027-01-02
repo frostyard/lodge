@@ -290,7 +290,9 @@ Homebrew and mise.
     ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
     `TestTheWindowRefusesAFolderInTheWay`).
 14. **A computer without a setup gets one from the window**: the starter
-    setup, an empty one, or the one at an address
+    setup, an empty one, or the one at an address. The starter seeds the
+    same personal Bash files as the command ([setup repo spec](setup-repo.md#rules),
+    rule 58; [ADR-0025](../adr/0025-seed-personal-bash-files-with-the-starter.md))
     (`TestStartingASetupFromTheWindow`,
     `TestAnEmptySetupWhenTheStarterIsOff`,
     `TestSyncSendsASetupAndASecondComputerBringsIt`). The **Bring your

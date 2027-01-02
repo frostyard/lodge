@@ -306,6 +306,12 @@ design doc as intent.
   setup: a change to either changes
   `TestTheCatalogsGroupsAndStarterAreTheOnesTheDocsState`, the spec's table
   and the design's.
+- **Starter Bash files are personal files.** Seed them only when starting
+  a starter setup, outside the exact Lodge directory. Add loads to the
+  person's `~/.bashrc` only for the unused paths that setup seeds. Leave
+  `~/.bash_aliases` alone. Use the same path check for the preview and the
+  start; keep the seeded files out of `render` and `lodgeOwned`
+  ([ADR-0025](docs/adr/0025-seed-personal-bash-files-with-the-starter.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).

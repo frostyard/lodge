@@ -224,7 +224,7 @@ func (f findings) conflict() error {
 // A file that is in the way stops the apply with a *ConflictError, unless
 // replace is set: then Lodge copies it to the backup directory and writes
 // over it.
-func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
+func (c *Client) apply(ctx context.Context, replace bool, res *Result, starterFiles ...starterBashFile) error {
 	f, err := c.inspect(ctx)
 	if err != nil {
 		return err
@@ -235,6 +235,15 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 		return err
 	}
 	approved := make(map[string]entryRecord)
+	for _, file := range starterFiles {
+		// A file that arrived after setup planned its starter files is
+		// not a replacement that the starter can approve.
+		rel := file.rel()
+		if slices.Contains(f.existing, rel) {
+			return &ConflictError{Existing: []string{rel}}
+		}
+		approved[c.abs(rel)] = entryRecord{Type: "remove"}
+	}
 	for _, rel := range f.restore {
 		path := c.abs(rel)
 		t := targetPath{path: path, dir: rel == lodgeDir}

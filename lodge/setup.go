@@ -80,7 +80,8 @@ type SetupOptions struct {
 	// installer on this computer has.
 	Tools []string
 	// Starter starts a new setup with the catalog's starter tools and both
-	// sets of Git settings (ADR-0015). Tools adds to them.
+	// sets of Git settings (ADR-0015), plus places for personal Bash lines
+	// (ADR-0025). Tools adds to the starter tools.
 	Starter bool
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
@@ -142,6 +143,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	if err != nil {
 		return nil, err
 	}
+	var starterFiles []starterBashFile
 	switch {
 	case has && (len(opts.Tools) > 0 || opts.Starter):
 		current, err := c.loadChoices(cat)
@@ -172,10 +174,16 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 			return res, refusedImport(err)
 		}
 	default:
-		if c.dryRun {
-			return res, c.previewCreate(ctx, opts, cat, res)
+		if opts.Starter {
+			starterFiles, err = c.starterBashPlan()
+			if err != nil {
+				return res, err
+			}
 		}
-		if err := c.create(ctx, opts, cat, res); err != nil {
+		if c.dryRun {
+			return res, c.previewCreate(ctx, opts, cat, res, starterFiles)
+		}
+		if err := c.create(ctx, opts, cat, res, starterFiles); err != nil {
 			return res, err
 		}
 	}
@@ -186,7 +194,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		if c.dryRun {
 			err = c.previewApply(ctx, opts.ReplaceExisting, res)
 		} else {
-			err = c.apply(ctx, opts.ReplaceExisting, res)
+			err = c.apply(ctx, opts.ReplaceExisting, res, starterFiles...)
 		}
 	}
 	var folder *PathTypeError
@@ -250,7 +258,7 @@ func (c *Client) freeSourceMode() (fs.FileMode, error) {
 // previewCreate fills res with what starting a new setup would do, and
 // changes nothing. It returns the *ConflictError that the setup would
 // return.
-func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
+func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catalog, res *Result, starterFiles []starterBashFile) error {
 	res.DryRun = true
 	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
@@ -274,12 +282,15 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 			return err
 		}
 	}
+	for _, f := range starterFiles {
+		would = append(would, f.rel())
+	}
 	for _, f := range entryFiles {
 		data, err := os.ReadFile(c.abs(f.rel))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err != nil || f.adopted(string(data)) != string(data) {
+		if err != nil || f.adopted(string(data), starterFiles) != string(data) {
 			would = append(would, f.rel)
 		}
 	}
@@ -390,7 +401,7 @@ func (c *Client) checkoutSetupBranch(ctx context.Context, from string) error {
 
 // create starts a new setup: a Git repo in the source directory with the
 // person's own startup files, Lodge's generated files and a first commit.
-func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
+func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res *Result, starterFiles []starterBashFile) error {
 	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
@@ -402,7 +413,7 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	var commit string
 	if err := c.stageSource(func(staged *Client) error {
 		var err error
-		commit, err = staged.buildSetup(ctx, choices, cat, res)
+		commit, err = staged.buildSetup(ctx, choices, cat, res, starterFiles)
 		if err != nil {
 			return err
 		}
@@ -416,8 +427,12 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 }
 
 // buildSetup prepares the initial commit in the staging directory.
-func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result) (string, error) {
+func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result, starterFiles []starterBashFile) (string, error) {
 	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch); err != nil {
+		return "", err
+	}
+
+	if err := c.seedStarterBash(starterFiles); err != nil {
 		return "", err
 	}
 
@@ -426,7 +441,7 @@ func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, r
 	// records them, so the apply sees no conflict.
 	var own []string
 	for _, f := range entryFiles {
-		b, err := c.adopt(f)
+		b, err := c.adopt(f, starterFiles)
 		if err != nil {
 			return "", err
 		}
@@ -559,10 +574,11 @@ const snowLine = "[ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/
 
 // adopted returns the content of the person's file as a new setup keeps
 // it: without the lines that are f.drop, and with f.entry at the top
-// after any UTF-8 byte order mark, unless the file holds f.mark. A line
-// is f.drop when it is that text from its first character, with nothing
-// but spaces and tabs after it.
-func (f entryFile) adopted(old string) string {
+// after any UTF-8 byte order mark, unless the file holds f.mark. Add loaders
+// for newly seeded Bash files after any new Lodge entry. A line is f.drop
+// when it is that text from its first character, with nothing but spaces
+// and tabs after it.
+func (f entryFile) adopted(old string, starterFiles []starterBashFile) string {
 	const bom = "\ufeff"
 	text, marked := strings.CutPrefix(old, bom)
 	if f.drop != "" {
@@ -573,6 +589,23 @@ func (f entryFile) adopted(old string) string {
 			}
 		}
 		text = kept.String()
+	}
+	if f.rel == ".bashrc" {
+		var loaders strings.Builder
+		for _, file := range starterFiles {
+			line := file.loader()
+			if !strings.Contains(text, line) {
+				loaders.WriteString(line)
+			}
+		}
+		if loaders.Len() > 0 {
+			block := "case $- in *i*) # Your starter Bash files\n" + loaders.String() + ";; esac\n"
+			if before, after, ok := strings.Cut(text, bashEntry); ok && before == "" {
+				text = bashEntry + block + after
+			} else {
+				text = block + text
+			}
+		}
 	}
 	if !strings.Contains(text, f.mark) {
 		text = f.entry + text
@@ -586,11 +619,11 @@ func (f entryFile) adopted(old string) string {
 // adopt makes the person's file what f.adopted returns. It copies an
 // existing file to the backup directory before it changes it, and leaves a
 // file alone that is already so.
-func (c *Client) adopt(f entryFile) (*Backup, error) {
+func (c *Client) adopt(f entryFile, starterFiles []starterBashFile) (*Backup, error) {
 	path := c.abs(f.rel)
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, os.WriteFile(path, []byte(f.entry), 0o644)
+		return nil, os.WriteFile(path, []byte(f.adopted("", starterFiles)), 0o644)
 	}
 	if err != nil {
 		return nil, err
@@ -602,7 +635,7 @@ func (c *Client) adopt(f entryFile) (*Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	text := f.adopted(string(old))
+	text := f.adopted(string(old), starterFiles)
 	if text == string(old) {
 		return nil, nil
 	}
