@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "starter Bash files",
+  "correction": "Load the starter's personal files after the existing bashrc content so distribution defaults do not override them. Check startup with Debian 13's stock bashrc and with a portable fixture.",
+  "evidence": "Blocking cross-review of a381e6e: in a fresh interactive Bash, Debian 13's stock bashrc replaced the starter's alias ls and history settings. TestStarterBashFilesLoadAfterDefaults reproduced the failure before the fix in both cases.",
+  "promoted_to": "lodge/starter_bash_test.go"
+}

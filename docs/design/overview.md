@@ -79,6 +79,7 @@ lodge window ──┘        │             └─► install script ─► br
   .lodge.toml                         your choices         Lodge writes
   dot_bashrc                          ~/.bashrc            yours
   dot_gitconfig                       ~/.gitconfig         yours
+  dot_config/lodge-user/bash/         personal Bash files  yours (new starter)
   dot_config/exact_lodge/             ~/.config/lodge/     Lodge writes
     shell.bash
     gitconfig
@@ -241,6 +242,10 @@ of the setup.
 **The starter.** `lodge setup --starter` starts a new setup with the 10
 tools of the middle column and with both Git sets on; `--tools` adds more
 ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
+It also seeds `env.bash`, `functions.bash` and `aliases.bash` under
+`~/.config/lodge-user/bash/` where the paths are unused, and wires those
+files into the end of `~/.bashrc`, after the existing startup lines
+([ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)).
 It is a way to start, not a state: the setup holds plain choices, and
 nothing records where they came from. `lodge setup` without the flag still
 starts with the tools it is given. The window offers the same set: its

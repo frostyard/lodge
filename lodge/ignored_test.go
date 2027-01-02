@@ -278,6 +278,51 @@ func TestSetupChecksGitIgnoreForTheFirstCommit(t *testing.T) {
 	}
 }
 
+func TestSetupChecksGitIgnoreForStarterBash(t *testing.T) {
+	const src = "dot_config/lodge-user/bash/"
+	for _, test := range []struct {
+		name, pattern string
+		paths         []string
+	}{
+		{"one starter file", "/" + src + "env.bash", []string{src + "env.bash"}},
+		{"all Bash files", "*.bash", []string{src + "env.bash", src + "functions.bash", src + "aliases.bash", repoLodgeDir + "/shell.bash"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newHome(t)
+			const bashrc = "# keep this line\n"
+			const ignoreFile = ".config/git/ignore"
+			h.write(".bashrc", bashrc)
+			h.write(ignoreFile, test.pattern+"\n")
+			opts := lodge.SetupOptions{Starter: true, ReplaceExisting: true}
+			before := h.everything()
+			res, err := h.dry().Setup(t.Context(), opts)
+			requireIgnoredWrite(t, res, err, test.paths...)
+			if h.everything() != before {
+				t.Fatal("refused preview changed the home")
+			}
+			res, err = h.Setup(t.Context(), opts)
+			requireIgnoredWrite(t, res, err, test.paths...)
+			if h.read(".bashrc") != bashrc || h.exists(".gitconfig") || h.exists(starterDir) ||
+				h.exists(".local/share/lodge/backups") || h.exists(".local/share/chezmoi") {
+				t.Fatal("refused setup wrote a startup file, starter file, backup or source repo")
+			}
+
+			rules := test.pattern + "\n"
+			for _, path := range test.paths {
+				rules += "!/" + path + "\n"
+			}
+			h.write(ignoreFile, rules)
+			checked(t)(h.Setup(t.Context(), opts))
+			committed := "\n" + h.git("ls-tree", "-r", "--name-only", "HEAD") + "\n"
+			for _, file := range []string{"env.bash", "functions.bash", "aliases.bash"} {
+				if !strings.Contains(committed, "\n"+src+file+"\n") || !h.exists(starterDir+"/"+file) {
+					t.Errorf("setup did not commit and apply %s after the rule was adjusted", file)
+				}
+			}
+		})
+	}
+}
+
 func TestSetupFromRepoChecksGitIgnoreBeforeRegenerating(t *testing.T) {
 	a := setUp(t)
 	path := repoLodgeDir + "/Brewfile"

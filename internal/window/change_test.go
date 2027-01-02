@@ -99,7 +99,7 @@ func (p *person) installs() string {
 func (p *person) setupFiles() map[string]string {
 	p.t.Helper()
 	out := map[string]string{}
-	for _, root := range []string{".local/share/chezmoi", ".config/lodge", ".config/mise", ".config/environment.d"} {
+	for _, root := range []string{".local/share/chezmoi", ".config/lodge", ".config/mise", ".config/environment.d", ".config/lodge-user"} {
 		dir := filepath.Join(p.home, root)
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if errors.Is(err, fs.ErrNotExist) {
@@ -341,6 +341,9 @@ func TestStartingASetupFromTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameSetup(t, p, q)
+	if _, ok := p.setupFiles()[".config/lodge-user/bash/functions.bash"]; !ok {
+		t.Error("the window did not create the personal Bash files")
+	}
 	if len(p.status().Tools) == 0 {
 		t.Error("the starter setup has no tools")
 	}
@@ -381,6 +384,9 @@ func TestAnEmptySetupWhenTheStarterIsOff(t *testing.T) {
 	click(t, tt, "Start with Lodge's starter tools")
 	click(t, tt, "Start a setup")
 	p.done(tt)
+	if _, err := os.Lstat(filepath.Join(p.home, ".config/lodge-user")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the setup without starter should not have personal Bash files: %v", err)
+	}
 	if n := len(p.status().Tools); n != 0 {
 		t.Errorf("the setup has %d tools, want none", n)
 	}

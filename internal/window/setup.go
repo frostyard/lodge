@@ -110,7 +110,7 @@ func (m *Main) setupCards() {
 		frostui.Card().Style(s.Grow(1), s.Basis(0), s.MinWidth(360)).Children(func() {
 			frostui.CardHeader("Start a new setup", "For a first computer", nil)
 			frostui.SwitchRow("Start with Lodge's starter tools",
-				"A prompt, everyday tools, short Git commands and common Git defaults. Without them the setup starts empty.",
+				"A prompt, everyday tools, Git settings and places for your own Bash lines in ~/.config/lodge-user/bash/.",
 				m.forms.starter)
 			ui.Row().Style(s.Justify(s.End)).Children(func() {
 				frostui.PrimaryButton("Start a setup").Disabled(busy).OnClick(m.StartSetup)
