@@ -64,9 +64,13 @@ lodge window ──┘        │             └─► install script ─► br
    Lodge can write them again if nothing is in the way.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
    key and alias in the catalog has one tool.
-5. **The repo works without Lodge.** It holds plain files, plus one short
-   script that calls `brew` and `mise`.
-6. **Bash first.** Zsh and Fish come later, if someone needs them.
+5. **Applying the repo does not require Lodge.** It holds plain files, plus one
+   short script that calls `brew` and `mise`. That does not guarantee a working
+   setup on macOS.
+6. **Bash today.** [Phase 5](../plans/roadmap.md#phase-5--zsh-and-the-macos-command-large)
+   plans Zsh on Linux first, then the macOS command. The macOS window is an
+   open question ([ADR-0026](../adr/0026-plan-zsh-and-the-macos-command.md)).
+   Fish remains an idea.
 
 ### The repo
 
