@@ -92,6 +92,9 @@ type SetupOptions struct {
 	// It does not override a folder refusal or the checks on entry files
 	// when starting a new setup.
 	ReplaceExisting bool
+	// Replacement limits ReplaceExisting to the file states shown by
+	// StatusForReplace. It is only for applying an existing setup.
+	Replacement *Replacement
 }
 
 // Setup starts a new setup in the source directory, or brings an existing
@@ -117,6 +120,14 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	has, err := c.hasSetup()
 	if err != nil {
 		return nil, err
+	}
+	if opts.Replacement != nil {
+		if !opts.ReplaceExisting || opts.From != "" || opts.Starter || len(opts.Tools) > 0 {
+			return nil, errors.New("a replacement approval is only for writing an existing setup again")
+		}
+		if !has {
+			return nil, ErrReplacementChanged
+		}
 	}
 	// These refusals must not leave even the lock file behind.
 	if !has {
@@ -144,6 +155,18 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	has, err = c.hasSetup()
 	if err != nil {
 		return nil, err
+	}
+	if opts.Replacement != nil {
+		if !has {
+			return nil, ErrReplacementChanged
+		}
+		f, err := c.inspect(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.checkReplacement(f, opts.Replacement); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case has && (len(opts.Tools) > 0 || opts.Starter):
@@ -189,7 +212,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		if c.dryRun {
 			err = c.previewApply(ctx, opts.ReplaceExisting, res)
 		} else {
-			err = c.apply(ctx, opts.ReplaceExisting, res)
+			err = c.applyReplacing(ctx, opts.ReplaceExisting, opts.Replacement, res)
 		}
 	}
 	var folder *PathTypeError

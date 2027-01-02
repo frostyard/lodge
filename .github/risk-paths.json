@@ -48,6 +48,11 @@
       "why": "governance: the vendored risk-path validator and matcher, and README checker"
     },
     {
+      "glob": "lodge/sync_scan.go",
+      "level": "L2",
+      "why": "secrets: copies and scans unpublished setup blobs before sending them"
+    },
+    {
       "glob": "lodge/**",
       "level": "L2",
       "why": "destructive operations: the engine writes to the home directory and the setup repo through chezmoi and Git"

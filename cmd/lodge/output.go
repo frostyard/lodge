@@ -34,6 +34,16 @@ func finish(cmd *cobra.Command, c *sdk.Client, res *sdk.Result, err error, headl
 		return err
 	}
 	if err != nil {
+		if recipe := historySecretRecipe(err, c.Source()); recipe != "" {
+			// Keep the Bash block out of the error clix wraps and punctuates.
+			if clix.JSONOutput {
+				message := err.Error() + "\n" + recipe
+				_, printErr := clix.OutputJSON(map[string]any{"error": true, "message": message, "details": message})
+				return errors.Join(err, printErr)
+			}
+			_, printErr := fmt.Fprint(cmd.ErrOrStderr(), recipe, "\n\n")
+			return errors.Join(err, printErr)
+		}
 		return failure(err, res)
 	}
 	if written, err := clix.OutputJSON(newResultDocument(res)); written || err != nil {
@@ -69,6 +79,7 @@ func explain(err error, res *sdk.Result) error {
 	}
 	var conflict *sdk.ConflictError
 	var secret *sdk.SecretFileError
+	var historySecret *sdk.HistorySecretError
 	var config *sdk.ConfigError
 	var unknown *sdk.UnknownToolError
 	var missing *sdk.MissingProgramError
@@ -108,6 +119,12 @@ func explain(err error, res *sdk.Result) error {
 		advice = sdk.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know"
+	case errors.As(err, &historySecret):
+		if historySecret.Merging {
+			advice = "Lodge took the merge back. Remove the secret from the content being merged before syncing again. " + skipHistoryScan
+		} else {
+			advice = "A setup repo can be public. Fetch the destination branch with Git without pushing. Integrate its changes and remove the secret from every affected local commit before syncing again. Do not replace the destination's changes with your local tree. " + skipHistoryScan
+		}
 	case errors.As(err, &secret) && secret.Found != "":
 		advice = "A setup repo can be public. Take the secret out of the file, or run the command again with --no-scan when that is not a secret"
 	case errors.As(err, &secret):
@@ -128,6 +145,74 @@ func explain(err error, res *sdk.Result) error {
 		return err
 	}
 	return fmt.Errorf("%w\n%s", err, advice)
+}
+
+const skipHistoryScan = "Use --no-scan only if this is not a secret."
+
+// historySecretRecipe offers a Bash recipe only when the existing tree can
+// be recommitted without dropping any change from the destination branch.
+func historySecretRecipe(err error, source string) string {
+	var secret *sdk.HistorySecretError
+	if !errors.As(err, &secret) || secret.Merging || secret.RemoteTip != "" && !secret.ContainsTip {
+		return ""
+	}
+	// Quote bytes, not code points: the path must survive any Bash locale.
+	// Escape control bytes so they cannot act on the terminal.
+	quote := func(s string) string {
+		var out strings.Builder
+		out.WriteString("$'")
+		for i := 0; i < len(s); i++ {
+			b := s[i]
+			switch {
+			case b < ' ' || b >= 0x7f:
+				fmt.Fprintf(&out, `\%03o`, b)
+			case b == '\\' || b == '\'':
+				out.WriteByte('\\')
+				out.WriteByte(b)
+			default:
+				out.WriteByte(b)
+			}
+		}
+		out.WriteByte('\'')
+		return out.String()
+	}
+	parent := "  parent=()\n"
+	if secret.RemoteTip != "" {
+		parent = "  tip=" + quote(secret.RemoteTip) + "\n" +
+			"  git merge-base --is-ancestor \"$tip\" \"$old\"\n  parent=(-p \"$tip\")\n"
+	}
+	// Put both ref changes in one transaction so a rejected update leaves
+	// neither a moved setup branch nor a new backup branch.
+	return "A setup repo can be public. First remove the secret from any current files\n" +
+		"and commit those edits. " + skipHistoryScan + "\n" +
+		"If the latest commit is clean, copy this block into Bash. It goes to your\n" +
+		"setup repo and keeps its current files in one new commit.\n" +
+		"The backup branch still holds the secret: keep it on this computer and delete it when done.\n" +
+		"Then run the same sync command again.\n" +
+		"(\n  set -e\n  cd -- " + quote(source) + "\n  branch=" + quote("refs/heads/"+secret.Branch) + `
+  test "$(git symbolic-ref --quiet HEAD)" = "$branch"
+  old=$(git rev-parse --verify HEAD)
+` + parent + `  if ! git -c user.useConfigOnly=true var GIT_AUTHOR_IDENT >/dev/null 2>&1 ||
+     ! git -c user.useConfigOnly=true var GIT_COMMITTER_IDENT >/dev/null 2>&1; then
+    export GIT_AUTHOR_NAME=Lodge GIT_AUTHOR_EMAIL=lodge@localhost
+    export GIT_COMMITTER_NAME=Lodge GIT_COMMITTER_EMAIL=lodge@localhost
+  fi
+  clean=$(git -c commit.gpgsign=false commit-tree "${old}^{tree}" \
+    "${parent[@]}" -m 'Keep the setup without its unsent history')
+  backup=lodge-secret-backup
+  n=0
+  while :; do
+    refs=$(git for-each-ref --count=1 --format='%(refname)' "refs/heads/$backup")
+    test -n "$refs" || break
+    n=$((n+1))
+    backup=lodge-secret-backup-$n
+  done
+  git update-ref -m 'Keep the setup without its unsent history' --stdin <<EOF
+create refs/heads/$backup $old
+update $branch $clean $old
+EOF
+  printf 'Local backup branch: %s\n' "$backup"
+)`
 }
 
 // toolNames returns the names of tools.

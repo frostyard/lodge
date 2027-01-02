@@ -162,6 +162,10 @@ func (m *Main) Refresh() {
 		},
 		Done: func(error) {
 			m.adopt(snap)
+			if m.outcome != nil && m.outcome.MissingChezmoi && !missingChezmoi(snap.Err) {
+				m.outcome = nil
+				m.reveal = ""
+			}
 			m.changed()
 		},
 	})
@@ -391,6 +395,8 @@ func (m *Main) summary() (string, frostui.Tone) {
 	switch {
 	case !m.snap.Loaded:
 		return "Looking at this computer", frostui.Neutral
+	case missingChezmoi(m.snap.Err):
+		return "chezmoi is missing", frostui.Danger
 	case m.snap.Err != nil:
 		return "Lodge could not read your setup", frostui.Danger
 	case !m.snap.HasSetup:

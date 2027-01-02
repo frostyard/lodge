@@ -88,6 +88,33 @@ func TestUndoReversesTheNewestChange(t *testing.T) {
 	}
 }
 
+func TestUndoRefusesANewerChangeThanHistoryShows(t *testing.T) {
+	p := newPerson(t)
+	p.setup("bat")
+	ctx := t.Context()
+	if _, err := p.client(false).Install(ctx, "fzf", lodge.InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	tt := p.window()
+	p.open(tt, "history")
+	hasAll(t, tt, "Install fzf", "Undo the newest change")
+	if _, err := p.client(false).Install(ctx, "ripgrep", lodge.InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	hasNone(t, tt, "Install ripgrep")
+	before := p.snapshot()
+	click(t, tt, "Undo the newest change")
+	p.done(tt)
+	hasAll(t, tt, "The newest change is different now; Lodge did not undo it.", "Install ripgrep")
+	if after := p.snapshot(); after != before {
+		t.Fatalf("stale undo changed the home:\nbefore:\n%s\nafter:\n%s", before, after)
+	}
+	click(t, tt, "Undo the newest change")
+	p.done(tt)
+	hasAll(t, tt, "Undo: Install ripgrep")
+}
+
 // TestHistorySaysWhyThereIsNoUndo shows the page for a newest change that
 // Undo does not reverse: the button is not there, and the page says why.
 func TestHistorySaysWhyThereIsNoUndo(t *testing.T) {

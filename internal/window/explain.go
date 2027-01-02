@@ -11,7 +11,7 @@ import (
 // next in the window. res is what the call returned with the error, or
 // nil: a call that returns a result with a commit and an error saved its
 // change in the setup repo, but did not bring this computer in line.
-func explain(err error, res *lodge.Result) (text, advice string) {
+func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var send *lodge.SendError
 	synced := res != nil && res.Sync != nil
 	// A sync that failed after it received changes failed in the apply,
@@ -38,10 +38,15 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 	var ignored *lodge.IgnoredFileError
 	var ignoredWrite *lodge.IgnoredWriteError
 	var secret *lodge.SecretFileError
+	var historySecret *lodge.HistorySecretError
 	var config *lodge.ConfigError
 	var missing *lodge.MissingProgramError
 	var diverged *lodge.DivergedError
 	switch {
+	case errors.Is(err, lodge.ErrReplacementChanged):
+		advice = "Review the files on Home before trying again."
+	case errors.Is(err, lodge.ErrHistoryChanged):
+		advice = "Review the newest change in History before trying again."
 	case errors.Is(err, lodge.ErrLocked):
 		advice = "The lodge command in a terminal, or a second window, is at work. Try again when it is done."
 	case errors.As(err, &diverged) && len(diverged.Files) > 0:
@@ -56,14 +61,18 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 		advice = "Save your edits first, then sync again."
 	case errors.As(err, &notHere):
 		advice = "Install it from the Tools page, which also puts it in your setup."
-	case errors.As(err, &missing) && missing.Program == "chezmoi":
-		advice = "`brew install chezmoi` installs it. Then look again."
+	case missingChezmoi(err):
+		advice = m.chezmoiAdvice()
 	case errors.As(err, &missing):
 		advice = fmt.Sprintf("Install %s, then try again.", missing.Program)
 	case errors.As(err, &unknown) && unknown.MiseMissing:
 		advice = lodge.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know."
+	case errors.As(err, &historySecret) && historySecret.Merging:
+		advice = "Lodge took the merge back. Remove the secret from the content being merged before you use Sync again."
+	case errors.As(err, &historySecret):
+		advice = "Use Git in a terminal to remove the secret from every affected local commit, not just the current file. Keep the changes that are already on the other computer. Then use Sync again."
 	case errors.As(err, &secret) && secret.Found != "":
 		advice = "A setup repo can be public. Take the secret out of the file, then try again."
 	case errors.As(err, &secret):
@@ -86,6 +95,22 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 		advice = "The console has what Lodge ran."
 	}
 	return text, advice
+}
+
+func missingChezmoi(err error) bool {
+	var missing *lodge.MissingProgramError
+	return errors.As(err, &missing) && missing.Program == "chezmoi"
+}
+
+func (m *Main) chezmoiAdvice() string {
+	if !m.snap.BrewPrefixUnwritable {
+		return "`brew install chezmoi` installs it. Then choose Look again."
+	}
+	advice := "Ask whoever manages Homebrew to run `brew install chezmoi`. Then choose Look again."
+	if !m.snap.HasSetup && m.forms.starter.Peek() {
+		advice += " After chezmoi is installed, turn off Start with Lodge's starter tools to start without installing them."
+	}
+	return advice
 }
 
 // sentence writes s as a sentence: a capital first, a full stop last.

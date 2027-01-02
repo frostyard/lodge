@@ -47,7 +47,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `--defaults on\|off` | `git` | Turns the set of 7 Git defaults on or off |
 | `--limit <n>` | `history` | How many changes to list: 20 without the flag, and 0 for all |
 | `--to <address>` | `sync` | The Git repo that keeps the setup, for a setup that syncs with none yet: a URL, an address such as `git@example.org:you/dotfiles.git`, or the path of a repo on this computer. A relative path is read from the working directory |
-| `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan the person's files for secrets (rules 10 and 13) |
+| `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan for secrets; for `sync`, this skips both files and outgoing history (rules 10 and 13) |
 | `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
 | `--json` | every command | Print one JSON document on standard output (rule 4) |
 | `--silent`, `-s` | every command | Keep the install script's output off standard error |
@@ -131,7 +131,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `unsaved`, `missing`, `edited`, `existing`, `pending`, `not_loaded`, `uncommitted` | arrays of strings | The `Status` fields of the same names in the [setup repo spec](setup-repo.md#the-calls) |
 | `not_in_setup` | array of objects | Each tool that an installer holds on this computer and that the setup does not have: `name`, `installer`, `version` when mise's own config asks for one version, and `keepable`, which is `false` for a name that `add` does not take |
 | `copies` | array of objects | Each copy of a tool of the setup that the setup does not install, as in `copies` above |
-| `remote` | string | The address of the Git repo that the setup syncs with; `""` when it syncs with none |
+| `remote` | string | The configured push address of `origin`; `""` when the setup has no remote |
 | `unsent` | array of objects | Each change here that the repo at `remote` did not have at the last sync, oldest first: `commit` and `subject` |
 
 ### The check document
@@ -266,8 +266,9 @@ The example shows one group and one tool.
 
 ### The error document
 
-A command that fails with `--json` prints this document on standard output,
-and the same message on standard error.
+A command that fails with `--json` prints this document on standard output
+and reports the error on standard error. When Sync offers a recovery recipe
+(rule 13), `--json` includes the recipe only in the document.
 
 | Key | Type | Holds |
 | --- | --- | --- |
@@ -387,6 +388,20 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       a temporary checkout, not the setup repo
       ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
       `TestReportsAFolderInTheWayAndResendsAMissingBranch`).
+    - A secret found by scanning files in outgoing commits stops the push and
+      names the file in the setup repo ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)).
+      The command can show a Bash recipe only for an empty destination or
+      when the local branch contains the destination's tip. In text mode,
+      the recipe goes to standard error without error formatting. It enters
+      the setup repo and keeps
+      the current tree in a new commit, even without a Git identity, without
+      changing Git config. It updates the setup branch and creates the
+      backup branch in one Git transaction. The local backup still holds the
+      secret; keep it local and delete it when done. If the local branch
+      does not contain the destination's tip, integrate the destination's
+      changes without pushing and clean the affected local commits before
+      syncing again
+      (`TestSyncPrintsACleanHistoryRecipeOnlyWhenItKeepsTheRemoteChanges`).
     - `undo` refuses the change that put two computers together.
     - Each of these errors says the next step: a setup that syncs with no
       repo, an edit that is not saved, a choice that both computers made in
@@ -397,8 +412,9 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       were
       (`TestAPersonSyncsTwoComputers`, `TestDryRunFlagChangesNothing`).
 14. **`status` lists the changes that are not sent**, with the address of
-    the repo, and no longer lists them after a sync. They do not change
-    `clean` or the exit status (`TestAPersonSyncsTwoComputers`).
+    the push destination, and no longer lists them after a sync. It uses
+    the local tracking ref without querying the destination. They do not
+    change `clean` or the exit status (`TestAPersonSyncsTwoComputers`).
 15. **`check` shows where the person's shell differs from the tools' lines**
     ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)).
     - The text names each thing with what the person's shell has in its
@@ -470,10 +486,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - `status` lists paths that differ from what Lodge generates, says
       that `lodge apply` checks them before writing the files again, and
       is not clean. The status document has them in `outdated`.
-    - With no file in the way, `apply` updates outdated files from another
-      release as one change, names that change, and `status` is clean. An
-      ignored personal path in the way stops it, also with `--dry-run`.
-      Lodge's generated paths are outside this check ([setup repo spec](setup-repo.md#derived-artifacts),
+    - A successful `apply` updates outdated files from another release in
+      one change and names it. Both `apply` and `apply --dry-run` stop if an
+      ignored personal path is in the way or Git would leave out a source
+      file the refresh needs to write ([setup repo spec](setup-repo.md#rules),
       rule 73).
 
     (`TestAPersonStartsWithTheStarter`,

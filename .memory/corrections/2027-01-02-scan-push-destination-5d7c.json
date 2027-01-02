@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "sync",
+  "correction": "Choose the outgoing history against the push destination's reported tip, not the fetch URL, tracking ref, or current tree.",
+  "evidence": "Sync history review and TestSyncLooksAtItsPushDestination: the fetch repo already has the commit with a secret, while the separate push repo is empty.",
+  "promoted_to": "docs/specs/setup-repo.md"
+}

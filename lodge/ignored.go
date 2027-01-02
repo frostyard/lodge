@@ -247,7 +247,7 @@ func (c *Client) checkIgnoredIncoming(ctx context.Context, look *Client, cat cat
 		return blocked
 	}
 	head = strings.TrimSpace(head)
-	objects := "GIT_OBJECT_DIRECTORY=" + filepath.Join(look.source, ".git", "objects")
+	objects := "GIT_OBJECT_DIRECTORY=" + look.objectStore()
 	out, err = c.gitSource(ctx, []string{objects}, "rev-list", "--boundary", head+".."+commit)
 	if err != nil {
 		return blocked
