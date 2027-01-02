@@ -486,10 +486,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - `status` lists paths that differ from what Lodge generates, says
       that `lodge apply` checks them before writing the files again, and
       is not clean. The status document has them in `outdated`.
-    - With no file in the way, `apply` updates outdated files from another
-      release as one change, names that change, and `status` is clean. An
-      ignored personal path in the way stops it, also with `--dry-run`.
-      Lodge's generated paths are outside this check ([setup repo spec](setup-repo.md#derived-artifacts),
+    - A successful `apply` updates outdated files from another release in
+      one change and names it. Both `apply` and `apply --dry-run` stop if an
+      ignored personal path is in the way or Git would leave out a source
+      file the refresh needs to write ([setup repo spec](setup-repo.md#rules),
       rule 73).
 
     (`TestAPersonStartsWithTheStarter`,

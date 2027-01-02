@@ -116,7 +116,7 @@ func differences(st *lodge.Status) []difference {
 		Note:  "To turn them on, put the entries back, then save your edits."})
 	add(difference{ID: "uncommitted", Icon: "dialog-warning", Items: items(st.Uncommitted),
 		Title: "Your setup repo has changes that are not committed",
-		Note:  "Commit or revert them in your setup repo. Lodge makes no change until then."})
+		Note:  "Commit or revert tracked changes in your setup repo, or move untracked files out of it."})
 	add(difference{ID: "outdated", Icon: "view-refresh", Items: items(st.Outdated),
 		Title:  "These paths in your setup repo differ from what Lodge generates",
 		Note:   "Bring in line checks these paths before writing Lodge's files again.",

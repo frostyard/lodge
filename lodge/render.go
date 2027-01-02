@@ -214,15 +214,9 @@ func ensureNewline(s string) string {
 // writeGenerated writes Lodge's files for choices into the source
 // directory, and removes any other file from Lodge's own source directory.
 func (c *Client) writeGenerated(choices Choices, cat catalog) error {
-	// Files in the setup repo get the permissions that Git gives them on a
-	// checkout: whatever the umask leaves.
 	files := render(choices, cat)
 	for rel, content := range files {
-		path := filepath.Join(c.source, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-			return err
-		}
-		if err := os.WriteFile(path, []byte(content), 0o666); err != nil {
+		if err := c.writeGeneratedFile(rel, content); err != nil {
 			return err
 		}
 	}
@@ -241,4 +235,14 @@ func (c *Client) writeGenerated(choices Choices, cat catalog) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// A generated source file gets the permissions Git gives it on checkout:
+// whatever the umask leaves.
+func (c *Client) writeGeneratedFile(rel, content string) error {
+	path := filepath.Join(c.source, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(content), 0o666)
 }

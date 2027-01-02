@@ -350,8 +350,8 @@ working directory is `./name`.
 the choices and from the catalog inside the program, so a new release can
 write them differently: new lines for a tool, or a settings file that did
 not exist. `lodge status` lists such files, and `lodge apply` writes them
-again as one change before it applies (ADR-0015;
-[spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
+again as one change before it applies, unless a check stops the refresh
+(ADR-0015; [spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
 same on a second computer. `lodge undo` does not take that change back,
 because the choices did not change. Lodge does not record which release
 wrote the files, so two computers should run the same release.
@@ -444,8 +444,11 @@ and a switch in `.lodge.toml`.
    edited by hand, offer to move the edit into the person's own file.
    If a Git-ignored personal path is in the way of a setup repo write or
    removal, Lodge asks the person to move it out of the repo. The check
-   leaves out the paths of Lodge's generated files ([setup repo
-   spec](../specs/setup-repo.md#derived-artifacts), rule 73).
+   leaves out the exact paths of Lodge's generated files. Separately, if
+   Git would leave a source file Lodge needs to write out of a commit,
+   Lodge names it and asks the person to adjust their ignore rules. A
+   refresh checks only the source files it needs to write ([setup repo
+   spec](../specs/setup-repo.md#rules), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.

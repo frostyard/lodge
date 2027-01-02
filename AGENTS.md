@@ -340,7 +340,13 @@ design doc as intent.
   of Lodge's generated files are exempt, not editor backups in their
   directory. Check incoming Sync against the tree, not a merge base.
   The same check runs in a dry run; `--replace` does not override it
-  (setup repo spec, rule 73).
+  (setup repo spec, rule 73). Separately, before Keep, Save, starting or
+  bringing a setup, or writing generated files in a refresh or choices
+  change, ask Git whether it would leave a required source path out of
+  the commit. A refresh writes only outdated files and checks only those
+  it would write: an unchanged, ignored generated file must not stop a
+  refresh or a home repair. Name the path and ask the person to adjust the
+  rule; do not force-add. Check the path chezmoi will write, not the home path.
 - **A release that writes a file differently changes the setup on a
   successful `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
   compare Lodge's files in the repo with what this code writes from the
