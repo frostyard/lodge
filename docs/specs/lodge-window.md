@@ -302,7 +302,8 @@ Homebrew and mise.
     `TestTheWindowRefusesAFolderInTheWay`).
 14. **A computer without a setup gets one from the window**: the starter
     setup, an empty one, or the one at an address. The starter seeds the
-    same personal Bash files as the command (rule 41)
+    same personal Bash files as the command ([setup repo spec](setup-repo.md#rules),
+    rule 58; [ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md))
     (`TestStartingASetupFromTheWindow`,
     `TestAnEmptySetupWhenTheStarterIsOff`,
     `TestSyncSendsASetupAndASecondComputerBringsIt`). The **Bring your
@@ -430,15 +431,14 @@ Homebrew and mise.
     (`TestTheReportLeavesTheControlThatAskedInView`). A change that a
     question asked for, such as writing over files, has no such control.
 
-41. **Home lets the person prepare and review their Bash additions**
-    ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md);
-    [setup repo spec](setup-repo.md#rules), rule 75). **Prepare Bash files**
-    seeds the unused paths in an existing setup. **Show Bash startup lines**
-    shows the proposed append before the person can choose **Yes, add
-    these lines**. **No, leave it alone** leaves the startup file unchanged;
-    use **Show Bash startup lines** to reconsider. A dry run neither makes
-    the files nor records or applies an answer
-    (`TestBashAdditionsShowBeforeYesAndRememberNo`,
+41. **Home offers personal Bash files and startup lines together.**
+    **Show Bash startup lines** displays the exact block to append to
+    `~/.bashrc`. **No, leave it alone** closes the preview without
+    writing. **Yes, add files and lines** asks the engine to seed the
+    files and append the block as a separate job, not an Apply
+    ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md),
+    [setup repo spec](setup-repo.md#rules), rule 75;
+    `TestBashAdditionsShowBeforeYesAndNoWritesNothing`,
     `TestBashAdditionsDryRunFromTheWindow`).
 
 ## Not covered yet

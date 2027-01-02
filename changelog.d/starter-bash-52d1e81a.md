@@ -1,2 +1,2 @@
 ### Added
-- New starter and existing setups can get places for their Bash additions in `~/.config/lodge-user/bash/`. Lodge shows the startup lines and appends them to `~/.bashrc` only on a yes. Declined? Use `lodge apply --bash-additions` or **Show Bash startup lines** to reconsider.
+- New starter setups give you places for Bash functions, aliases and environment settings in `~/.config/lodge-user/bash/`. Bash loads your additions after the existing startup lines, and `lodge save` keeps your edits with the rest of your setup.

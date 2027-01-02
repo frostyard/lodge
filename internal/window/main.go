@@ -186,7 +186,7 @@ func (m *Main) adopt(snap snapshot) {
 		m.forms.gitEmail.Set(now.Email)
 	}
 	m.snap = snap
-	if snap.Bash.Offer == nil {
+	if snap.Bash == nil {
 		m.bashReview = nil
 	}
 }

@@ -484,9 +484,6 @@ func writeResult(w io.Writer, home string, res *sdk.Result, headline string) err
 		b.WriteString("Dry run: nothing was changed.\n")
 	}
 	b.WriteString(headline + "\n")
-	if len(res.BashFiles) > 0 {
-		fmt.Fprintf(&b, "Prepared local Bash files: %s. Use lodge add to keep one in your setup.\n", inHomeList(res.BashFiles))
-	}
 	if res.MiseMissing {
 		b.WriteString("mise is not installed. " + sdk.MiseInstallAdvice + "\n")
 		if res.DryRun {
@@ -647,7 +644,7 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	section("These Lodge startup entries are inactive:", notLoaded,
 		"To turn them on, put the entries back, then run `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
-		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
+		fmt.Sprintf("In %s, commit or revert tracked changes, or move untracked files out of the repo.", source))
 	section("These paths in your setup repo differ from what Lodge generates:", st.Outdated,
 		"`lodge apply` checks these paths before writing Lodge's files again.")
 
@@ -786,7 +783,6 @@ type backupDocument struct {
 }
 
 type resultDocument struct {
-	BashFiles         []string         `json:"bash_files,omitzero"`
 	DryRun            bool             `json:"dry_run"`
 	NothingToChange   string           `json:"nothing_to_change,omitzero"`
 	Created           bool             `json:"created,omitzero"`
@@ -834,7 +830,6 @@ type syncDocument struct {
 
 func newResultDocument(res *sdk.Result) resultDocument {
 	doc := resultDocument{
-		BashFiles:    res.BashFiles,
 		DryRun:       res.DryRun,
 		Created:      res.Created,
 		Commit:       res.Commit,

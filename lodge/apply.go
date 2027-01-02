@@ -228,7 +228,7 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 	return c.applyReplacing(ctx, replace, nil, res)
 }
 
-func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Replacement, res *Result) error {
+func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Replacement, res *Result, starterFiles ...starterBashFile) error {
 	f, err := c.inspect(ctx)
 	if err != nil {
 		return err
@@ -246,6 +246,15 @@ func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Rep
 		return err
 	}
 	approved := make(map[string]entryRecord)
+	for _, file := range starterFiles {
+		// A file that arrived after setup planned its starter files is
+		// not a replacement that the starter can approve.
+		rel := file.rel()
+		if slices.Contains(f.existing, rel) {
+			return &ConflictError{Existing: []string{rel}}
+		}
+		approved[c.abs(rel)] = entryRecord{Type: "remove"}
+	}
 	for _, rel := range f.restore {
 		path := c.abs(rel)
 		t := targetPath{path: path, dir: rel == lodgeDir}
@@ -443,12 +452,18 @@ func (c *Client) lock() (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
+	return flock(f)
+}
+
+// flock takes an exclusive lock and takes ownership of f, closing it on
+// failure or when the caller releases the lock.
+func flock(f *os.File) (func(), error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, ErrLocked
 		}
-		return nil, fmt.Errorf("lock %s: %w", path, err)
+		return nil, fmt.Errorf("lock %s: %w", f.Name(), err)
 	}
 	return func() { _ = f.Close() }, nil
 }

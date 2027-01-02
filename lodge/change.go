@@ -234,6 +234,10 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	if err := c.checkIgnoredGenerated(ctx, cat); err != nil {
 		return nil, err
 	}
+	paths := generatedPaths(choices, cat)
+	if err := c.checkIgnoredWrites(ctx, paths...); err != nil {
+		return nil, err
+	}
 	if c.dryRun {
 		res.DryRun = true
 		res.MiseMissing = c.miseMissingFor(choices.setupTools(cat))
@@ -243,7 +247,7 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return nil, err
 	}
-	if res.Commit, err = c.commit(ctx, res.Subject, change); err != nil {
+	if res.Commit, err = c.commit(ctx, res.Subject, change, paths...); err != nil {
 		return nil, err
 	}
 	return res, c.apply(ctx, false, res)
@@ -254,7 +258,7 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 // relative to the home directory, and InstallScript when one of the two
 // install lists changes. It writes nothing.
 func (c *Client) wouldWrite(choices Choices, cat catalog) ([]string, error) {
-	stale, err := c.stale(choices, cat)
+	stale, err := c.stale(render(choices, cat))
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +285,17 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 	if err := c.scan(ctx, f.unsaved...); err != nil {
 		return nil, err
 	}
+	args := []string{"re-add", "--"}
+	for _, rel := range f.unsaved {
+		args = append(args, c.abs(rel))
+	}
+	paths, err := c.previewSourceWrites(ctx, args...)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.checkIgnoredWrites(ctx, paths...); err != nil {
+		return nil, err
+	}
 	res := &Result{
 		Subject: "Save your edits to " + strings.Join(f.unsaved, ", "),
 		Saved:   f.unsaved,
@@ -290,14 +305,14 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 		res.DryRun = true
 		return res, nil
 	}
-	args := []string{"re-add"}
-	for _, rel := range f.unsaved {
-		args = append(args, c.abs(rel))
-	}
 	if _, err := c.cz(ctx, args...); err != nil {
 		return nil, err
 	}
-	if res.Commit, err = c.commit(ctx, res.Subject, changeSave); err != nil {
+	copies, err := c.sourceCopies(ctx, args[2:]...)
+	if err != nil {
+		return nil, err
+	}
+	if res.Commit, err = c.commit(ctx, res.Subject, changeSave, append(paths, copies...)...); err != nil {
 		return nil, err
 	}
 	return res, nil
@@ -450,14 +465,9 @@ func (c *Client) Apply(ctx context.Context) (*Result, error) {
 		return res, err
 	}
 	if c.dryRun {
-		err = c.previewApply(ctx, false, res)
-	} else {
-		err = c.apply(ctx, false, res)
+		return res, c.previewApply(ctx, false, res)
 	}
-	if err == nil {
-		err = c.prepareBashFiles(ctx, res)
-	}
-	return res, err
+	return res, c.apply(ctx, false, res)
 }
 
 // Status is how this computer and the setup repo differ from the setup.
@@ -576,7 +586,7 @@ func (c *Client) status(ctx context.Context, withReplacement bool) (*Status, err
 		}
 	}
 	st.Tools = choices.setupTools(cat)
-	if st.Outdated, err = c.stale(choices, cat); err != nil {
+	if st.Outdated, err = c.stale(render(choices, cat)); err != nil {
 		return nil, err
 	}
 	script, err := c.scriptPending(ctx)

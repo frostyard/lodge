@@ -36,6 +36,7 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var conflict *lodge.ConflictError
 	var folder *lodge.PathTypeError
 	var ignored *lodge.IgnoredFileError
+	var ignoredWrite *lodge.IgnoredWriteError
 	var secret *lodge.SecretFileError
 	var historySecret *lodge.HistorySecretError
 	var config *lodge.ConfigError
@@ -76,8 +77,8 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 		advice = "A setup repo can be public. Take the secret out of the file, then try again."
 	case errors.As(err, &secret):
 		advice = "A setup repo can be public: keep a secret in a password manager."
-	case errors.As(err, &folder) || errors.As(err, &ignored):
-		// The error names what to move and says to try again.
+	case errors.As(err, &folder) || errors.As(err, &ignored) || errors.As(err, &ignoredWrite):
+		// The error names the path and already says what to do.
 	case errors.As(err, &conflict):
 		advice = "These files are as they were. Home lists them. Lodge writes over one only when you ask it to, and it keeps a copy first."
 	case errors.As(err, &config):

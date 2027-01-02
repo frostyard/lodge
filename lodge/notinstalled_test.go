@@ -43,8 +43,7 @@ func names(tools []lodge.SetupTool) []string {
 // TestStatusListsAToolThatItsInstallerLost uninstalls a tool of the setup
 // behind Lodge's back, once with each installer. Status then lists the
 // tool and the computer does not match its setup; a dry run of Apply says
-// that the install script would run and Bash files would be prepared, but
-// changes nothing; Apply runs the
+// that the install script would run, and changes nothing; Apply runs the
 // script although the two lists did not change, and the computer matches
 // again.
 func TestStatusListsAToolThatItsInstallerLost(t *testing.T) {
@@ -72,9 +71,8 @@ func TestStatusListsAToolThatItsInstallerLost(t *testing.T) {
 			if err != nil {
 				t.Fatalf("dry run of Apply: %v", err)
 			}
-			want := []string{aliasesBash, envBash, functionsBash, lodge.InstallScript}
-			if !slices.Equal(dry.Would, want) {
-				t.Errorf("the dry run would write %q, want %q", dry.Would, want)
+			if !slices.Equal(dry.Would, []string{lodge.InstallScript}) {
+				t.Errorf("the dry run would write %q, want the install script only", dry.Would)
 			}
 			if h.everything() != before {
 				t.Fatal("the dry run changed something")

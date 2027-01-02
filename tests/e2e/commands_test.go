@@ -315,6 +315,7 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 		{[]string{"save", "--dry-run"}, []string{"Would save your edits to ~/.bashrc."}},
 		{[]string{"undo", "--dry-run"}, []string{"Would reverse the last change.", "Undo: Install zoxide"}},
 		{[]string{"git", "--aliases", "on", "--name", "A Name", "--dry-run"}, []string{"Git in your setup would be: name A Name, no email, aliases on, defaults off.", "Would make this change in your setup repo: Set the Git settings: name, aliases on", "  ~/.config/lodge/gitconfig\n"}},
+		{[]string{"apply", "--bash-additions", "--dry-run"}, []string{"Would add Bash files and startup lines.", "  ~/.config/lodge-user/bash/aliases.bash\n"}},
 		{[]string{"apply", "--dry-run"}, []string{"This computer would still differ from your setup."}},
 		{[]string{"setup", "--replace", "--dry-run"}, []string{"This computer would still differ from your setup."}},
 	} {
@@ -1291,14 +1292,14 @@ func runSyncRecipe(p *person, recipe string) (string, error) {
 	return string(out), err
 }
 
-func TestBashAdditionsAskOnlyAtATerminalAndRememberNo(t *testing.T) {
+func TestBashAdditionsAskOnlyAtATerminalAndWriteOnlyOnYes(t *testing.T) {
 	p := newPerson(t)
 	p.ok("setup")
-	before := p.read(".bashrc")
-	const prompt = "Add these lines? [y/N]"
+	before := p.snapshot()
+	old := p.read(".bashrc")
+	const prompt = "Add these files and lines? [y/N]"
 	const begin = "# Begin Lodge Bash additions\n"
 	const end = "# End Lodge Bash additions\n"
-
 	apply := func(keys string, tty bool, flags ...string) string {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -1320,26 +1321,28 @@ func TestBashAdditionsAskOnlyAtATerminalAndRememberNo(t *testing.T) {
 		}
 		return strings.ReplaceAll(string(out), "\r\n", "\n")
 	}
-	notAsked := func(tty bool, flags ...string) {
-		t.Helper()
-		mustNotSay(t, "apply without an offer", apply("yes\n", tty, flags...), prompt, begin)
-		if got := p.read(".bashrc"); got != before {
-			t.Fatalf("without a prompt: got .bashrc %q, want %q", got, before)
-		}
+	flag := "--bash-additions"
+	mustNotSay(t, "plain apply", apply("yes\n", true), prompt)
+	mustNotSay(t, "piped answer", apply("yes\n", false, flag), prompt)
+	for _, mode := range []string{"--dry-run", "--json", "--silent"} {
+		mustNotSay(t, mode, apply("yes\n", true, flag, mode), prompt)
 	}
-	notAsked(false)
-	notAsked(true, "--no-prompt")
-	notAsked(true, "--dry-run")
-	notAsked(true, "--json")
-	notAsked(true, "--silent")
-	no := apply("no\n", true)
-	mustSay(t, "declining Bash lines", no, begin, end, prompt, "lodge apply --bash-additions")
-	notAsked(true) // another process remembers the no
-	yes := apply("yes\n", true, "--bash-additions")
+	no := apply("no\n", true, flag)
+	mustSay(t, "declining Bash lines", no, begin, end, prompt, "Left your files unchanged.")
+	if p.snapshot() != before {
+		t.Fatal("preview or decline changed the home")
+	}
+	head := p.git("rev-parse", "HEAD")
+	yes := apply("yes\n", true, flag)
 	from, to := strings.Index(yes, begin), strings.Index(yes, end)
-	if from < 0 || to < from || before+"\n"+yes[from:to+len(end)] != p.read(".bashrc") {
+	if from < 0 || to < from || old+"\n"+yes[from:to+len(end)] != p.read(".bashrc") {
 		t.Fatalf("offer and append differ: %q; .bashrc: %q", yes, p.read(".bashrc"))
 	}
-	p.write(".bashrc", before)
-	notAsked(true, "--bash-additions") // deleting an accepted block is not a decline
+	for _, f := range []string{"env.bash", "functions.bash", "aliases.bash"} {
+		mustSay(t, f, p.read(".config/lodge-user/bash/"+f), "Do not put secrets here")
+	}
+	if p.git("rev-parse", "HEAD") != head || p.git("status", "--porcelain") != "" {
+		t.Fatal("the setup repo changed")
+	}
+	mustNotSay(t, "already enabled", apply("yes\n", true, flag), prompt)
 }

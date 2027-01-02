@@ -38,7 +38,7 @@ func withNoScan(cmd *cobra.Command) *cobra.Command {
 
 func newSetupCmd() *cobra.Command {
 	var tools []string
-	var replace, starter, noPrompt bool
+	var replace, starter bool
 	cmd := &cobra.Command{
 		Use:   "setup [repo]",
 		Short: "Start a new setup, or bring yours to this computer",
@@ -50,9 +50,7 @@ A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
 defaults, which "lodge git" shows. The starter also gives you places for
 your Bash functions, aliases and environment in ~/.config/lodge-user/bash/.
-These are local files. Lodge skips occupied paths and linked folders.
-In a terminal it can show lines that load them and ask to append them to
-~/.bashrc. The startup lines are optional.
+If ~/.config is a symbolic link, the starter does not add those files.
 
 A new setup needs ~/.bashrc and ~/.gitconfig to be absent or regular files
 that Lodge can read and write. It stops before making changes if either
@@ -87,9 +85,6 @@ that refusal.`,
 				return failure(err, nil)
 			}
 			res, err := c.Setup(cmd.Context(), opts)
-			if err == nil && !noPrompt {
-				err = offerBashAdditions(cmd, c, false)
-			}
 			return finish(cmd, c, res, err, func(res *sdk.Result) string {
 				return setupHeadline(res, had, opts.From, tilde(c.Home(), c.Source()))
 			})
@@ -98,7 +93,6 @@ that refusal.`,
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
 	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
 	cmd.Flags().BoolVar(&replace, "replace", false, "back up and replace files that are in the way, not folders")
-	cmd.Flags().BoolVar(&noPrompt, "no-prompt", false, "do not ask to add Bash startup lines")
 	return withNoScan(cmd)
 }
 
@@ -335,7 +329,7 @@ writing its own files again, or a commit you made by hand.
 }
 
 func newApplyCmd() *cobra.Command {
-	var reconsider, noPrompt bool
+	var additions bool
 	cmd := &cobra.Command{
 		Use:   "apply",
 		Short: "Bring this computer in line with your setup",
@@ -347,24 +341,23 @@ A new release of Lodge can change the lines that a tool gets. When your
 setup repo holds the files of another release, "lodge apply" first writes
 them again from your choices, as one change.
 
-Apply also prepares unused places for your own Bash lines. In a terminal
-Lodge shows the startup lines before asking to append them to ~/.bashrc.
-Use --bash-additions to see the offer again after declining.`,
+With --bash-additions, show the optional lines to add to ~/.bashrc
+instead of applying the setup. Saying yes adds the lines and creates
+the unused Bash files they load.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
 			if err != nil {
 				return failure(err, nil)
 			}
-			res, err := c.Apply(cmd.Context())
-			if err == nil && !noPrompt {
-				err = offerBashAdditions(cmd, c, reconsider)
+			if additions {
+				return offerBashAdditions(cmd, c)
 			}
+			res, err := c.Apply(cmd.Context())
 			return finish(cmd, c, res, err, applyHeadline)
 		},
 	}
-	cmd.Flags().BoolVar(&reconsider, "bash-additions", false, "show the optional Bash startup lines again after declining")
-	cmd.Flags().BoolVar(&noPrompt, "no-prompt", false, "do not ask to add Bash startup lines")
+	cmd.Flags().BoolVar(&additions, "bash-additions", false, "review optional Bash startup lines instead of applying the setup")
 	return cmd
 }
 

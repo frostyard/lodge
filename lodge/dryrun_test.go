@@ -107,12 +107,15 @@ func TestADryRunChangesNothing(t *testing.T) {
 			t.Fatalf("Save: Saved = %q, want .bashrc", res.Saved)
 		}
 		res, err = dry.Apply(ctx)
-		mustBeDry(t, "Apply", res, err, "", aliasesBash, envBash, functionsBash)
+		mustBeDry(t, "Apply", res, err, "")
 		res, err = dry.Setup(ctx, lodge.SetupOptions{})
-		mustBeDry(t, "Setup", res, err, "", aliasesBash, envBash, functionsBash)
+		mustBeDry(t, "Setup", res, err, "")
 		if !slices.Equal(res.Unsaved, []string{".bashrc"}) {
 			t.Fatalf("Setup: Unsaved = %q, want .bashrc", res.Unsaved)
 		}
+
+		res, err = dry.AddBashAdditions(ctx, bashOffer(t, h))
+		mustBeDry(t, "AddBashAdditions", res, err, "", ".bashrc", aliasesBash, envBash, functionsBash)
 
 		// A dry run refuses what the real call refuses.
 		if _, err := dry.Undo(ctx); !errors.Is(err, lodge.ErrCannotUndo) {
@@ -157,7 +160,7 @@ func TestADryRunChangesNothing(t *testing.T) {
 		h.installs()
 		before := h.everything()
 		res, err := h.dry().Apply(ctx)
-		mustBeDry(t, "Apply", res, err, "", aliasesBash, envBash, functionsBash, lodge.InstallScript)
+		mustBeDry(t, "Apply", res, err, "", lodge.InstallScript)
 		if after := h.everything(); after != before {
 			t.Fatalf("a dry run changed something:\nbefore:\n%s\nafter:\n%s", before, after)
 		}

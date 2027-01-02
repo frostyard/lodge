@@ -23,9 +23,8 @@ type Engine interface {
 	// person asks (ADR-0013).
 	Check(ctx context.Context) (*lodge.ShellReport, error)
 
-	BashAdditions() (lodge.BashAdditions, error)
-	PrepareBashFiles(ctx context.Context) (*lodge.Result, error)
-	AnswerBashAdditions(offer *lodge.BashOffer, yes bool) (*lodge.Result, error)
+	BashAdditions(ctx context.Context) (*lodge.BashOffer, error)
+	AddBashAdditions(ctx context.Context, offer *lodge.BashOffer) (*lodge.Result, error)
 
 	Setup(ctx context.Context, opts lodge.SetupOptions) (*lodge.Result, error)
 	Apply(ctx context.Context) (*lodge.Result, error)
@@ -50,7 +49,7 @@ type snapshot struct {
 	Loaded bool
 	// HasSetup is false on a computer without a setup of Lodge's.
 	HasSetup bool
-	Bash     lodge.BashAdditions
+	Bash     *lodge.BashOffer
 	BashErr  error
 	// Status is how this computer differs from the setup; nil without a
 	// setup, and when Err is set.
@@ -93,7 +92,7 @@ func load(ctx context.Context, eng Engine, changes int) snapshot {
 	if !has {
 		return snap
 	}
-	snap.Bash, snap.BashErr = eng.BashAdditions()
+	snap.Bash, snap.BashErr = eng.BashAdditions(ctx)
 	st, err := eng.StatusForReplace(ctx)
 	if err != nil {
 		snap.Err = err
