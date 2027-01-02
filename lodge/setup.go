@@ -83,7 +83,8 @@ type SetupOptions struct {
 	// installer on this computer has.
 	Tools []string
 	// Starter starts a new setup with the catalog's starter tools and both
-	// sets of Git settings (ADR-0015). Tools adds to them.
+	// sets of Git settings (ADR-0015), plus places for personal Bash lines
+	// (ADR-0027). Tools adds to the starter tools.
 	Starter bool
 	// ReplaceExisting lets the setup replace files that are in its way:
 	// files that are already in the home directory, and Lodge's own files
@@ -168,6 +169,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 			return nil, err
 		}
 	}
+	var starterFiles []starterBashFile
 	switch {
 	case has && (len(opts.Tools) > 0 || opts.Starter):
 		current, err := c.loadChoices(cat)
@@ -198,10 +200,16 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 			return res, refusedImport(err)
 		}
 	default:
-		if c.dryRun {
-			return res, c.previewCreate(ctx, opts, cat, res)
+		if opts.Starter {
+			starterFiles, err = c.starterBashPlan()
+			if err != nil {
+				return res, err
+			}
 		}
-		if err := c.create(ctx, opts, cat, res); err != nil {
+		if c.dryRun {
+			return res, c.previewCreate(ctx, opts, cat, res, starterFiles)
+		}
+		if err := c.create(ctx, opts, cat, res, starterFiles); err != nil {
 			return res, err
 		}
 	}
@@ -212,7 +220,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		if c.dryRun {
 			err = c.previewApply(ctx, opts.ReplaceExisting, res)
 		} else {
-			err = c.applyReplacing(ctx, opts.ReplaceExisting, opts.Replacement, res)
+			err = c.applyReplacing(ctx, opts.ReplaceExisting, opts.Replacement, res, starterFiles...)
 		}
 	}
 	var folder *PathTypeError
@@ -276,13 +284,27 @@ func (c *Client) freeSourceMode() (fs.FileMode, error) {
 // previewCreate fills res with what starting a new setup would do, and
 // changes nothing. It returns the *ConflictError that the setup would
 // return.
-func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
+func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catalog, res *Result, starterFiles []starterBashFile) error {
 	res.DryRun = true
 	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
 	}
 	if err := c.scanEntryFiles(ctx); err != nil {
+		return err
+	}
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return err
+	}
+	defer clean()
+	if err := os.Mkdir(look.source, 0o700); err != nil {
+		return err
+	}
+	if err := look.initSetupRepo(ctx); err != nil {
+		return err
+	}
+	if err := look.checkInitialWrites(ctx, choices, cat, starterFiles); err != nil {
 		return err
 	}
 	res.Tools = choices.setupTools(cat)
@@ -300,12 +322,15 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 			return err
 		}
 	}
+	for _, f := range starterFiles {
+		would = append(would, f.rel())
+	}
 	for _, f := range entryFiles {
 		data, err := os.ReadFile(c.abs(f.rel))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err != nil || f.adopted(string(data)) != string(data) {
+		if err != nil || f.adopted(string(data), starterFiles) != string(data) {
 			would = append(would, f.rel)
 		}
 	}
@@ -381,7 +406,10 @@ func (c *Client) cloneAndCheck(ctx context.Context, from string, cat catalog) er
 	if err != nil {
 		return err
 	}
-	return c.checkGenerated(choices, cat)
+	if err := c.checkGenerated(choices, cat); err != nil {
+		return err
+	}
+	return c.checkIgnoredWrites(ctx, generatedPaths(choices, cat)...)
 }
 
 const setupBranch = "main"
@@ -416,7 +444,7 @@ func (c *Client) checkoutSetupBranch(ctx context.Context, from string) error {
 
 // create starts a new setup: a Git repo in the source directory with the
 // person's own startup files, Lodge's generated files and a first commit.
-func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res *Result) error {
+func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res *Result, starterFiles []starterBashFile) error {
 	choices, err := c.newChoices(ctx, opts, cat)
 	if err != nil {
 		return err
@@ -428,7 +456,7 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	var commit string
 	if err := c.stageSource(func(staged *Client) error {
 		var err error
-		commit, err = staged.buildSetup(ctx, choices, cat, res)
+		commit, err = staged.buildSetup(ctx, choices, cat, res, starterFiles)
 		if err != nil {
 			return err
 		}
@@ -441,9 +469,65 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	return nil
 }
 
+func (c *Client) initSetupRepo(ctx context.Context) error {
+	_, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch)
+	return err
+}
+
+// checkInitialWrites lets chezmoi name the adopted entry files without
+// changing the real home, then checks all paths needed in the first commit.
+func (c *Client) checkInitialWrites(ctx context.Context, choices Choices, cat catalog, starterFiles []starterBashFile) error {
+	dest, err := os.MkdirTemp("", "lodge-entries-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dest) }()
+	args := []string{"--destination", dest, "add", "--secrets=ignore", "--"}
+	for _, f := range entryFiles {
+		old, err := os.ReadFile(c.abs(f.rel))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		path := filepath.Join(dest, f.rel)
+		if err := os.WriteFile(path, []byte(f.adopted(string(old), starterFiles)), 0o644); err != nil {
+			return err
+		}
+		if info, err := os.Lstat(c.abs(f.rel)); err == nil {
+			if err := os.Chmod(path, info.Mode().Perm()); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		args = append(args, path)
+	}
+	paths, err := c.previewSourceWrites(ctx, args...)
+	if err != nil {
+		return err
+	}
+	return c.checkIgnoredWrites(ctx, append(paths, initialSourcePaths(choices, cat, starterFiles)...)...)
+}
+
+// initialSourcePaths lists the source files Lodge writes for the first commit,
+// apart from the entry files named by chezmoi.
+func initialSourcePaths(choices Choices, cat catalog, starterFiles []starterBashFile) []string {
+	paths := generatedPaths(choices, cat)
+	for _, f := range starterFiles {
+		paths = append(paths, f.sourcePath())
+	}
+	return paths
+}
+
 // buildSetup prepares the initial commit in the staging directory.
-func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result) (string, error) {
-	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch); err != nil {
+func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result, starterFiles []starterBashFile) (string, error) {
+	if err := c.initSetupRepo(ctx); err != nil {
+		return "", err
+	}
+	if err := c.checkInitialWrites(ctx, choices, cat, starterFiles); err != nil {
+		return "", err
+	}
+
+	if err := c.seedStarterBash(starterFiles); err != nil {
 		return "", err
 	}
 
@@ -452,7 +536,7 @@ func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, r
 	// records them, so the apply sees no conflict.
 	var own []string
 	for _, f := range entryFiles {
-		b, err := c.adopt(f)
+		b, err := c.adopt(f, starterFiles)
 		if err != nil {
 			return "", err
 		}
@@ -467,7 +551,11 @@ func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, r
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return "", err
 	}
-	return c.commit(ctx, startSubject, changeSetup)
+	copies, err := c.sourceCopies(ctx, own...)
+	if err != nil {
+		return "", err
+	}
+	return c.commit(ctx, startSubject, changeSetup, append(copies, initialSourcePaths(choices, cat, starterFiles)...)...)
 }
 
 // checkEntryFiles refuses links and checks access without creating or
@@ -633,10 +721,11 @@ const snowLine = "[ ! -r /usr/share/snow/shell/bash/load.bash ] || . /usr/share/
 
 // adopted returns the content of the person's file as a new setup keeps
 // it: without the lines that are f.drop, and with f.entry at the top
-// after any UTF-8 byte order mark, unless the file holds f.mark. A line
-// is f.drop when it is that text from its first character, with nothing
-// but spaces and tabs after it.
-func (f entryFile) adopted(old string) string {
+// after any UTF-8 byte order mark, unless the file holds f.mark. Append
+// loaders for newly seeded Bash files after the existing lines. A line is f.drop
+// when it is that text from its first character, with nothing but spaces
+// and tabs after it.
+func (f entryFile) adopted(old string, starterFiles []starterBashFile) string {
 	const bom = "\ufeff"
 	text, marked := strings.CutPrefix(old, bom)
 	if f.drop != "" {
@@ -651,6 +740,19 @@ func (f entryFile) adopted(old string) string {
 	if !strings.Contains(text, f.mark) {
 		text = f.entry + text
 	}
+	if f.rel == ".bashrc" {
+		var loaders strings.Builder
+		for _, file := range starterFiles {
+			line := file.loader()
+			if !strings.Contains(text, line) {
+				loaders.WriteString(line)
+			}
+		}
+		if loaders.Len() > 0 {
+			text = ensureNewline(text) + "\n# Begin Lodge starter Bash files\ncase $- in *i*)\n" + loaders.String() +
+				";; esac\n# End Lodge starter Bash files\n"
+		}
+	}
 	if marked {
 		return bom + text
 	}
@@ -660,11 +762,11 @@ func (f entryFile) adopted(old string) string {
 // adopt makes the person's file what f.adopted returns. It copies an
 // existing file to the backup directory before it changes it, and leaves a
 // file alone that is already so.
-func (c *Client) adopt(f entryFile) (*Backup, error) {
+func (c *Client) adopt(f entryFile, starterFiles []starterBashFile) (*Backup, error) {
 	path := c.abs(f.rel)
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, os.WriteFile(path, []byte(f.entry), 0o644)
+		return nil, os.WriteFile(path, []byte(f.adopted("", starterFiles)), 0o644)
 	}
 	if err != nil {
 		return nil, err
@@ -676,7 +778,7 @@ func (c *Client) adopt(f entryFile) (*Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	text := f.adopted(string(old))
+	text := f.adopted(string(old), starterFiles)
 	if text == string(old) {
 		return nil, nil
 	}

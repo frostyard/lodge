@@ -322,6 +322,15 @@ design doc as intent.
   setup: a change to either changes
   `TestTheCatalogsGroupsAndStarterAreTheOnesTheDocsState`, the spec's table
   and the design's.
+- **Starter Bash files are personal files.** Seed them only when starting
+  a starter setup, outside the exact Lodge directory. Add loads to the
+  end of the person's `~/.bashrc` only for the unused paths that setup
+  seeds, so distribution defaults do not override the additions. Leave
+  `~/.bash_aliases` alone. Use the same path check for the preview and the
+  start, and include the planned source paths in the first-commit Git
+  ignore and staging checks. Keep the seeded files out of `render` and
+  `lodgeOwned`
+  ([ADR-0027](docs/adr/0027-seed-personal-bash-files-with-the-starter.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
@@ -340,7 +349,13 @@ design doc as intent.
   of Lodge's generated files are exempt, not editor backups in their
   directory. Check incoming Sync against the tree, not a merge base.
   The same check runs in a dry run; `--replace` does not override it
-  (setup repo spec, rule 73).
+  (setup repo spec, rule 73). Separately, before Keep, Save, starting or
+  bringing a setup, or writing generated files in a refresh or choices
+  change, ask Git whether it would leave a required source path out of
+  the commit. A refresh writes only outdated files and checks only those
+  it would write: an unchanged, ignored generated file must not stop a
+  refresh or a home repair. Name the path and ask the person to adjust the
+  rule; do not force-add. Check the path chezmoi will write, not the home path.
 - **A release that writes a file differently changes the setup on a
   successful `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
   compare Lodge's files in the repo with what this code writes from the

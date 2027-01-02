@@ -12,11 +12,16 @@ To stop loading them, edit your current files, not Lodge's old backups.
    cp -p -- "$HOME/.bashrc" "$HOME/.gitconfig" "$backup/"
    ```
 
-2. Open `~/.bashrc` in your editor. Remove only this line:
+2. Open `~/.bashrc` in your editor. Remove Lodge's line:
 
    ```sh
    [ ! -r ~/.config/lodge/shell.bash ] || . ~/.config/lodge/shell.bash # Lodge
    ```
+
+   If you started with the starter, you can leave your Bash additions
+   loading as before. To stop loading them, remove the block from
+   `# Begin Lodge starter Bash files` through `# End Lodge starter Bash files`.
+   Keep the files in `~/.config/lodge-user/bash/` if you want to keep your edits.
 
    To load Snow's terminal tools again, put the line ending in
    `# Snow shell setup` from the backup Lodge made at setup time at the

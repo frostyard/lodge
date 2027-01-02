@@ -228,7 +228,7 @@ func (c *Client) apply(ctx context.Context, replace bool, res *Result) error {
 	return c.applyReplacing(ctx, replace, nil, res)
 }
 
-func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Replacement, res *Result) error {
+func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Replacement, res *Result, starterFiles ...starterBashFile) error {
 	f, err := c.inspect(ctx)
 	if err != nil {
 		return err
@@ -246,6 +246,15 @@ func (c *Client) applyReplacing(ctx context.Context, replace bool, expected *Rep
 		return err
 	}
 	approved := make(map[string]entryRecord)
+	for _, file := range starterFiles {
+		// A file that arrived after setup planned its starter files is
+		// not a replacement that the starter can approve.
+		rel := file.rel()
+		if slices.Contains(f.existing, rel) {
+			return &ConflictError{Existing: []string{rel}}
+		}
+		approved[c.abs(rel)] = entryRecord{Type: "remove"}
+	}
 	for _, rel := range f.restore {
 		path := c.abs(rel)
 		t := targetPath{path: path, dir: rel == lodgeDir}

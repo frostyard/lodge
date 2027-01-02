@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "setup repo",
+  "correction": "Check only the generated source paths a refresh actually writes. An unchanged ignored file left by an older Lodge must not stop a home repair or a refresh of other files. Describe a refused refresh as a refusal, not a successful refresh without a commit.",
+  "evidence": "Blocking review of 0edd4e8 on fix/ignored-kept-files, ticket 1258: Apply and Setup refused to restore a missing shell.bash when the setup repo had an unchanged ignored Brewfile; rules 61 and 73 disagreed about refreshing it.",
+  "promoted_to": "lodge/refresh_test.go"
+}

@@ -64,9 +64,13 @@ lodge window ──┘        │             └─► install script ─► br
    Lodge can write them again if nothing is in the way.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
    key and alias in the catalog has one tool.
-5. **The repo works without Lodge.** It holds plain files, plus one short
-   script that calls `brew` and `mise`.
-6. **Bash first.** Zsh and Fish come later, if someone needs them.
+5. **Applying the repo does not require Lodge.** It holds plain files, plus one
+   short script that calls `brew` and `mise`. That does not guarantee a working
+   setup on macOS.
+6. **Bash today.** [Phase 5](../plans/roadmap.md#phase-5--zsh-and-the-macos-command-large)
+   plans Zsh on Linux first, then the macOS command. The macOS window is an
+   open question ([ADR-0026](../adr/0026-plan-zsh-and-the-macos-command.md)).
+   Fish remains an idea.
 
 ### The repo
 
@@ -75,6 +79,7 @@ lodge window ──┘        │             └─► install script ─► br
   .lodge.toml                         your choices         Lodge writes
   dot_bashrc                          ~/.bashrc            yours
   dot_gitconfig                       ~/.gitconfig         yours
+  dot_config/lodge-user/bash/         personal Bash files  yours (new starter)
   dot_config/exact_lodge/             ~/.config/lodge/     Lodge writes
     shell.bash
     gitconfig
@@ -238,6 +243,10 @@ of the setup.
 **The starter.** `lodge setup --starter` starts a new setup with the 10
 tools of the middle column and with both Git sets on; `--tools` adds more
 ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
+It also seeds `env.bash`, `functions.bash` and `aliases.bash` under
+`~/.config/lodge-user/bash/` where the paths are unused, and wires those
+files into the end of `~/.bashrc`, after the existing startup lines
+([ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)).
 It is a way to start, not a state: the setup holds plain choices, and
 nothing records where they came from. `lodge setup` without the flag still
 starts with the tools it is given. The window offers the same set: its
@@ -356,8 +365,8 @@ working directory is `./name`.
 the choices and from the catalog inside the program, so a new release can
 write them differently: new lines for a tool, or a settings file that did
 not exist. `lodge status` lists such files, and `lodge apply` writes them
-again as one change before it applies (ADR-0015;
-[spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
+again as one change before it applies, unless a check stops the refresh
+(ADR-0015; [spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
 same on a second computer. `lodge undo` does not take that change back,
 because the choices did not change. Lodge does not record which release
 wrote the files, so two computers should run the same release.
@@ -450,8 +459,11 @@ and a switch in `.lodge.toml`.
    edited by hand, offer to move the edit into the person's own file.
    If a Git-ignored personal path is in the way of a setup repo write or
    removal, Lodge asks the person to move it out of the repo. The check
-   leaves out the paths of Lodge's generated files ([setup repo
-   spec](../specs/setup-repo.md#derived-artifacts), rule 73).
+   leaves out the exact paths of Lodge's generated files. Separately, if
+   Git would leave a source file Lodge needs to write out of a commit,
+   Lodge names it and asks the person to adjust their ignore rules. A
+   refresh checks only the source files it needs to write ([setup repo
+   spec](../specs/setup-repo.md#rules), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
@@ -646,8 +658,8 @@ Each of these cost a failed prototype run:
   first; a name such as `60-lodge.conf` would lose its line (ADR-0007).
 - **A chezmoi configuration can make chezmoi commit by itself.** With
   `git.autoCommit` on, `chezmoi add` ran `git commit`, without the trailer
-  that Undo reads. Lodge reads `chezmoi dump-config` before every call
-  (ADR-0008).
+  that Undo reads. Lodge reads `chezmoi dump-config` before each call
+  that uses chezmoi (ADR-0008).
 - **`chezmoi dump-config` reports the `--source` it was given.** Ask without
   `--source` and `--destination` to learn what a `chezmoi` command typed by
   the person uses.
@@ -841,7 +853,7 @@ machine, with `go test ./...`:
 | --- | --- |
 | The real binary, in a temporary home: setup, install with a version, save, remove, undo and apply each print what they did, and `status --json` ends clean | `TestAPersonSetsUpInstallsSavesAndUndoes` |
 | With `--dry-run`, each of 7 commands leaves the home directory, the setup repo and the installers' record byte for byte as they were | `TestDryRunFlagChangesNothing`, `TestADryRunChangesNothing` |
-| A chezmoi configuration with `git.autoCommit`, `git.autoAdd`, `git.autoPush`, `mode = "symlink"`, a `sourceDir` or a `destDir` stops every call before it writes anything | `TestChezmoiSettingsThatDoNotFitStopLodge` |
+| A chezmoi configuration with `git.autoCommit`, `git.autoAdd`, `git.autoPush`, `mode = "symlink"`, a `sourceDir` or a `destDir` stops the tested calls before they write anything | `TestChezmoiSettingsThatDoNotFitStopLodge` |
 | Each of 8 rules, broken on purpose in a copy of the code, made a test fail: the `--dry-run` flag, the dry run of an install, the configuration check, the script's live output, `--silent`, the chosen installer, the order of check and lock, and a second setup with tools | the tests the specs name |
 
 The second slice added tools outside the catalog and four catalog entries.

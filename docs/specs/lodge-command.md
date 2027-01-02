@@ -18,7 +18,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 
 | Command | Call | What it does |
 | --- | --- | --- |
-| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools and Git settings (rule 17). On a computer that has a setup, applies it again. |
+| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools, Git settings and personal Bash files (rule 17). On a computer that has a setup, applies it again. |
 | `lodge catalog` | `CatalogTools` | Lists the catalog's tools by group, and marks the ones that the setup has. Works without a setup. Changes nothing (rule 17). |
 | `lodge guide [tool]` | `Guide` | Lists just the setup’s tools and a first thing to try, or more examples for one chosen tool. Reads only (rule 21). |
 | `lodge status` | `Status` | Shows the tools in the setup and how this computer differs, a tool that is not installed included (rule 19). Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
@@ -38,7 +38,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | Flag | On | Meaning |
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
-| `--starter` | `setup` | Start a new setup with the starter tools of the catalog and with both Git sets on (rule 17) |
+| `--starter` | `setup` | Start a new setup with the starter tools of the catalog, both Git sets on and places for personal Bash lines (rule 17) |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept; not folders |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
@@ -484,6 +484,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
     - `setup --starter` starts a setup with the catalog's starter tools and
       both Git sets on, and names the tools it has. `--tools` adds to them.
+      It seeds personal Bash files as in the [setup repo spec](setup-repo.md#rules),
+      rule 58 ([ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)).
       `--dry-run` names the tools it would have, and changes nothing
       (rule 2). With a repo it is an error that changes nothing. On a
       computer that has a setup, the choices must match (rule 1).
@@ -503,10 +505,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - `status` lists paths that differ from what Lodge generates, says
       that `lodge apply` checks them before writing the files again, and
       is not clean. The status document has them in `outdated`.
-    - With no file in the way, `apply` updates outdated files from another
-      release as one change, names that change, and `status` is clean. An
-      ignored personal path in the way stops it, also with `--dry-run`.
-      Lodge's generated paths are outside this check ([setup repo spec](setup-repo.md#derived-artifacts),
+    - A successful `apply` updates outdated files from another release in
+      one change and names it. Both `apply` and `apply --dry-run` stop if an
+      ignored personal path is in the way or Git would leave out a source
+      file the refresh needs to write ([setup repo spec](setup-repo.md#rules),
       rule 73).
 
     (`TestAPersonStartsWithTheStarter`,

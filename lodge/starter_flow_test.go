@@ -97,6 +97,9 @@ func TestSetupWithoutTheStarterHasOnlyTheToolsItIsGiven(t *testing.T) {
 	if err != nil || g.Aliases || g.Defaults {
 		t.Fatalf("Git = %+v (%v), want both sets off", g, err)
 	}
+	if h.exists(starterDir) || strings.Contains(h.read(".bashrc"), starterDir) {
+		t.Fatal("a setup without the starter has starter Bash files or loaders")
+	}
 	if h.exists(".config/lodge/starship.toml") {
 		t.Fatal("a setup without starship has its settings file")
 	}
