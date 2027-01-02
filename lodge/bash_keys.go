@@ -12,6 +12,18 @@ const BashKeysLines = "bash-keys"
 //go:embed files/keep-bash-keys.bash
 var keepBashKeysLines string
 
+// A non-PTY Check never prints a prompt. Run only Lodge's one-shot, if
+// the startup files did not remove it, not the rest of PROMPT_COMMAND.
+const finishBashKeys = `if [[ ${__lodge_keys_prompt-} ]]; then
+  for __lodge_pc in "${PROMPT_COMMAND[@]}"; do
+    if [[ $__lodge_pc == "$__lodge_keys_prompt" ]] && \builtin declare -F __lodge_keys_finish >/dev/null; then
+      __lodge_keys_finish
+      break
+    fi
+  done
+fi
+`
+
 // KeepBashKeys reads the setup's Bash key choice without starting Bash.
 func (c *Client) KeepBashKeys(ctx context.Context) (bool, error) {
 	if err := c.checkConfig(ctx); err != nil {

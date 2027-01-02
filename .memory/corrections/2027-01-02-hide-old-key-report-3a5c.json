@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Shell and Git key card",
+  "correction": "Do not display a shell report made under the other Bash key choice after the window looks again.",
+  "evidence": "Ticket 1304 blocking review of 66ecc28: changing the choice via the command left the window showing the old report under the new key card title.",
+  "promoted_to": "internal/window/shell_test.go"
+}

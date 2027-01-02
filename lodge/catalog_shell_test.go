@@ -205,7 +205,11 @@ func snapshots(t *testing.T, c *Client, steps []shellStep) []*shellState {
 	script.WriteString(dumpFunction(mark) + dumpCall(snapshotBase))
 	names := []string{snapshotBase}
 	for _, step := range steps {
-		script.WriteString(step.lines + dumpCall(step.name))
+		script.WriteString(step.lines)
+		if step.name == BashKeysLines {
+			script.WriteString(finishBashKeys)
+		}
+		script.WriteString(dumpCall(step.name))
 		names = append(names, step.name)
 	}
 	read, err := c.readShell(t.Context(), bash, script.String(), mark, false, names)
@@ -343,9 +347,9 @@ var (
 )
 
 // terminalRun starts an interactive Bash on a pseudo-terminal, as a
-// terminal window does, with the startup file rc. It types three commands
-// and returns what the terminal got.
-func terminalRun(t *testing.T, c *Client, script, rc string) []byte {
+// terminal window does, with the startup file rc. It types words and
+// returns what the terminal got.
+func terminalRun(t *testing.T, c *Client, script, rc, words string) []byte {
 	t.Helper()
 	bash, _ := c.find("bash")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -356,7 +360,7 @@ func terminalRun(t *testing.T, c *Client, script, rc string) []byte {
 	cmd.Dir = c.home
 	// A terminal that loads its script names itself this way.
 	cmd.Env = append(slices.Clone(c.env), "TERM=xterm-256color", "VTE_VERSION=8200")
-	cmd.Stdin = strings.NewReader("(exit 7)\ntrue\nexit\n")
+	cmd.Stdin = strings.NewReader(words)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
@@ -414,7 +418,8 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 		}
 		return len(oscTitle.FindAll(out, -1)), statuses
 	}
-	without := terminalRun(t, c, script, c.abs("rc-without-lodge"))
+	const commands = "(exit 7)\ntrue\nexit\n"
+	without := terminalRun(t, c, script, c.abs("rc-without-lodge"), commands)
 	wantTitles, wantStatuses := read(without)
 	// One prompt before each of the three commands.
 	if wantTitles < 3 || !slices.Equal(wantStatuses, []string{"0", "7", "0"}) {
@@ -422,7 +427,7 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 			terminalScript, wantTitles, wantStatuses))
 	}
 
-	with := terminalRun(t, c, script, c.abs("rc-with-lodge"))
+	with := terminalRun(t, c, script, c.abs("rc-with-lodge"), commands)
 	titles, statuses := read(with)
 	if titles != wantTitles {
 		t.Errorf("with Lodge's lines the terminal got %d window titles, want %d as without", titles, wantTitles)
@@ -443,7 +448,7 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 			len(oscPrompt.FindAll(without, -1)), marks, stockBashrc)
 		return
 	}
-	stock := len(oscPrompt.FindAll(terminalRun(t, c, script, c.abs("rc-stock")), -1))
+	stock := len(oscPrompt.FindAll(terminalRun(t, c, script, c.abs("rc-stock"), commands), -1))
 	t.Logf("prompt marks (OSC 133 A and B): %d with the terminal's script only, %d in a new account, %d with Lodge",
 		len(oscPrompt.FindAll(without, -1)), stock, marks)
 	if marks < stock {
@@ -653,10 +658,58 @@ bind -m vi-insert -x '"\C-x": : my-prefix'
 	for _, step := range steps {
 		script.WriteString(step.lines)
 	}
-	states := snapshots(t, c, []shellStep{personal, {name: "first", lines: script.String()}, {name: "second", lines: script.String()}})
-	for _, state := range states[2:] {
-		if !maps.Equal(states[1].keys, state.keys) {
-			t.Errorf("personal bindings changed: %v", changed(states[1], state))
+	before := snapshots(t, c, []shellStep{personal})[1]
+	states := snapshots(t, c, []shellStep{
+		{name: "first", lines: script.String() + personal.lines + finishBashKeys},
+		{name: "second", lines: script.String() + finishBashKeys},
+	})
+	for _, after := range states[1:] {
+		if !maps.Equal(before.keys, after.keys) {
+			t.Errorf("personal bindings changed: %v", changed(before, after))
+		}
+	}
+}
+
+// Run on a PTY: the inputrc conditional and Atuin's preexec installer
+// depend on the real first prompt, not the simulation used by Check.
+func TestTerminalKeepBashKeysAfterPersonalStartup(t *testing.T) {
+	c, cat, _ := realTools(t)
+	script, err := realProgram("script")
+	if err != nil {
+		cannotRun(t, "script, of util-linux, is not on PATH")
+	}
+	c.env = append(c.env, "INPUTRC="+c.abs(".inputrc"), "ATUIN_AUTO_SYNC=false", "ATUIN_UPDATE_CHECK=false", "ATUIN_DAEMON__ENABLED=false")
+	write := func(rel, text string) {
+		t.Helper()
+		path := c.abs(rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choices := Choices{Tools: []string{"atuin", "fzf"}, KeepBashKeys: true}
+	write(lodgeDir+"/shell.bash", render(choices, cat)[srcShellFile])
+	write(".inputrc", `$if mode=vi
+"\C-o": "echo INPUTRC-LOADED\n"
+$endif
+`)
+	write("rc-vi", bashEntry+`set -o vi
+PROMPT_COMMAND='echo PERSONAL-PROMPT'
+`)
+	out := terminalRun(t, c, script, c.abs("rc-vi"), "\x0fbind -m vi-insert -X\natuin history list --format '{command}'\nexit\n")
+	for _, want := range []string{"\r\nPERSONAL-PROMPT\r\n", "\rINPUTRC-LOADED\r\n", `"\C-xh": "__lodge_atuin_history"`, "\recho INPUTRC-LOADED\r\n"} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("the first prompt did not leave %q in the terminal:\n%q", want, out)
+		}
+	}
+	write("rc-atuin", bashEntry+`eval "$(atuin init bash)"
+`)
+	out = terminalRun(t, c, script, c.abs("rc-atuin"), "bind -m emacs -s; bind -m emacs -X\nexit\n")
+	for _, want := range []string{`"\C-r": "`, `"\e[A": "`, `"\C-xh": "__lodge_atuin_history"`} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("personal Atuin startup did not leave %q in the terminal:\n%q", want, out)
 		}
 	}
 }

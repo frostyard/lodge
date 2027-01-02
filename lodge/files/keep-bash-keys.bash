@@ -40,9 +40,6 @@ if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0
 
   __lodge_atuin_history() {
     local mode=emacs __atuin_macro_chain_keymap=
-    if [[ ${__atuin_initialized-} != true ]]; then
-      __lodge_keys_finish
-    fi
     if \builtin declare -F __atuin_history >/dev/null; then
       if [[ $(\builtin bind -v) == *'set editing-mode vi'* ]]; then
         mode=vim-insert
@@ -54,28 +51,36 @@ if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0
   }
 
   __lodge_keys_finish() {
-    local i
+    local status=$? i map history= files= init
+    if [[ ${__lodge_keys_finished-} ]]; then return "$status"; fi
+    __lodge_keys_finished=1
     for i in "${!PROMPT_COMMAND[@]}"; do
-      if [[ ${PROMPT_COMMAND[i]} == __lodge_keys_finish ]]; then
-        \builtin unset 'PROMPT_COMMAND[i]'
+      if [[ ${PROMPT_COMMAND[i]} == "$__lodge_keys_prompt" ]]; then
+        \builtin unset 'PROMPT_COMMAND[i]' 2>/dev/null || :
       fi
     done
-    if [[ ${__atuin_initialized-} != true ]] && \command -v atuin >/dev/null; then
-      \builtin eval "$(ATUIN_NOBIND=true \command atuin init bash)"
-    fi
-  }
 
-  __lodge_snow_keys() {
-    local config=${XDG_CONFIG_HOME:-$HOME/.config} link
-    [[ $config == /* ]] || config=$HOME/.config
-    link=$config/snow/shell/bash.d/90-atuin.bash
-    [[ -L $link && -r /usr/share/snow/shell/bash/90-atuin.bash &&
-       $(/usr/bin/readlink -- "$link") == /usr/share/snow/shell/bash/90-atuin.bash ]]
-  }
-  __lodge_keys_install() {
-    local map history= files=
-    if @ATUIN@ && \command -v atuin >/dev/null && [[ -z ${ATUIN_NOBIND-} ]]; then
-      history=__lodge_atuin_history
+    # Let personal lines (including Snow's loader) initialize Atuin first.
+    if @ATUIN@ && \command -v atuin >/dev/null; then
+      if [[ ${__atuin_initialized-} != true ]]; then
+        if init=$(ATUIN_NOBIND=true \command atuin init bash); then
+          \builtin eval "$init"
+          # bash-preexec appends its installer to PROMPT_COMMAND. Bash
+          # won't run the new entry until the next prompt. Run it at
+          # prompt scope now so Atuin records even the first command.
+          if [[ -t 0 ]] && \builtin declare -F __bp_install >/dev/null; then
+            for i in "${PROMPT_COMMAND[@]}"; do
+              if [[ $i == '__bp_install "$_"' ]]; then
+                __lodge_keys_install_preexec=1
+                break
+              fi
+            done
+          fi
+        fi
+      fi
+      if [[ -z ${ATUIN_NOBIND-} ]] && \builtin declare -F __atuin_history >/dev/null; then
+        history=__lodge_atuin_history
+      fi
     fi
     if @FZF@ && \command -v fzf >/dev/null; then
       files=__lodge_fzf_files
@@ -85,16 +90,22 @@ if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0
       if [[ $history ]]; then __lodge_keys_bind "$map" h "$history"; fi
       if [[ $files ]]; then __lodge_keys_bind "$map" f "$files"; fi
     done
-    if @ATUIN@ && \command -v atuin >/dev/null; then
-      # Snow's loader may be later in .bashrc. Let it initialize Atuin
-      # first. A saved link without its loader is not enough.
-      if [[ ${__snow_shell_loaded-} != 1 ]] && __lodge_snow_keys; then
-        PROMPT_COMMAND+=(__lodge_keys_finish)
-      else
-        __lodge_keys_finish
-      fi
-    fi
+    \builtin unset __lodge_keys_prompt
+    \builtin unset -f __lodge_keys_bind
+    return "$status"
   }
-  __lodge_keys_install
-  \builtin unset -f __lodge_keys_bind __lodge_keys_install __lodge_snow_keys
+
+  # Wait until .bashrc has finished before the first bind: later lines may
+  # set vi mode or bind their own keys. Keep slot 0 for scalar assignments
+  # to PROMPT_COMMAND; replacing the array or unsetting it drops the hook.
+  __lodge_keys_pc_attrs=$(\builtin declare -p PROMPT_COMMAND 2>/dev/null) || :
+  __lodge_keys_pc_attrs=${__lodge_keys_pc_attrs#declare -}
+  case ${__lodge_keys_pc_attrs%% *} in
+    *[Arn]*) ;; # Not a writable scalar or indexed array.
+    *)
+      __lodge_keys_prompt='__lodge_keys_finish; if [[ ${__lodge_keys_install_preexec-} ]]; then \builtin unset __lodge_keys_install_preexec; __bp_install "$_" || :; fi'
+      PROMPT_COMMAND[0]=${PROMPT_COMMAND[0]-}
+      PROMPT_COMMAND+=("$__lodge_keys_prompt") ;;
+  esac
+  \builtin unset __lodge_keys_pc_attrs
 fi

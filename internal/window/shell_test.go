@@ -382,3 +382,45 @@ func TestADryRunOfKeepBashKeysFromTheWindowChangesNothing(t *testing.T) {
 		t.Fatal("a dry run changed the setup's choice or files")
 	}
 }
+
+func TestARefocusHidesACheckMadeWithAnotherBashKeyChoice(t *testing.T) {
+	p := newPerson(t)
+	p.setup("atuin", "fzf")
+	check := p.canned(&lodge.ShellReport{
+		Compared: true,
+		Tools:    []string{"fzf", "atuin"},
+		Keys: []lodge.BoundKey{
+			{Key: "Ctrl+R", Tool: "atuin"}, {Key: "Ctrl+T", Tool: "fzf"}, {Key: "Alt+C", Tool: "fzf"},
+		},
+	}, nil)
+	p.look()
+	tt := p.window()
+	p.open(tt, "shell")
+	click(t, tt, "Check your shell")
+	p.done(tt)
+	hasAll(t, tt, "Ctrl+R", "Ctrl+T", "Alt+C", "Your shell has everything")
+
+	changeOutside := func(on bool) {
+		t.Helper()
+		if _, err := p.client(false).SetKeepBashKeys(t.Context(), on); err != nil {
+			t.Fatal(err)
+		}
+		p.m.Refocused()
+		p.done(tt)
+		if isOn(tt, "Keep Bash keys") != on {
+			t.Errorf("Keep Bash keys does not show %t", on)
+		}
+	}
+	changeOutside(true)
+	hasNone(t, tt, "Ctrl+R", "Ctrl+T", "Alt+C", "Your shell has everything")
+	hasAll(t, tt, "Lodge shortcuts", "(if the key is free)")
+
+	check.report = &lodge.ShellReport{Compared: true, KeepBashKeys: true, Tools: []string{lodge.BashKeysLines}}
+	click(t, tt, "Check your shell")
+	p.done(tt)
+	hasNone(t, tt, "(if the key is free)")
+	hasAll(t, tt, "No Lodge shortcuts to show.")
+	changeOutside(false)
+	hasNone(t, tt, "Lodge shortcuts", "No Lodge shortcuts to show.")
+	hasAll(t, tt, "Keys that your tools bind", "Ctrl+R", "Ctrl+T", "Alt+C")
+}

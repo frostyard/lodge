@@ -327,9 +327,11 @@ design doc as intent.
   ([ADR-0025](docs/adr/0025-seed-personal-bash-files-with-the-starter.md)).
 - **Keep Bash keys leaves the default integration untouched.** In the
   optional mode, never load fzf's key-writing initializer in the parent
-  shell, and let Snow's selected Atuin snippet initialize first when it
-  loads. Test Readline's functions, macros and shell-command binds before
-  adding a chord ([ADR-0026](docs/adr/0026-offer-a-choice-to-keep-bash-keys.md)).
+  shell. Wait for the first prompt to let personal lines (including Snow's
+  loader) set the editing mode, initialize Atuin and bind keys first.
+  Keep the one-shot out of `PROMPT_COMMAND[0]` so a scalar assignment does
+  not replace it. Test Readline's functions, macros and shell-command binds
+  before adding a chord ([ADR-0026](docs/adr/0026-offer-a-choice-to-keep-bash-keys.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).

@@ -20,6 +20,15 @@ type checked struct {
 	Err    error
 }
 
+// forKeys discards a report made with a different choice. A separate
+// command can change the setup between the check and the next look.
+func (c *checked) forKeys(keep bool) *checked {
+	if c != nil && c.Report != nil && c.Report.KeepBashKeys != keep {
+		return nil
+	}
+	return c
+}
+
 // checkKey is the key of the job that checks the shell.
 const checkKey = "check"
 
@@ -84,7 +93,7 @@ func (m *Main) setGit(title string, opts lodge.GitOptions) {
 		func(ctx context.Context) (*lodge.Result, error) { return m.eng.SetGit(ctx, opts) }, gitSaid)
 }
 
-const keepBashKeysNote = "Leave your usual editing keys alone. In a new Bash, Ctrl+X h can search history and Ctrl+X f can pick a file."
+const keepBashKeysNote = "Keep your usual keys. Bash 5.2 or newer can use Ctrl+X h for history and Ctrl+X f for files. This turns off Lodge’s fzf completion."
 
 // SetKeepBashKeys sets the choice for new Bash sessions.
 func (m *Main) SetKeepBashKeys(on bool) {
@@ -335,6 +344,7 @@ func (m *Main) shellPage() {
 
 	frostui.SectionHeader(frostui.SectionHead{Title: "Shell"})
 	keepKeys := m.snap.Status != nil && m.snap.Status.KeepBashKeys
+	check := m.check.forKeys(keepKeys)
 	frostui.Card().Key("bash-key-choice").Children(func() {
 		keep := ui.NewSignal(keepKeys)
 		m.where("keep-bash-keys", frostui.SwitchRow("Keep Bash keys", keepBashKeysNote, keep)).
@@ -352,7 +362,7 @@ func (m *Main) shellPage() {
 			title, note = "Lodge shortcuts", "In Bash’s emacs and vi insert modes"
 		}
 		frostui.CardHeader(title, note, nil)
-		if rows := keyRows(m.snap.Catalog, m.check); len(rows) > 0 {
+		if rows := keyRows(m.snap.Catalog, check); len(rows) > 0 {
 			frostui.KeyValues(rows)
 		} else if keepKeys {
 			frostui.Muted("No Lodge shortcuts to show.")
@@ -366,13 +376,12 @@ func (m *Main) shellPage() {
 			func() {
 				ui.Button("Check your shell").Disabled(busy).OnClick(m.CheckShell)
 			})
-		m.checkResult()
+		m.checkResult(check)
 	})
 }
 
 // checkResult draws what the last check found.
-func (m *Main) checkResult() {
-	c := m.check
+func (m *Main) checkResult(c *checked) {
 	if c == nil {
 		return
 	}
@@ -431,7 +440,7 @@ func (m *Main) checkResult() {
 			rows[i] = frostui.KeyValue{Key: whose(h.Tool), Value: h.Command + " (" + h.Variable + ")", Mono: true}
 		}
 		finding("These tools run a command at every prompt, and your shell does not run it",
-			"A line that sets PROMPT_COMMAND drops what was in it, and the tool stops working. PROMPT_COMMAND+=('your command') adds to it.", rows)
+			"Replacing PROMPT_COMMAND can drop earlier commands. PROMPT_COMMAND+=('your command') adds to it.", rows)
 	}
 	if len(rep.Dropped) > 0 {
 		finding("Your shell has nothing of "+and(partNames(rep.Dropped)),

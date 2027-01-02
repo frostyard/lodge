@@ -257,7 +257,9 @@ stays Bash's.
 
 **Keep Bash keys** leaves the default integration alone unless chosen. In
 that mode fzf supplies pickers without running its key-writing lines in
-the parent Bash, and Atuin can record history without taking the usual keys.
+the parent Bash (so Lodge does not supply fzf completion). At the first
+prompt in Bash 5.2 or newer, Lodge lets any personal Atuin initialization
+stand and checks for occupied chords before binding its own.
 `lodge check` reports the Ctrl+X shortcuts it found in the person's Bash.
 See [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md) and [the setup rules](../specs/setup-repo.md#rules).
 
@@ -619,7 +621,7 @@ Each of these cost a failed prototype run:
   two-step apply.
 - **chezmoi can prompt.** Run it with `--no-tty` and standard input closed, or
   a background run hangs on "has changed since chezmoi last wrote it".
-- **A line that replaces `PROMPT_COMMAND` drops every hook before it.** A
+- **Replacing `PROMPT_COMMAND` can drop earlier hooks.** A
   later `PROMPT_COMMAND='history -a'` removed the Starship, zoxide and direnv
   hooks.
 - **Debian's `.bashrc` assigns `PS1`.** On Snow forky that already removes the
@@ -936,6 +938,12 @@ Manager window or full Snow system was used. On Bash 5.3.15, one run of
 the real-tool catalog key, clash, Keep Bash keys and VTE tests passed,
 also using Starship 1.28.1 and direnv 2.38.2. The installer-name test did
 not run: this computer had no Homebrew.
+
+On 2027-01-02 the first-prompt change was observed in Bash 5.2.37 with
+Atuin 18.30.0 and fzf 0.77.0. The real-tool key and clash tests also ran
+with direnv 2.38.2, Starship 1.28.1 and zoxide 0.11.0. The terminal-title
+and installer-name checks did not run: dev had no VTE startup script or
+Homebrew.
 
 The seventh slice added the Git settings and the other 19 catalog tools.
 Observed on 2026-12-31, same machine, on the branch `phase-2-git-catalog`

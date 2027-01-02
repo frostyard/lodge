@@ -223,11 +223,7 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	names := []string{snapshotBase}
 	finishKeys := ""
 	if choices.KeepBashKeys {
-		// A non-PTY check does not get to its first prompt. Run only the
-		// waiting one-shot from Lodge, not the rest of PROMPT_COMMAND.
-		finishKeys = `for __lodge_pc in "${PROMPT_COMMAND[@]}"; do
-  if [[ $__lodge_pc == __lodge_keys_finish ]] && \builtin declare -F __lodge_keys_finish >/dev/null; then __lodge_keys_finish; fi
-done` + "\n"
+		finishKeys = finishBashKeys
 	}
 	for _, step := range steps {
 		script.WriteString(step.lines)

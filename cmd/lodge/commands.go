@@ -95,7 +95,7 @@ that refusal.`,
 		},
 	}
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
-	cmd.Flags().BoolVar(&keepKeys, "keep-bash-keys", false, "keep Bash’s usual keys and put history and file search on Ctrl+X chords")
+	cmd.Flags().BoolVar(&keepKeys, "keep-bash-keys", false, "keep Bash’s usual keys without fzf completion; Ctrl+X shortcuts need Bash 5.2+")
 	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
 	cmd.Flags().BoolVar(&replace, "replace", false, "back up and replace files that are in the way, not folders")
 	return withNoScan(cmd)

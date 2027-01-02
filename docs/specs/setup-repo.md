@@ -1371,16 +1371,21 @@ has them (rule 50). The
 
     - On Bash 5.2 or newer, Lodge's optional lines do not assign Ctrl+R,
       Ctrl+T, Alt+C, Ctrl+Z, Up or vi command-mode `/`. Snow's own active
-      switch may still assign keys. Lodge lets Snow initialize Atuin when
-      the Snow loader actually runs. It does not load the fzf default
-      initializer into the person's Bash in this mode.
+      switch may still assign keys. Lodge waits until the first prompt to
+      initialize Atuin without its default bindings, unless a personal
+      line (including Snow's loader) already initialized it. Lodge does
+      not load the fzf default initializer into the person's Bash.
     - On Bash 5.2 or newer, in emacs and vi insert, Lodge offers Ctrl+X h for Atuin when
       available, otherwise for fzf when available, and Ctrl+X f for fzf's
       file picker. Without either tool it adds no chord. This mode does
       not install fzf's completion integration. On older Bash it adds no
       optional integration.
-    - An occupied chord or incompatible personal Ctrl+X prefix is left
-      alone, and a second source does not rebind the chords. Readline
+    - Lodge does not call `bind` until the first prompt. An occupied chord
+      or incompatible personal Ctrl+X prefix is left alone, and a second
+      source does not rebind the chords. Assigning a scalar to
+      `PROMPT_COMMAND` leaves the one-shot in its own array slot; unsetting
+      the variable or replacing the whole array before the first prompt
+      drops the one-shot and its shortcuts. Readline
       cannot distinguish a binding identical to Bash's default; in vi
       insert, Ctrl+X bound to `self-insert` counts as the default, even
       if the person set it explicitly, and the chords may take the prefix.
@@ -1388,7 +1393,8 @@ has them (rule 50). The
       gives the optional Lodge chords found in the person's Bash, naming
       their maps. Neither treats Snow's own keys as Lodge's shortcuts.
       See [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md) (`TestKeepBashKeysFromTheCommand`,
-      `TestCatalogToolsKeepBashKeys`, `TestCatalogToolsKeepPersonalBindingsOnSource`).
+      `TestCatalogToolsKeepBashKeys`, `TestCatalogToolsKeepPersonalBindingsOnSource`,
+      `TestCheckKeepBashKeysAfterPersonalLines`, `TestTerminalKeepBashKeysAfterPersonalStartup`).
 
 ## Not covered yet
 

@@ -234,7 +234,7 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		if err := table(rows); err != nil {
 			return err
 		}
-		b.WriteString("A line that sets PROMPT_COMMAND drops what was in it, and the tool stops working.\n")
+		b.WriteString("Replacing PROMPT_COMMAND can drop earlier commands.\n")
 		b.WriteString("`PROMPT_COMMAND+=('your command')` adds to it.\n")
 	}
 	if len(rep.Dropped) > 0 {

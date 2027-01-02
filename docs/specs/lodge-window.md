@@ -189,9 +189,11 @@ Shell and Git's controls, and the call that each makes:
 With the default choice, the keys come from the catalog until a check has
 run; after a check, `ShellReport.Keys` names the tool that loads later.
 With Keep Bash keys, the page shows possible chords until a check runs
-and then lists the observed Lodge shortcuts with their keymaps. The page
-shows a check's findings until the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
-`NotLoaded`.
+and then lists the observed Lodge shortcuts with their keymaps. When a look
+finds that the Bash key choice changed outside the window, the page stops
+showing the old check (`TestARefocusHidesACheckMadeWithAnotherBashKeyChoice`).
+A change from the window also clears the findings: `Clashes`, `LostHooks`,
+`Dropped`, `Inactive`, `NotLoaded`.
 
 Your files' controls, and the call that each makes:
 

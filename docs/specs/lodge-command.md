@@ -40,7 +40,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
 | `--starter` | `setup` | Start a new setup with the starter tools of the catalog, both Git sets on and places for personal Bash lines (rule 17) |
 | `--keep-bash-keys` | `setup` | Start a setup with Keep Bash keys. The default is off. On a computer with a setup the flag must match the saved choice. |
-| `--keep-bash-keys on\|off` | `shell` | Change Keep Bash keys for new Bash sessions. |
+| `--keep-bash-keys on\|off` | `shell` | Change Keep Bash keys for new Bash sessions. The chords need Bash 5.2 or newer. With the choice on, Lodge does not load fzf completion. |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept; not folders |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |

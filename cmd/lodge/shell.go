@@ -16,8 +16,10 @@ func newShellCmd() *cobra.Command {
 		Use:   "shell",
 		Short: "Show or change the Bash key choice of your setup",
 		Long: `Show or change Keep Bash keys. The choice takes effect in new Bash sessions.
-With it on, Lodge leaves Bash's usual keys alone and offers Ctrl+X h to
-search history and Ctrl+X f to pick a file, when their tools are available.`,
+With it on, Lodge leaves Bash's usual keys alone and does not load fzf completion.
+In Bash 5.2 or newer, Ctrl+X h can search history and Ctrl+X f can pick a file.
+The keys must be free. Unsetting PROMPT_COMMAND or replacing its array before
+Bash's first prompt removes Lodge's shortcuts for that session.`,
 		Example: "  lodge shell\n  lodge shell --keep-bash-keys on\n  lodge shell --keep-bash-keys off",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
