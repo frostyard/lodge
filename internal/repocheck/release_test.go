@@ -472,9 +472,9 @@ func TestGoreleaserPublishesTheArchivesTheCaskAndTheWindowsPackage(t *testing.T)
 	for _, m := range topLevelKey.FindAllStringSubmatch(config, -1) {
 		keys = append(keys, m[1])
 	}
-	// A new section publishes something more, such as another package or
-	// an image: that is a decision, and it gets an ADR first.
-	want := []string{"version", "pro", "project_name", "metadata", "git", "snapshot", "gomod", "builds", "archives", "checksum", "changelog", "release", "nfpms", "homebrew_casks"}
+	// A section that publishes something more, such as another package
+	// or an image, gets an ADR first.
+	want := []string{"version", "pro", "project_name", "metadata", "git", "snapshot", "gomod", "builds", "archives", "checksum", "changelog", "release", "nfpms", "before_publish", "homebrew_casks"}
 	if !slices.Equal(keys, want) {
 		t.Errorf(".goreleaser.yaml has the sections %v, want %v (ADR-0018, ADR-0021)", keys, want)
 	}
@@ -631,9 +631,9 @@ func TestEveryWorkflowThatRunsTheTestsInstallsTheirTextRuntime(t *testing.T) {
 
 func TestReleaseConfigurationCheckPublishesNothing(t *testing.T) {
 	workflow := readRepoFile(t, ".github/workflows/release-config.yml")
-	paths := "    paths:\n      - .goreleaser.yaml\n      - .github/workflows/release.yml\n      - .github/workflows/release-config.yml\n"
+	paths := "    paths:\n      - .goreleaser.yaml\n      - scripts/format-lodge-cask.sed\n      - .github/workflows/release.yml\n      - .github/workflows/release-config.yml\n"
 	if n := strings.Count(workflow, paths); n != 2 {
-		t.Errorf("release-config.yml names the three release files %d times, want 2: for a pull request and for main", n)
+		t.Errorf("release-config.yml lists the release configuration paths %d times, want 2: for a pull request and for main", n)
 	}
 	for _, text := range []string{
 		"\npermissions: {}\n",
