@@ -38,8 +38,8 @@ type ShellReport struct {
 	// Keys are the keys that the catalog says those tools bind. Check
 	// reads them from the catalog, not from a shell.
 	Keys []BoundKey
-	// GuideKeymaps are the maps where the compared startup shell had
-	// Lodge’s Alt+H command. Empty if not found or not compared.
+	// GuideKeymaps contains "emacs" if the compared startup shell had
+	// Lodge’s Alt+H command in that keymap. Otherwise it is empty.
 	GuideKeymaps []string
 	// NotLoaded is true when ~/.bashrc does not hold the line that loads
 	// Lodge's lines. Check then starts no shell.
@@ -243,16 +243,17 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	}
 	current := yours[snapshotYours]
 	compareShells(rep, steps, states, current)
-	for _, keymap := range []string{"emacs", "vi-insert"} {
-		if current.keys[keymap+` \eh`] == `command "__lodge_guide_at_prompt"` {
-			rep.GuideKeymaps = append(rep.GuideKeymaps, keymap)
-		}
+	if current.keys[guideKey] == guideBinding {
+		rep.GuideKeymaps = []string{"emacs"}
 	}
 	rep.Compared = true
 	return rep, nil
 }
 
 const (
+	guideKey     = `emacs \eh`
+	guideBinding = `command "__lodge_guide_at_prompt"`
+
 	snapshotBase  = "base"
 	snapshotYours = "yours"
 	// shellOutputLimit is how much of a shell's output Check keeps.
@@ -637,6 +638,11 @@ func compareShells(rep *ShellReport, steps []shellStep, states []*shellState, yo
 	}
 	for _, key := range slices.Sorted(maps.Keys(final.keys)) {
 		value := final.keys[key]
+		// The optional guide shortcut has its own report; a personal
+		// binding (or choosing vi mode) is not a clash.
+		if key == guideKey && value == guideBinding {
+			continue
+		}
 		had, hadIt := base.keys[key]
 		if hadIt && had == value {
 			continue

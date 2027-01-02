@@ -1,6 +1,6 @@
 # 0025 — Guide from the setup and the current shell
 
-- **Status:** Accepted
+- **Status:** Accepted; shortcut policy superseded by [0026](0026-leave-vi-escape-to-readline.md)
 - **Date:** 2027-01-02
 
 ## Context

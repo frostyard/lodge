@@ -94,7 +94,14 @@ func (c *Client) Guide(name string) (*GuideReport, error) {
 		AltH: slices.Contains(facts, "guide-key"),
 	}
 	if name != "" && !slices.Contains(choices.Tools, name) {
-		return nil, fmt.Errorf("%q is not a tool in your setup; run lodge guide to see your tools", name)
+		if i := slices.IndexFunc(choices.Tools, func(chosen string) bool {
+			tool, ok := cat[chosen]
+			return ok && tool.Guide.Program == name
+		}); i >= 0 {
+			name = choices.Tools[i]
+		} else {
+			return nil, fmt.Errorf("%q is not a tool in your setup; run lodge guide to see your tools", name)
+		}
 	}
 	for _, chosen := range choices.Tools {
 		if name != "" && chosen != name {

@@ -301,6 +301,7 @@ any other error this computer is not in line with them yet (rule 42).
 | --- | --- |
 | `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines, then `lodge` (`OwnLines`), Lodge's own lines (rule 69) |
 | `Keys` | The keys that the catalog states for those tools, in that order: each with its `Key`, the `Tool` that has it, and the tools that `Also` bind it (rule 49) |
+| `GuideKeymaps` | `["emacs"]` if the person's compared Bash had Lodge’s Alt+H in the emacs keymap, or empty otherwise (rule 49) |
 | `Compared` | `true` when `Check` started the two shells and compared them: not in a dry run, and not with `NotLoaded` |
 | `NotLoaded` | `true` when `~/.bashrc` does not hold Lodge's entry; `Check` then starts no shell (rule 47) |
 | `Inactive` | The entries of `Tools` whose lines add nothing to a shell (rule 46) |
@@ -928,9 +929,11 @@ has them (rule 50). The
 49. **The catalog states the keys that a tool binds** (ADR-0013). `keys` of
     an entry lists them as a person reads them, and an entry without shell
     lines has none. `ShellReport.Keys` lists the keys of the setup's tools
-    from the catalog. `GuideKeymaps` separately reports where the new Bash
-    with the person’s files has Lodge’s Alt+H binding. A key that several of them state belongs to the one
-    that loads last, and `Also` names the others. With the real programs,
+    from the catalog. `GuideKeymaps` separately reports whether the new
+    Bash with the person’s files has Lodge’s Alt+H in the emacs keymap.
+    A personal Alt+H does not count as a clash (rule 75). A catalog key
+    that several tools state belongs to the one that loads last, and
+    `Also` names the others. With the real programs,
     the keys that each tool's lines change in the `emacs` keymap of a Bash
     are the ones its entry states, apart from the keys that the tool binds
     for its own lines to press, and no tool changes an arrow key
@@ -1330,16 +1333,23 @@ has them (rule 50). The
     `TestNewBashFindsLocalMiseWithoutALogin`).
 
 75. **Give first examples for the tools of this setup**
-    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)). `Guide`
-    reads `.lodge.toml` and looks for the catalog tool’s executable on the
-    path. It does not run chezmoi, a shell, an installer or a tool, or write
+    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
+    [ADR-0026](../adr/0026-leave-vi-escape-to-readline.md),
+    [design](../design/overview.md#the-catalog)). `Guide` reads `.lodge.toml`
+    and looks for the catalog tool’s executable on the path. Its argument
+    matches a setup name first, then a chosen catalog tool’s executable
+    name. It does not run chezmoi, a shell, an installer or a tool, or write
     to the setup. Bash’s generated lines pass live observations to the
-    guide. The generated lines bind Alt+H in emacs and vi-insert when
-    Lodge is on the path at loading time and the key is free in that map.
-    The binding shows the guide without submitting or replacing the
-    edited line. The person’s later bindings still win
+    guide. They bind Alt+H in the emacs keymap only if Bash is in emacs
+    mode when Lodge’s lines load, the key is free, and Lodge is on the
+    path. There is no binding in vi mode or without line editing. Escape
+    then `h` keeps its usual meaning in vi mode. The shortcut keeps the
+    edited line and cursor, and the person’s later bindings still win.
+    `Check` reports Lodge’s binding separately, never as a clash
     (`TestReadCatalogRejectsABadEntry`, `TestGuideReadsOnlyTheChosenTools`,
-    `TestGuideUsesTheCurrentBashAndKeepsAPersonalKey`).
+    `TestGuideUsesTheCurrentBashAndKeepsAPersonalKey`,
+    `TestGuideShortcutKeepsTheLineAndViMotion`,
+    `TestGuideShortcutWithoutEditingOrWithAPersonalKey`).
 
 ## Not covered yet
 

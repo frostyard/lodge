@@ -39,6 +39,7 @@ Docs are split by the question they answer:
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
 
 - [0025 — Guide from the setup and the current shell](adr/0025-guide-from-the-setup-and-the-current-shell.md)
+- [0026 — Leave vi’s Escape key to Readline](adr/0026-leave-vi-escape-to-readline.md)
 
 ### Org-wide decisions
 

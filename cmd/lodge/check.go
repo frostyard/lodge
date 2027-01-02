@@ -29,7 +29,8 @@ where a line of yours replaced something, on purpose or not.
 It also lists the keys that the tools of your setup bind. Lodge's own lines
 are part of the comparison: they make "brew install" and "mise use -g" stop
 for a tool that Lodge installs with the other installer. It also reports
-whether Alt+H opens the guide in Bash’s emacs and vi-insert keymaps.
+whether Lodge bound Alt+H for the guide in Bash’s emacs keymap. It leaves
+vi’s Escape and h alone and does not count a personal Alt+H as a clash.
 
 It changes nothing. It does run your startup files, as opening a terminal
 does. With --dry-run it starts no shell.`,
@@ -242,7 +243,7 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 	case rep.Compared:
 		b.WriteString("\nAlt+H  Not bound by Lodge.\n")
 	case rep.DryRun && !rep.NotLoaded:
-		b.WriteString("\nAlt+H  Open the guide if the key is free and Bash finds Lodge when its lines load.\n")
+		b.WriteString("\nAlt+H  Open the guide in emacs mode if the key is free and Bash finds Lodge when its lines load.\n")
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

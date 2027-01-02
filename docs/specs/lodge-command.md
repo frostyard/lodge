@@ -147,7 +147,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `clean` | boolean | `true` when `not_loaded` is `false` and `inactive`, `dropped`, `clashes` and `lost_hooks` are empty. Read it with `compared` |
 | `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for the guide and the installer guard (rules 18 and 21). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
 | `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools of the setup that bind it |
-| `guide_keymaps` | array of strings | The keymaps where the compared Bash had Lodge’s Alt+H command. Empty if not bound by Lodge or not compared |
+| `guide_keymaps` | array of strings | `["emacs"]` if the compared Bash had Lodge’s Alt+H command in the emacs keymap, or `[]` otherwise |
 | `not_loaded` | boolean | `true` when `~/.bashrc` does not hold Lodge's line |
 | `inactive` | array of strings | The tools whose lines add nothing to a new shell |
 | `dropped` | array of strings | The tools of which the person's shell has nothing |
@@ -427,8 +427,10 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       default.
     - The text lists the keys that the setup's tools bind, says which tool
       has a key that two of them bind, and marks a key that the person's
-      shell has another way. It reports the maps where the compared Bash
-      has Lodge’s Alt+H, or says that Lodge did not bind it.
+      shell has another way. It reports whether the compared Bash has
+      Lodge’s Alt+H in the emacs keymap. A personal Alt+H is not a clash
+      ([ADR-0026](../adr/0026-leave-vi-escape-to-readline.md),
+      `TestGuideShortcutWithoutEditingOrWithAPersonalKey`).
     - A difference is not a failure: the exit status is 0.
     - `--dry-run` starts no shell, and says so.
     - For a `~/.bashrc` without Lodge's line, the text shows the line to
@@ -565,9 +567,12 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     in `cmd/lodge`, `TestHistoryDocumentHasTheContractsKeys`).
 
 21. **`guide` describes the setup’s tools without running them**
-    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)). A tool must be
-    named as it is in the setup; without a name the guide lists all chosen
-    tools. A known tool that cannot be found on the path gets no example.
+    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
+    [design](../design/overview.md#the-catalog)). Name a chosen tool as it
+    appears in the setup or by its catalog guide’s executable name, such
+    as `rg` for `ripgrep`. An exact setup name wins. Without a name the
+    guide lists all chosen tools. A known tool that cannot be found on the
+    path gets no example.
     A shell-specific example needs an observation from the calling Bash,
     not the catalog's normal order of bindings. The guide mentions Alt+H
     only when it sees Lodge’s binding. The guide does not start a shell or

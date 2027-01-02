@@ -140,14 +140,14 @@ func TestCheckTextNamesLodgesOwnLines(t *testing.T) {
 			"Dry run: no shell was started.\n" +
 				"Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n" +
 				"The tools with lines for your shell: fzf.\n" +
-				"Lodge's own lines for `brew` and `mise` are part of the comparison.\n\nAlt+H  Open the guide if the key is free and Bash finds Lodge when its lines load.\n",
+				"Lodge's own lines for `brew` and `mise` are part of the comparison.\n\nAlt+H  Open the guide in emacs mode if the key is free and Bash finds Lodge when its lines load.\n",
 		},
 		"a dry run, and no tool with lines": {
 			&sdk.ShellReport{DryRun: true, Tools: []string{sdk.OwnLines}},
 			"Dry run: no shell was started.\n" +
 				"Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n" +
 				"No tool of your setup adds lines to your shell.\n" +
-				"Lodge's own lines for `brew` and `mise` are part of the comparison.\n\nAlt+H  Open the guide if the key is free and Bash finds Lodge when its lines load.\n",
+				"Lodge's own lines for `brew` and `mise` are part of the comparison.\n\nAlt+H  Open the guide in emacs mode if the key is free and Bash finds Lodge when its lines load.\n",
 		},
 		"your own function, and one that is gone": {
 			&sdk.ShellReport{Compared: true, Tools: []string{"fzf", sdk.OwnLines}, Clashes: []sdk.Clash{

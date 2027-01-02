@@ -406,6 +406,11 @@ design doc as intent.
   generated `guide.bash` supplies only facts observed at invocation time;
   without those facts the guide gives no shortcut or shell-function advice
   ([ADR-0025](docs/adr/0025-guide-from-the-setup-and-the-current-shell.md)).
+  A tool's command name from `[guide].program` is also accepted, after an
+  exact setup name. Only a Bash in emacs mode binds the guide's Alt+H:
+  vi uses the same bytes for Escape then `h`. `Check` reports the guide
+  binding separately, not as a clash with a personal key
+  ([ADR-0026](docs/adr/0026-leave-vi-escape-to-readline.md)).
 - **Only `Check` starts a shell, and only when asked** (ADR-0013). It runs
   the person's startup files, so no other call may start one, and a dry run
   starts none. A shell gets no terminal, a session of its own and

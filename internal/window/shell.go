@@ -167,7 +167,7 @@ func clashLine(c lodge.Clash) (name, line string) {
 // says only who binds a key.
 func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 	var rows []frostui.KeyValue
-	guide := frostui.KeyValue{Key: "Alt+H", Value: "Open the terminal guide if the key is free and Bash finds the command when Lodge’s lines load"}
+	guide := frostui.KeyValue{Key: "Alt+H", Value: "Open the terminal guide in emacs mode if the key is free and Bash finds the command when Lodge’s lines load"}
 	if check != nil && check.Report != nil {
 		rep := check.Report
 		for _, k := range rep.Keys {

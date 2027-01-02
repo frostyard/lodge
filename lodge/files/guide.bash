@@ -9,7 +9,7 @@ if [[ $- == *i* ]] && \builtin type -P lodge >/dev/null; then
         keys=$'\n'"$keys"$'\n'
         # Normalize both forms of bind -X output.
         keys=${keys//\": \"/\" \"}
-        if [[ $keys == *$'\n"\\eh" "__lodge_guide_at_prompt"\n'* ]]; then
+        if [[ $map == emacs && $keys == *$'\n"\\eh" "__lodge_guide_at_prompt"\n'* ]]; then
           facts+=' guide-key'
         fi
         if [[ $keys == *$'\n"\\C-t" "fzf-file-widget"\n'* ]] &&
@@ -53,18 +53,18 @@ if [[ $- == *i* ]] && \builtin type -P lodge >/dev/null; then
   }
 
   __lodge_bind_guide() {
-    \builtin local map bindings
-    for map in emacs vi-insert; do
-      # Keep any Readline function, macro, shell command or longer sequence
-      # starting with Alt+H. An unreadable keymap is not known to be free.
-      bindings=$(\builtin bind -m "$map" -p && \builtin bind -m "$map" -s && \builtin bind -m "$map" -X) 2>/dev/null || continue
-      if [[ $'\n'"$bindings" != *$'\n"\\eh'* ]]; then
-        \builtin bind -m "$map" -x '"\eh":__lodge_guide_at_prompt'
-      fi
-    done
+    \builtin local bindings
+    # Keep any Readline function, macro, shell command or longer sequence
+    # starting with Alt+H. An unreadable keymap is not known to be free.
+    bindings=$(\builtin bind -m emacs -p && \builtin bind -m emacs -s && \builtin bind -m emacs -X) 2>/dev/null || return 0
+    if [[ $'\n'"$bindings" != *$'\n"\\eh'* ]]; then
+      \builtin bind -m emacs -x '"\eh":__lodge_guide_at_prompt'
+    fi
   }
 
-  __lodge_bind_guide
+  # Alt+H sends Escape followed by h. In vi mode those keys leave insert
+  # mode and move left. With no line editing there is nothing to bind.
+  if [[ -o emacs ]]; then __lodge_bind_guide; fi
   \builtin unset -f __lodge_bind_guide
   # Never replace a person's function or alias. This only supplies context
   # for an ordinary invocation of guide; other calls pass straight through.

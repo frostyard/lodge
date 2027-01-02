@@ -189,9 +189,12 @@ The tools’ keys come from the catalog until a check has run: a key that two to
 bind then names both. After a check they are `ShellReport.Keys`, which
 names the tool that loads later. The page shows a check's findings until
 the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
-`NotLoaded`. The keys card also shows Alt+H for the terminal guide and
-reports `GuideKeymaps` after a check. There is no guide page
-([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md)).
+`NotLoaded`. The keys card shows Alt+H for the terminal guide in Bash’s
+emacs mode, and reports `GuideKeymaps` after a check. A personal Alt+H is
+not a clash. There is no guide page
+([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
+[ADR-0026](../adr/0026-leave-vi-escape-to-readline.md),
+[design](../design/overview.md#the-catalog)).
 
 Your files' controls, and the call that each makes:
 

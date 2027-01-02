@@ -221,7 +221,7 @@ func TestTheShellIsCheckedOnlyOnRequest(t *testing.T) {
 	check := p.canned(&lodge.ShellReport{
 		Tools:        []string{"atuin", "fzf", "starship", lodge.OwnLines},
 		Keys:         []lodge.BoundKey{{Key: "Ctrl+R", Tool: "fzf", Also: []string{"atuin"}}, {Key: "Ctrl+T", Tool: "fzf"}},
-		GuideKeymaps: []string{"vi-insert"},
+		GuideKeymaps: []string{"emacs"},
 		Compared:     true,
 		Clashes: []lodge.Clash{
 			{Tool: "fzf", Kind: lodge.KindKey, Name: `\C-r`, Key: "Ctrl+R", Keymap: "emacs", YoursKind: lodge.KindKey, Yours: "readline reverse-search-history"},
@@ -248,7 +248,7 @@ func TestTheShellIsCheckedOnlyOnRequest(t *testing.T) {
 	}
 	hasAll(t, tt,
 		"fzf (atuin binds it too, and fzf loads later); your shell has it another way",
-		"Open the terminal guide (vi-insert)",
+		"Open the terminal guide (emacs)",
 		"Your shell does not have these as the tool set them up",
 		"Bash's reverse-search-history, not fzf's binding",
 		"your alias, not Lodge's function",

@@ -66,8 +66,8 @@ lodge install node --version 22
 lodge status                 # see what differs
 lodge add ripgrep            # keep a tool that is installed already
 lodge add ~/.config/starship.toml   # keep a settings file of yours
-lodge guide                  # try your tools
-lodge check                  # shell clashes and Alt+H
+lodge guide                  # emacs: optional Alt+H
+lodge check                  # shell keys and clashes
 lodge undo                   # reverse the newest change if Lodge can undo it
 lodge history                # the changes of your setup, the newest first
 lodge sync --to git@example.org:you/dotfiles.git   # send to an empty Git repo
