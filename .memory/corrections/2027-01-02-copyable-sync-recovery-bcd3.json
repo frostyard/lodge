@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "sync",
+  "correction": "Keep the Bash recovery block out of the terminal error formatter. Copy and run it without a Git identity, and make the backup and setup ref updates one transaction.",
+  "evidence": "Ticket 1291 blocking review of f466010: the formatter broke the copied Bash block and commit-tree failed without a Git name and email, leaving a backup branch on each retry.",
+  "promoted_to": "tests/e2e/commands_test.go"
+}

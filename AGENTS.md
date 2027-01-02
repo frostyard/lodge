@@ -448,7 +448,10 @@ design doc as intent.
   the key.
 - **Tests under `tests/e2e/` build the real binary** and run it as a
   subprocess. They are part of `go test ./...`, so they stay fast and
-  read-only.
+  read-only outside their temporary directories. The Sync recovery test
+  needs util-linux `script` and `stty`: it copies the Bash block from a
+  narrow terminal and runs it without a configured Git identity. Keep the
+  Bash block out of clix's error formatter.
 - Run `make verify` before you call any change done. CI job `verify` runs
   `make ci`, which also checks the corrections records against the PR base: no
   record removed or renamed, only an empty `promoted_to` filled, and the old

@@ -367,7 +367,7 @@ together. It stops if both changed the same thing in two ways, or if a
 folder is in the way of applying the incoming setup.
 
 Anyone who can read that Git repo can read the files in your setup. Lodge
-scans current files and outgoing Git commits for secrets before pushing.
+scans current files and files in outgoing commits for secrets before pushing.
 Save your edits before you sync: "lodge sync" does not start while a file
 of yours has edits that are not saved.`,
 		Example: `  lodge sync --to git@github.com:you/dotfiles.git

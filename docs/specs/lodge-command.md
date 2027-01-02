@@ -266,8 +266,9 @@ The example shows one group and one tool.
 
 ### The error document
 
-A command that fails with `--json` prints this document on standard output,
-and the same message on standard error.
+A command that fails with `--json` prints this document on standard output
+and reports the error on standard error. When Sync offers a recovery recipe
+(rule 13), `--json` includes the recipe only in the document.
 
 | Key | Type | Holds |
 | --- | --- | --- |
@@ -387,15 +388,19 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       a temporary checkout, not the setup repo
       ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
       `TestReportsAFolderInTheWayAndResendsAMissingBranch`).
-    - A secret in outgoing history stops the push and names the file in
-      the setup repo ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)).
-      The command can show a Git recipe only for an empty destination or
-      when the local branch contains the
-      destination's tip. The recipe keeps the current tree in a new commit
-      and leaves a local backup branch that still holds the secret; the
-      message says to keep it local and delete it when done. Otherwise,
-      integrate the destination's changes without pushing and clean the
-      affected local commits before syncing again
+    - A secret found by scanning files in outgoing commits stops the push and
+      names the file in the setup repo ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)).
+      The command can show a Bash recipe only for an empty destination or
+      when the local branch contains the destination's tip. In text mode,
+      the recipe goes to standard error without error formatting. It enters
+      the setup repo and keeps
+      the current tree in a new commit, even without a Git identity, without
+      changing Git config. It updates the setup branch and creates the
+      backup branch in one Git transaction. The local backup still holds the
+      secret; keep it local and delete it when done. If the local branch
+      does not contain the destination's tip, integrate the destination's
+      changes without pushing and clean the affected local commits before
+      syncing again
       (`TestSyncPrintsACleanHistoryRecipeOnlyWhenItKeepsTheRemoteChanges`).
     - `undo` refuses the change that put two computers together.
     - Each of these errors says the next step: a setup that syncs with no
