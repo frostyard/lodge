@@ -11,13 +11,15 @@ import (
 	"github.com/frostyard/lodge/lodge"
 )
 
-// outcome is how the last change ended, as the window shows it until the
-// person closes it or asks for the next change.
+// outcome is how the last change ended. It stays until the person closes
+// it or asks for the next change, unless a look finds a missing chezmoi.
 type outcome struct {
 	// Title is what was asked, as the button says it.
 	Title string
 	// Failed is true when the call returned an error.
 	Failed bool
+	// MissingChezmoi lets a look dismiss this report once chezmoi is found.
+	MissingChezmoi bool
 	// Headline says in one line what happened; Lines say the rest, and
 	// Advice what a person can do after a failure.
 	Headline string
@@ -113,7 +115,8 @@ func (m *Main) outcomeOf(title string, res *lodge.Result, err error, said func(*
 		}
 	case err != nil:
 		o.Failed = true
-		o.Headline, o.Advice = explain(err, res)
+		o.MissingChezmoi = missingChezmoi(err)
+		o.Headline, o.Advice = m.explain(err, res)
 		if res != nil {
 			o.Lines = resultLines(m.eng.Home(), res)
 		}

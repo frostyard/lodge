@@ -11,7 +11,7 @@ import (
 // next in the window. res is what the call returned with the error, or
 // nil: a call that returns a result with a commit and an error saved its
 // change in the setup repo, but did not bring this computer in line.
-func explain(err error, res *lodge.Result) (text, advice string) {
+func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var send *lodge.SendError
 	synced := res != nil && res.Sync != nil
 	// A sync that failed after it received changes failed in the apply,
@@ -55,8 +55,8 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 		advice = "Save your edits first, then sync again."
 	case errors.As(err, &notHere):
 		advice = "Install it from the Tools page, which also puts it in your setup."
-	case errors.As(err, &missing) && missing.Program == "chezmoi":
-		advice = "`brew install chezmoi` installs it. Then look again."
+	case missingChezmoi(err):
+		advice = m.chezmoiAdvice()
 	case errors.As(err, &missing):
 		advice = fmt.Sprintf("Install %s, then try again.", missing.Program)
 	case errors.As(err, &unknown) && unknown.MiseMissing:
@@ -85,6 +85,22 @@ func explain(err error, res *lodge.Result) (text, advice string) {
 		advice = "The console has what Lodge ran."
 	}
 	return text, advice
+}
+
+func missingChezmoi(err error) bool {
+	var missing *lodge.MissingProgramError
+	return errors.As(err, &missing) && missing.Program == "chezmoi"
+}
+
+func (m *Main) chezmoiAdvice() string {
+	if !m.snap.BrewPrefixUnwritable {
+		return "`brew install chezmoi` installs it. Then choose Look again."
+	}
+	advice := "Ask whoever manages Homebrew to run `brew install chezmoi`. Then choose Look again."
+	if !m.snap.HasSetup && m.forms.starter.Peek() {
+		advice += " After chezmoi is installed, turn off Start with Lodge's starter tools to start without installing them."
+	}
+	return advice
 }
 
 // sentence writes s as a sentence: a capital first, a full stop last.

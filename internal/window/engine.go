@@ -13,6 +13,8 @@ type Engine interface {
 	Home() string
 	Source() string
 	HasSetup() (bool, error)
+	CheckChezmoi() error
+	BrewPrefixUnwritable(ctx context.Context) bool
 	Status(ctx context.Context) (*lodge.Status, error)
 	CatalogTools(ctx context.Context) ([]lodge.CatalogTool, error)
 	Git(ctx context.Context) (*lodge.GitSettings, error)
@@ -58,6 +60,8 @@ type snapshot struct {
 	History *lodge.History
 	// Err is why the engine gave no answer.
 	Err error
+	// BrewPrefixUnwritable is checked when chezmoi is missing.
+	BrewPrefixUnwritable bool
 }
 
 // historyPage is how many changes the window lists until the person asks
@@ -69,12 +73,17 @@ const historyPage = 50
 // changes nothing.
 func load(ctx context.Context, eng Engine, changes int) snapshot {
 	snap := snapshot{Loaded: true}
-	has, err := eng.HasSetup()
-	if err != nil {
+	has, setupErr := eng.HasSetup()
+	snap.HasSetup = has
+	if err := eng.CheckChezmoi(); err != nil {
 		snap.Err = err
+		snap.BrewPrefixUnwritable = eng.BrewPrefixUnwritable(ctx)
 		return snap
 	}
-	snap.HasSetup = has
+	if setupErr != nil {
+		snap.Err = setupErr
+		return snap
+	}
 	if !has {
 		return snap
 	}
