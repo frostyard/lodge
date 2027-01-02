@@ -3,7 +3,7 @@ module github.com/frostyard/lodge
 go 1.27.5
 
 require (
-	github.com/egoist/mygo v1.0.0-beta.15
+	github.com/egoist/mygo v1.0.0-beta.19
 	github.com/frostyard/clix v0.5.3
 	github.com/frostyard/frostui v0.13.1
 	github.com/pelletier/go-toml/v2 v2.4.3
