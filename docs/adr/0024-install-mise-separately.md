@@ -28,7 +28,10 @@ its mise tools are not installed. Lodge uses mise on `PATH` or falls back to
 
 A person who already has mise on `PATH`, including from Homebrew, can keep
 using it. A person without it installs mise separately, then retries the
-setup's tool installation.
+setup's tool installation. If the earlier cask was the only reason Homebrew
+installed mise, Homebrew may remove it as an unused dependency after you
+upgrade Lodge, and Lodge will show how to install mise if your setup needs
+it and no copy is found.
 
 ## Alternatives considered
 
@@ -38,7 +41,9 @@ setup's tool installation.
 
 ## References
 
-- Extends: [ADR-0019](0019-ask-the-installers-whether-they-hold-the-setups-tools.md).
+- Extends: [ADR-0019](0019-ask-the-installers-whether-they-hold-the-setups-tools.md)
+  for finding and reporting mise, and [ADR-0020](0020-build-the-window-on-frostui-and-run-every-call-as-a-job.md)
+  for how the window finds it.
 - Shapes: [design overview](../design/overview.md), [setup repo](../specs/setup-repo.md),
   [command](../specs/lodge-command.md), [window](../specs/lodge-window.md),
   [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium).

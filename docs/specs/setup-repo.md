@@ -1317,11 +1317,12 @@ has them (rule 50). The
   2.75.1. Observed on 2027-01-01, 1 run: `lodge status` on the owner's home,
   with the real Homebrew 7.0.25 and mise 2026.12.23, listed none of its 24
   tools as not installed.
-- `Status` does not say that an installer itself is missing: each of its
-  tools is then not installed, and every apply runs the script, which skips
-  them. mise answers for the request it follows, so a tool that mise's own
-  config asks for too counts by that request. The first question to mise in
-  a home where mise never ran creates `~/.local/state/mise/`.
+- `Status` does not say that Homebrew itself is missing: each Homebrew tool
+  in the setup is then not installed, and every apply runs the script, which
+  skips them.
+- mise answers for the request it follows, so a tool that mise's own config
+  asks for too counts by that request. The first question to mise in a home
+  where mise never ran creates `~/.local/state/mise/`.
 
 - Lodge's own lines know the catalog and the setup. They do not stop a
   tool outside both, a cask, a formula named with another tap, a mise tool

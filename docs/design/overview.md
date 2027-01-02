@@ -1056,9 +1056,8 @@ above).
   real home. The tests use stand-ins.
 - `lodge apply` after a real `brew uninstall` or `mise uninstall` of a
   tool of the setup: the tests use stand-ins that remember what they
-  installed. A `lodge` process without Homebrew or mise on its `PATH`,
-  such as a window started from the desktop: each of that installer's
-  tools then counts as not installed.
+  installed. When Lodge cannot find Homebrew or mise, each tool that the
+  setup takes from the missing installer counts as not installed.
 - The name that `brew list --full-name` prints for a formula from a tap:
   the owner's machine has none.
 - OpenSSH's own check of `~/.ssh/config`: rule 30 rests on its documented

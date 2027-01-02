@@ -1,6 +1,6 @@
 # 0019 — Ask the installers whether they hold the setup's tools, and install a lost tool with apply
 
-- **Status:** Accepted
+- **Status:** Accepted; the lookup and reporting of missing mise are superseded by [ADR-0024](0024-install-mise-separately.md)
 - **Date:** 2027-01-01
 
 ## Context

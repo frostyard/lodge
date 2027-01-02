@@ -511,14 +511,15 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     - `status` prints "These tools of your setup are not installed on this
       computer:", then each tool on a line with its installer, as
       `bat (Homebrew)`, and with the version for a tool from mise, as
-      `node lts (mise)`. Then "`lodge apply` installs it." or "installs
-      them.". If mise is missing and the setup needs it, the section gives
-      installation advice before asking the person to run `lodge apply`.
-      It does not print that the computer matches, and the status
-      document has the tools in `not_installed` and `clean` as `false`. The
-      exit status stays 0.
+      `node lts (mise)`. If mise is missing and the setup needs it, the
+      section gives installation advice followed by "Then run `lodge apply`."
+      Otherwise it prints "`lodge apply` installs it." or "installs them.".
+      It does not print that the computer matches, and the status document
+      has the tools in `not_installed` and `clean` as `false`. The exit
+      status stays 0.
     - `apply --dry-run` says that the install script would run.
-    - `apply` runs the script and prints that the computer is in line.
+    - `apply` runs the script. If the tools are installed and there are no
+      other differences left, it prints that the computer is in line.
     - When a tool is still not installed afterwards, `apply` and every
       other command that applies print "Still not installed:" with the
       tools, say that the script's output has the reason and that
@@ -571,9 +572,9 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 - `install` does not say when the other installer holds the tool already.
   `status` lists the second copy afterwards.
 - `add` and `status` print what removes a second copy; they do not run it.
-- `status` does not say that Homebrew or mise itself is missing from the
-  `PATH`: it lists each of that installer's tools as not installed, and
-  `apply` prints what the install script says about it.
+- `status` does not say that Homebrew itself is missing from the `PATH`:
+  it lists each Homebrew tool in the setup as not installed, and `apply`
+  prints what the install script says about it.
 - A tool outside the catalog comes without a description and without
   settings. `install` does not take casks, formula names written with a tap
   (such as `owner/tap/name`), or mise backend names.
