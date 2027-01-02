@@ -1442,6 +1442,15 @@ has them (rule 50). The
       distinguish a binding identical to Bash's default; in vi insert,
       Ctrl+X bound to `self-insert` counts as the default, even if the
       person set it explicitly, and the chords may take the prefix.
+    - With the choice on, if a personal line below Lodge's block in
+      `~/.bashrc` is the first to source `vte.sh`, VTE can stop sending
+      window titles and report exit status 0 at the prompt even after a
+      failed command. Bash's `$?` and later hooks still see the actual
+      status. Move the line above Lodge's block if the system Bash startup
+      file does not already load VTE.
+    - With the choice on and direnv in the setup, a personal
+      `eval "$(direnv hook bash)"` below Lodge's block can run the direnv
+      hook twice per prompt. Remove the personal line to use Lodge's hook.
     - `CatalogTools` gives possible chords (`KeysConditional`); `Check`
       gives the optional Lodge chords found in the person's Bash, naming
       their maps. Neither treats Snow's own keys as Lodge's shortcuts.

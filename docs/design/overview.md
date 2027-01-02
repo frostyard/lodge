@@ -272,6 +272,16 @@ Lodge starts Atuin, unsetting `PROMPT_COMMAND` or replacing its whole
 array before the first prompt also prevents Atuin from recording commands
 in that session.
 `lodge check` reports the Ctrl+X shortcuts it found in the person's Bash.
+
+With **Keep Bash keys** on, a personal line below Lodge's block in
+`~/.bashrc` that first loads `vte.sh` can stop VTE from sending window titles
+and make it report exit status 0 at the prompt after a failed command.
+`echo $?` still gives the actual exit status. If the system Bash startup
+file does not already load VTE, move the line above Lodge's block.
+If direnv is in the Lodge setup, a personal `eval "$(direnv hook bash)"`
+line below the block can run the hook twice per prompt. Remove that line
+and use Lodge's hook instead.
+
 See [ADR-0030](../adr/0030-offer-a-choice-to-keep-bash-keys.md) and [the setup rules](../specs/setup-repo.md#rules).
 
 **A tool's settings file.** An entry can name one file that Lodge writes to
@@ -957,9 +967,7 @@ not run: this computer had no Homebrew.
 
 On 2027-01-02 the first-prompt change was observed in Bash 5.2.37 with
 Atuin 18.30.0 and fzf 0.77.0. The real-tool key and clash tests also ran
-with direnv 2.38.2, Starship 1.28.1 and zoxide 0.11.0. The terminal-title
-and installer-name checks did not run: dev had no VTE startup script or
-Homebrew.
+with direnv 2.38.2, Starship 1.28.1 and zoxide 0.11.0.
 
 After merging main on 2027-01-02, the real-tool checks passed with those
 same shell tool versions, Homebrew 7.0.24, mise 2026.12.15 and the VTE
