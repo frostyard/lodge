@@ -4,3 +4,12 @@ package = "python"
 installer = "mise"
 language = true
 group = "languages"
+
+[guide]
+program = "python"
+summary = "Run a Python script"
+when = "You want to try a line of Python or run a script you already have."
+try = [
+  { input = "python -c 'print(2 + 2)'", does = "Print the answer using Python." },
+  { input = "python script.py", does = "Run the Python in script.py." },
+]

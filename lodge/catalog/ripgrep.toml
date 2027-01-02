@@ -4,3 +4,12 @@ package = "ripgrep"
 installer = "brew"
 group = "files"
 starter = true
+
+[guide]
+program = "rg"
+summary = "Search the text of files"
+when = "You remember a word in a file but not which file it was."
+try = [
+  { input = "rg word", does = "Find lines containing “word” in this folder and folders below." },
+  { input = "rg -i word", does = "Find it without caring about upper or lower case." },
+]

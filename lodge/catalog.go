@@ -48,8 +48,9 @@ const languagesGroup = "languages"
 // catalog/<name>.gitconfig when it brings Git settings, and a file in
 // catalog/settings when it brings a settings file.
 type Tool struct {
-	Name  string `toml:"name"`
-	About string `toml:"about"`
+	Name  string    `toml:"name"`
+	About string    `toml:"about"`
+	Guide ToolGuide `toml:"guide"`
 	// Package is the name the installer knows the tool by.
 	Package string `toml:"package"`
 	// Installer is Brew or Mise: who installs the tool unless the person
@@ -277,5 +278,5 @@ func (t Tool) check(file string) error {
 			return fmt.Errorf("the key %s is there twice", key)
 		}
 	}
-	return nil
+	return t.Guide.check()
 }

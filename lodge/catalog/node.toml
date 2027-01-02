@@ -5,3 +5,12 @@ installer = "mise"
 language = true
 version = "lts"
 group = "languages"
+
+[guide]
+program = "node"
+summary = "Run JavaScript outside a browser"
+when = "You want to try a little JavaScript or run a script you already have."
+try = [
+  { input = "node -p '2 + 2'", does = "Print the answer to a JavaScript expression." },
+  { input = "node app.js", does = "Run the JavaScript in app.js." },
+]

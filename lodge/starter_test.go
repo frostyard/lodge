@@ -63,7 +63,7 @@ func TestTheCatalogsGroupsAndStarterAreTheOnesTheDocsState(t *testing.T) {
 func TestReadCatalogReadsAnEntrysSettingsFile(t *testing.T) {
 	const settings = "# Lodge wrote this file.\n--paging=auto\n"
 	fsys := fstest.MapFS{
-		"catalog/bat.toml":          {Data: []byte("name = \"bat\"\nabout = \"Show a file\"\npackage = \"bat\"\ninstaller = \"brew\"\ngroup = \"files\"\norder = 5\nsettings = \"bat.conf\"\n")},
+		"catalog/bat.toml":          {Data: []byte("name = \"bat\"\nabout = \"Show a file\"\npackage = \"bat\"\ninstaller = \"brew\"\ngroup = \"files\"\norder = 5\nsettings = \"bat.conf\"\n" + exampleGuide)},
 		"catalog/bat.bash":          {Data: []byte("export BAT_CONFIG_PATH=\"$HOME/.config/lodge/bat.conf\"\n")},
 		"catalog/settings/bat.conf": {Data: []byte(settings)},
 	}

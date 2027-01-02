@@ -3,3 +3,12 @@ about = "List the disks and their free space"
 package = "dysk"
 installer = "brew"
 group = "system"
+
+[guide]
+program = "dysk"
+summary = "See how much space is left on your disks"
+when = "You need to know which disk is filling up."
+try = [
+  { input = "dysk", does = "List the disks and how much space is free." },
+  { input = "dysk -a", does = "Include system and temporary mounts." },
+]

@@ -4,3 +4,12 @@ package = "fd"
 installer = "brew"
 group = "files"
 starter = true
+
+[guide]
+program = "fd"
+summary = "Find files by name"
+when = "You know part of a file name but not which folder holds it."
+try = [
+  { input = "fd notes", does = "Find names containing “notes” here and in folders below." },
+  { input = "fd -e txt", does = "Find files with names ending in .txt." },
+]

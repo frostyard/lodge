@@ -3,3 +3,12 @@ about = "Run a project's commands from a justfile"
 package = "just"
 installer = "brew"
 group = "system"
+
+[guide]
+program = "just"
+summary = "Run a project’s saved commands"
+when = "A project has a justfile with shortcuts for common jobs."
+try = [
+  { input = "just --list", does = "See which jobs the project offers." },
+  { input = "just --show test", does = "Read what the job called “test” does, if there is one." },
+]

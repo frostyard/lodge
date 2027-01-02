@@ -97,6 +97,7 @@ is the settings file of the entry that names it.
 | --- | --- | --- | --- |
 | `name` | string | yes | The file's name; lower-case letters, digits and `._+-` |
 | `about` | string | yes | Not empty |
+| `[guide]` | table | yes | One executable name (`program`), a one-line `summary` and `when`, and two to five `try` entries with an `input` and `does`. |
 | `package` | string | yes | The name the installer knows. With `installer = "brew"` it is the entry's name, which is the formula's own name (rule 56) |
 | `installer` | string | yes | `"brew"` or `"mise"` |
 | `language` | boolean | no | `true` only with `installer = "mise"` |
@@ -179,7 +180,7 @@ The two entries in the person's files are:
 | `DryRun` | `false` | Makes every call check and report instead of change (rule 18) |
 | `SkipSecretScan` | `false` | Skips the content scan in `AddFile`, `Save`, `Setup` and `Sync` (rules 29 and 41) |
 
-Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
+Every call below except `HasSetup`, `Entry`, `KeyName` and `Guide` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
 `RemoveFile`, `SetGit`, `Save`, `Undo`, `UndoAt`, `Apply` and `Sync` then take the lock, unless
 the call is a dry run. `AddBashAdditions` takes an existing setup lock, without
@@ -207,6 +208,7 @@ package: they read the catalog only.
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `StatusForReplace()` | Like `Status`, with the file states needed to confirm replacing `Missing`, `Edited` and `Existing` (see the [window spec](lodge-window.md#rules)). | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
+| `Guide(name)` | Reads the setup’s guide without running a program (rule 76) | none |
 | `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists the keys that the catalog states for those tools (rule 49). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
@@ -560,7 +562,7 @@ has them (rule 50). The
     `TestADryRunOfAFileChangeChangesNothing`,
     `TestADryRunOfRemoveListsTheSettingsFileThatGoesAway`).
 19. **A chezmoi setting that makes chezmoi and Lodge disagree stops every
-    call**, before the lock and before any write, with a `*ConfigError`:
+    call that uses chezmoi**, before the lock and before any write, with a `*ConfigError`:
     `git.autoAdd`, `git.autoCommit` or `git.autoPush` on, a `mode` other
     than `file`, a `destDir` other than the home directory, and a
     `sourceDir` other than Lodge's source directory. The last also covers a
@@ -629,11 +631,11 @@ has them (rule 50). The
     (`TestInstallRefusesAToolThatNoInstallerHas`).
 25. **The catalog orders the shell lines.** `shell.bash` loads mise first,
     then each tool's lines by its entry's `order`. Atuin's lines come after
-    fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's, and zoxide's come last
+    fzf's, so Atuin wins when both bind Ctrl+R, and zoxide's come last
     of the tools'. Lodge's own lines come after them (rule 63)
     (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
     `TestReadCatalogRejectsABadEntry`).
-26. **Lodge says which program is missing.** A call on a computer without
+26. **Lodge says which program is missing.** A call that uses chezmoi on a computer without
     chezmoi or Git returns a `*MissingProgramError` before it runs
     anything. Lodge looks programs up on the `PATH` of `Options.Env`, not
     on its own process's (`TestLodgeSaysWhichProgramIsMissing`), and
@@ -1335,7 +1337,7 @@ has them (rule 50). The
       change: the lock, a file in the way, a commit that Git does not
       make.
     - Without a setup it returns `ErrNoSetup`, and a chezmoi setting that
-      does not fit stops it as it stops every call (rule 19).
+      does not fit stops it (rule 19).
 
     (`TestHistoryListsTheChangesNewestFirst`,
     `TestHistorySaysWhyUndoWouldRefuse`, `TestHistoryNeedsASetup`,
@@ -1424,6 +1426,16 @@ has them (rule 50). The
     `TestBashAdditionsChecksTheSourceNameForAnExistingDirectory`,
     `TestBashAdditionsRefuseChangedStartupFileOrSlots`,
     `TestADryRunChangesNothing`).
+
+76. **Give first examples for the tools of this setup**
+    ([ADR-0029](../adr/0029-guide-from-the-setup.md),
+    [design](../design/overview.md#the-catalog)). `Guide` reads `.lodge.toml`
+    and looks for the catalog tool’s executable on the path. Its argument
+    matches a setup name first, then a chosen catalog tool’s executable
+    name. It does not run chezmoi, a shell, an installer or a tool, or write
+    to the setup. The guide adds no startup lines
+    (`TestReadCatalogRejectsABadEntry`, `TestGuideReadsOnlyTheChosenTools`,
+    `TestGuideDoesNotInitializeReadlineAtStartup`).
 
 ## Not covered yet
 

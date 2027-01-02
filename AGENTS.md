@@ -7,9 +7,9 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** The engine and 13 commands work (`lodge setup`,
+**State:** The engine and 14 commands work (`lodge setup`,
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
-`undo`, `history`, `apply`, `sync`), for
+`undo`, `history`, `apply`, `sync`, `guide`), for
 the 29 tools of the catalog, other formulae from Homebrew core and tools
 from the mise registry.
 The window (`lodge-window`) has its shell and the pages Home (start or
@@ -190,9 +190,9 @@ design doc as intent.
   the handlers work on the real home.
 - **chezmoi applies the setup; Git tracks it.**
   `Client.cz` gives chezmoi the source, the destination, `--no-tty` and an
-  empty standard input, so a question is an error and not a hang. Every call
-  reads chezmoi's configuration first and stops on a setting that does not
-  fit (`Client.checkConfig`,
+  empty standard input, so a question is an error and not a hang. Every
+  call that uses chezmoi reads its configuration first and stops on a
+  setting that does not fit (`Client.checkConfig`,
   [ADR-0008](docs/adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
   `Client.begin` takes the lock and checks existing setups before a
   change. `Setup` has its own checks for starting or bringing a setup.
@@ -313,8 +313,8 @@ design doc as intent.
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
   into `lodgeOwned`, into the ignored-path exemption and into the spec's
   path table. A catalog entry is
-  `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines and
-  `<name>.gitconfig` for Git settings;
+  `lodge/catalog/<name>.toml`, with a `[guide]` for its first examples,
+  `<name>.bash` for shell lines and `<name>.gitconfig` for Git settings;
   `TestEveryCatalogEntryIsValid` loads every entry. An entry with shell
   lines has an `order` that no other entry has: it decides who gets a key
   that two tools bind. It states the keys that its lines bind in `keys`.
@@ -425,6 +425,12 @@ design doc as intent.
   such as `rg` or `delta`. The tests' tools outside the catalog are `sk`
   (alias `skim`), `htop` and `deno` (`internal/testhome`): a name that
   joins the catalog can no longer stand for one.
+- **`Guide` reads choices and looks for executables without running a
+  program.** It never uses `Status`, `Check` or installer lookups. It
+  adds nothing to shell startup and gives no advice that depends on the
+  calling shell's keys or functions
+  ([ADR-0029](docs/adr/0029-guide-from-the-setup.md)). A tool's command name
+  from `[guide].program` is accepted, after an exact setup name.
 - **Only `Check` starts a shell, and only when asked** (ADR-0013). It runs
   the person's startup files, so no other call may start one, and a dry run
   starts none. A shell gets no terminal, a session of its own and
