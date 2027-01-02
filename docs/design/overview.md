@@ -783,8 +783,7 @@ get the command and window. Here is how a release is made
   amd64 and arm64. It holds the program, a desktop entry and an icon, and
   not the command. It depends on GTK 4, Pango with cairo and Git. The
   release attaches it to the GitHub release. After attestation, the
-  workflow asks `frostyard/apt-publisher` to publish it. The publisher
-  needs Lodge's producer row before it can accept the request.
+  workflow asks `frostyard/apt-publisher` to publish it.
 
 Still to come: the rolling `dev` prerelease of core ADR-0012 and release
 notes from `changelog.d/`.
