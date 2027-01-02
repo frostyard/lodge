@@ -12,8 +12,6 @@ program = "fzf"
 summary = "Find files as you type"
 when = "You want to pick a file or narrow a list by typing a few letters."
 try = [
-  { input = "Ctrl+T", does = "Pick a file and put its name on your command line.", needs = "fzf-files" },
-  { input = "Ctrl+R", does = "Pick a past command and put it on your command line.", needs = "fzf-history" },
   { input = "fzf", does = "Open a picker in this folder." },
   { input = "printf '%s\\n' apple pear | fzf", does = "Try the picker with just two words." },
 ]

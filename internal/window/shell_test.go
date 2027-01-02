@@ -75,7 +75,7 @@ func TestShellAndGitShowsWhatTheSetupSaysAboutGit(t *testing.T) {
 	if name, email := p.m.forms.gitName.Peek(), p.m.forms.gitEmail.Peek(); name != "Your Name" || email != "you@example.com" {
 		t.Errorf("the fields hold %q and %q, want the setup's name and email", name, email)
 	}
-	hasAll(t, tt, "You, in Git", "Short Git commands", "Git defaults", "Keys in Bash", "Alt+H")
+	hasAll(t, tt, "You, in Git", "Short Git commands", "Git defaults", "Keys that your tools bind")
 	if !isOn(tt, "Short Git commands") || !isOn(tt, "Git defaults") {
 		t.Error("a starter setup has both sets on, and a switch is off")
 	}
@@ -219,10 +219,9 @@ func TestTheShellIsCheckedOnlyOnRequest(t *testing.T) {
 	p.setup("atuin", "fzf", "starship")
 	p.write(".bashrc", p.read(".bashrc")+"\nalias ll='ls -l'\n")
 	check := p.canned(&lodge.ShellReport{
-		Tools:        []string{"atuin", "fzf", "starship", lodge.OwnLines},
-		Keys:         []lodge.BoundKey{{Key: "Ctrl+R", Tool: "fzf", Also: []string{"atuin"}}, {Key: "Ctrl+T", Tool: "fzf"}},
-		GuideKeymaps: []string{"emacs"},
-		Compared:     true,
+		Tools:    []string{"atuin", "fzf", "starship", lodge.OwnLines},
+		Keys:     []lodge.BoundKey{{Key: "Ctrl+R", Tool: "fzf", Also: []string{"atuin"}}, {Key: "Ctrl+T", Tool: "fzf"}},
+		Compared: true,
 		Clashes: []lodge.Clash{
 			{Tool: "fzf", Kind: lodge.KindKey, Name: `\C-r`, Key: "Ctrl+R", Keymap: "emacs", YoursKind: lodge.KindKey, Yours: "readline reverse-search-history"},
 			{Tool: lodge.OwnLines, Kind: lodge.KindFunction, Name: "brew", YoursKind: lodge.KindAlias, Yours: "brew --verbose"},
@@ -248,13 +247,12 @@ func TestTheShellIsCheckedOnlyOnRequest(t *testing.T) {
 	}
 	hasAll(t, tt,
 		"fzf (atuin binds it too, and fzf loads later); your shell has it another way",
-		"Open the terminal guide (emacs)",
 		"Your shell does not have these as the tool set them up",
 		"Bash's reverse-search-history, not fzf's binding",
 		"your alias, not Lodge's function",
 		"starship_precmd (PROMPT_COMMAND)",
 		"Your shell has nothing of atuin",
-		"The lines of Lodge's own shell lines add nothing to a new shell",
+		"The lines of Lodge's own lines for brew and mise add nothing to a new shell",
 	)
 
 	// A look keeps the findings; a change of the setup takes them away.

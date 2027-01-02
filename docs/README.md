@@ -37,9 +37,7 @@ Docs are split by the question they answer:
 - [0022 — Request APT publication for the window](adr/0022-request-apt-publication-for-the-window.md)
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
-
-- [0025 — Guide from the setup and the current shell](adr/0025-guide-from-the-setup-and-the-current-shell.md)
-- [0026 — Leave vi’s Escape key to Readline](adr/0026-leave-vi-escape-to-readline.md)
+- [0025 — Guide from the setup](adr/0025-guide-from-the-setup.md)
 
 ### Org-wide decisions
 

@@ -201,11 +201,10 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
 | `rm -i`, `cp -i` and `mv -i`, if still wanted | The age key and Bitwarden setup: the repo has no encrypted files |
 | | Zsh and macOS branches, and `.planning/` |
 
-- [x] Give the command a short guide to the setup’s tools, with Alt+H in
-  Bash’s emacs mode ([design](../design/overview.md#the-catalog),
+- [x] Give the command a short guide to the setup’s tools
+  ([design](../design/overview.md#the-catalog),
   [command spec](../specs/lodge-command.md#the-guide-document),
-  [ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
-  [ADR-0026](../adr/0026-leave-vi-escape-to-readline.md)).
+  [ADR-0025](../adr/0025-guide-from-the-setup.md)).
 
 ## Phase 3 — The window (medium)
 

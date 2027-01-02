@@ -17,9 +17,7 @@ func newGuideCmd() *cobra.Command {
 		Short: "Find a first thing to try with each tool in your setup",
 		Long: `Show what each tool in your setup is for and a first thing to try.
 Name a tool or its command (for example, rg) to see a few things to try.
-In Bash’s emacs mode, Alt+H opens the guide if the key is free and Bash
-finds Lodge when its lines load. In vi mode, type lodge guide instead:
-Alt+H would take over Escape followed by h. The guide changes nothing.`,
+The guide changes nothing.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := newClient(cmd)
@@ -78,9 +76,6 @@ func writeGuide(w io.Writer, report *sdk.GuideReport) error {
 		for line := range strings.Lines(rows.String()) {
 			fmt.Fprintln(&b, strings.TrimRight(line, " \n"))
 		}
-	}
-	if report.AltH {
-		b.WriteString("\nPress Alt+H at the Bash prompt to bring this guide back.\n")
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

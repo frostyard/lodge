@@ -20,8 +20,6 @@ type ToolGuide struct {
 type GuideStep struct {
 	Input string `toml:"input" json:"input"`
 	Does  string `toml:"does" json:"does"`
-	// Needs names an observation from the Bash that invoked the guide.
-	Needs string `toml:"needs" json:"-"`
 }
 
 func (g ToolGuide) check() error {
@@ -32,21 +30,13 @@ func (g ToolGuide) check() error {
 	if len(g.Try) > 5 {
 		return errors.New("guide has more than five things to try")
 	}
-	plain := 0
+	if len(g.Try) < 2 {
+		return errors.New("guide needs at least two things to try")
+	}
 	for _, step := range g.Try {
 		if !line(step.Input) || !line(step.Does) {
 			return errors.New("each guide step needs one thing to try and what it does")
 		}
-		switch step.Needs {
-		case "":
-			plain++
-		case "fzf-files", "fzf-history", "atuin-history", "atuin-session", "zoxide-z", "zoxide-zi":
-		default:
-			return fmt.Errorf("unknown guide observation %q", step.Needs)
-		}
-	}
-	if plain < 2 {
-		return errors.New("guide needs at least two things to try without shell integration")
 	}
 	return nil
 }
@@ -56,7 +46,6 @@ func (g ToolGuide) check() error {
 type GuideReport struct {
 	Tools  []GuideTool `json:"tools"`
 	Detail bool        `json:"detail"`
-	AltH   bool        `json:"alt_h"`
 	DryRun bool        `json:"dry_run"`
 }
 
@@ -83,16 +72,7 @@ func (c *Client) Guide(name string) (*GuideReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	var facts []string
-	for _, kv := range c.env {
-		if value, ok := strings.CutPrefix(kv, "LODGE_GUIDE_BASH="); ok {
-			facts = strings.Fields(value)
-		}
-	}
-	report := &GuideReport{
-		Tools: []GuideTool{}, Detail: name != "", DryRun: c.dryRun,
-		AltH: slices.Contains(facts, "guide-key"),
-	}
+	report := &GuideReport{Tools: []GuideTool{}, Detail: name != "", DryRun: c.dryRun}
 	if name != "" && !slices.Contains(choices.Tools, name) {
 		if i := slices.IndexFunc(choices.Tools, func(chosen string) bool {
 			tool, ok := cat[chosen]
@@ -116,14 +96,9 @@ func (c *Client) Guide(name string) (*GuideReport, error) {
 			} else {
 				if report.Detail {
 					row.When = g.When
-				}
-				for _, step := range g.Try {
-					if step.Needs == "" || slices.Contains(facts, step.Needs) {
-						row.Try = append(row.Try, step)
-						if !report.Detail {
-							break
-						}
-					}
+					row.Try = g.Try
+				} else {
+					row.Try = g.Try[:1]
 				}
 			}
 		}

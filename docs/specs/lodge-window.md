@@ -185,16 +185,11 @@ Shell and Git's controls, and the call that each makes:
 | Git defaults | `SetGit` with `Defaults` |
 | Check your shell | `Check`, as a job that can be stopped |
 
-The tools’ keys come from the catalog until a check has run: a key that two tools
+The keys come from the catalog until a check has run: a key that two tools
 bind then names both. After a check they are `ShellReport.Keys`, which
 names the tool that loads later. The page shows a check's findings until
 the setup changes: `Clashes`, `LostHooks`, `Dropped`, `Inactive`,
-`NotLoaded`. The keys card shows Alt+H for the terminal guide in Bash’s
-emacs mode, and reports `GuideKeymaps` after a check. A personal Alt+H is
-not a clash. There is no guide page
-([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
-[ADR-0026](../adr/0026-leave-vi-escape-to-readline.md),
-[design](../design/overview.md#the-catalog)).
+`NotLoaded`.
 
 Your files' controls, and the call that each makes:
 

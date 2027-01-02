@@ -140,7 +140,7 @@ use chezmoi while it has one of six settings that make chezmoi and Lodge disagre
 and a `sourceDir` or `destDir` of its own
 ([ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
 
-The Bash integration passes live guide observations to `lodge guide`. The build sets
+Lodge reads no environment variable of its own. The build sets
 `main.version`, `main.commit`, `main.date` and `main.builtBy` with `-ldflags`
 (see the `Makefile`).
 
@@ -244,13 +244,10 @@ starts with the tools it is given. The window offers the same set: its
 switch for the starter tools starts on.
 
 **The guide.** `lodge guide` reads the setup’s choices and offers a first
-thing to try with each catalog tool available on the path. The running
-Bash supplies key and shell-function observations; without them Lodge
-leaves those hints out. Ask for a tool by its setup name or command, such
-as `lodge guide rg`. Alt+H opens the guide in Bash’s emacs mode when the
-key is free and Lodge is on the path when its lines load. Vi keeps Escape
-then `h` for editing. See [ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
-[ADR-0026](../adr/0026-leave-vi-escape-to-readline.md), the
+thing to try with each catalog tool available on the path. Ask for a tool
+by its setup name or command, such as `lodge guide rg`. The command does
+not see the calling shell’s keys or functions, so its examples do not
+use them. See [ADR-0025](../adr/0025-guide-from-the-setup.md), the
 [command spec](../specs/lodge-command.md#the-guide-document) and
 [Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium).
 
@@ -339,7 +336,7 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
 | `lodge add <tool or file>` | Keep something that is already here |
 | `lodge save` | Save edits made to the person's own files |
-| `lodge check` | Compare the person's shell with what the setup's tools set up, and list their keys and whether Lodge bound Alt+H |
+| `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
 | `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
 | `lodge undo` | Reverse the newest change if Lodge can undo it |
 | `lodge history` | List the changes of the setup, the newest first, and say whether `lodge undo` reverses the newest |
@@ -1028,7 +1025,6 @@ Observed on 2027-01-02 on Debian trixie x86-64, in throwaway homes:
 | The catalog's installer names, key bindings, clash and terminal checks passed | `go test -count=1 -run 'TestCatalogTools\|TestTerminal' ./lodge/` with `LODGE_TEST_REAL_TOOLS=require`, Homebrew at `4c23a85`, mise 2026.12.15, Go 1.27.5 without shims, Bash 5.2.37, the `libvte-2.91-common` 0.84.3-2 startup script, Atuin 18.30.0, direnv 2.38.2, fzf 0.77.0, Starship 1.28.1 and zoxide 0.11.0 |
 | `brew bundle` installed `xh`, `sd` and `micro`; `lodge status` then said the computer matched. Their binaries reported 0.26.4, 1.0.0 and 2.0.15, respectively | `lodge setup --tools xh,sd,micro` with Homebrew at `4c23a85` in a temporary prefix and chezmoi 2.75.1; no install on arm64 or macOS |
 | The three Tools switches added their tools and the window's shell check found no clash | The built window under Xvfb with a stand-in for Homebrew |
-| Alt+H kept the edited line and cursor in emacs mode, and Escape followed by `h` still moved left in vi mode. The Shell and Git page reported the emacs binding, or none when Bash loaded Lodge in vi mode. The catalog key and clash tests passed | Real Bash 5.2.37 on a pseudo-terminal and clicks in the built window under Xvfb. Go 1.27.5; Atuin 18.30.0, direnv 2.38.2, fzf 0.77.0, Starship 1.28.1 and zoxide 0.11.0. This run did not check Homebrew formula names or the VTE startup script. |
 
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on

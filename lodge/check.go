@@ -33,14 +33,11 @@ type ShellReport struct {
 	// Tools are the parts of Lodge's shell lines, in the order they load:
 	// "mise" when mise installs a tool of the setup, then each tool that
 	// has shell lines, then OwnLines, Lodge's own lines for `brew` and
-	// `mise` and the guide.
+	// `mise`.
 	Tools []string
 	// Keys are the keys that the catalog says those tools bind. Check
 	// reads them from the catalog, not from a shell.
 	Keys []BoundKey
-	// GuideKeymaps contains "emacs" if the compared startup shell had
-	// Lodge’s Alt+H command in that keymap. Otherwise it is empty.
-	GuideKeymaps []string
 	// NotLoaded is true when ~/.bashrc does not hold the line that loads
 	// Lodge's lines. Check then starts no shell.
 	NotLoaded bool
@@ -241,19 +238,12 @@ func (c *Client) Check(ctx context.Context) (*ShellReport, error) {
 	for i, name := range names {
 		states[i] = lodges[name]
 	}
-	current := yours[snapshotYours]
-	compareShells(rep, steps, states, current)
-	if current.keys[guideKey] == guideBinding {
-		rep.GuideKeymaps = []string{"emacs"}
-	}
+	compareShells(rep, steps, states, yours[snapshotYours])
 	rep.Compared = true
 	return rep, nil
 }
 
 const (
-	guideKey     = `emacs \eh`
-	guideBinding = `command "__lodge_guide_at_prompt"`
-
 	snapshotBase  = "base"
 	snapshotYours = "yours"
 	// shellOutputLimit is how much of a shell's output Check keeps.
@@ -638,11 +628,6 @@ func compareShells(rep *ShellReport, steps []shellStep, states []*shellState, yo
 	}
 	for _, key := range slices.Sorted(maps.Keys(final.keys)) {
 		value := final.keys[key]
-		// The optional guide shortcut has its own report; a personal
-		// binding (or choosing vi mode) is not a clash.
-		if key == guideKey && value == guideBinding {
-			continue
-		}
 		had, hadIt := base.keys[key]
 		if hadIt && had == value {
 			continue

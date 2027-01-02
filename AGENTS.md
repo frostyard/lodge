@@ -402,15 +402,11 @@ design doc as intent.
   (alias `skim`), `htop` and `deno` (`internal/testhome`): a name that
   joins the catalog can no longer stand for one.
 - **`Guide` reads choices and looks for executables without running a
-  program.** It never uses `Status`, `Check` or installer lookups. Bash's
-  generated `guide.bash` supplies only facts observed at invocation time;
-  without those facts the guide gives no shortcut or shell-function advice
-  ([ADR-0025](docs/adr/0025-guide-from-the-setup-and-the-current-shell.md)).
-  A tool's command name from `[guide].program` is also accepted, after an
-  exact setup name. Only a Bash in emacs mode binds the guide's Alt+H:
-  vi uses the same bytes for Escape then `h`. `Check` reports the guide
-  binding separately, not as a clash with a personal key
-  ([ADR-0026](docs/adr/0026-leave-vi-escape-to-readline.md)).
+  program.** It never uses `Status`, `Check` or installer lookups. It
+  adds nothing to shell startup and gives no advice that depends on the
+  calling shell's keys or functions
+  ([ADR-0025](docs/adr/0025-guide-from-the-setup.md)). A tool's command name
+  from `[guide].program` is accepted, after an exact setup name.
 - **Only `Check` starts a shell, and only when asked** (ADR-0013). It runs
   the person's startup files, so no other call may start one, and a dry run
   starts none. A shell gets no terminal, a session of its own and
@@ -422,8 +418,7 @@ design doc as intent.
   file and the limit with `SetShellForTest`, so it does not read
   `/etc/bash.bashrc` of the computer it runs on.
 - **`shell.bash` ends with Lodge's own lines, in every setup** (ADR-0016).
-  They start with `lodge/files/guide.bash`, then `lodge/files/installers.bash`
-  with the marks `@BREW@`, `@MISE@`
+  They are `lodge/files/installers.bash`, with the marks `@BREW@`, `@MISE@`
   and `@SETUP@` filled by `installerStep` in `lodge/render.go`, and their
   part has the name `OwnLines` (`lodge`) in `Check`. They come last, so
   that they wrap the function of `mise activate`; a part that must load

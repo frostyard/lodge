@@ -31,7 +31,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `lodge history` | `History` | Lists the changes of the setup, the newest first, and says whether `lodge undo` reverses the newest. Changes nothing (rule 20). |
 | `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
-| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind and reports Lodge’s Alt+H. Changes nothing (rule 15). |
+| `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
 
 ### Flags
 
@@ -145,9 +145,8 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `dry_run` | boolean | `true` when the run was a dry run |
 | `compared` | boolean | `true` when Lodge started the two shells and compared them: not in a dry run, and not with `not_loaded` |
 | `clean` | boolean | `true` when `not_loaded` is `false` and `inactive`, `dropped`, `clashes` and `lost_hooks` are empty. Read it with `compared` |
-| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for the guide and the installer guard (rules 18 and 21). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
+| `tools` | array of strings | The parts of Lodge's shell lines in the order they load: `mise`, then each tool with shell lines, then `lodge`, Lodge's own lines for `brew` and `mise` (rule 18). `inactive`, `dropped`, and `tool` in `clashes` and `lost_hooks`, name a part the same way |
 | `keys` | array of objects | Each key that the catalog states for those tools: `key`, the `tool` that has it, and `also`, the other tools of the setup that bind it |
-| `guide_keymaps` | array of strings | `["emacs"]` if the compared Bash had Lodge’s Alt+H command in the emacs keymap, or `[]` otherwise |
 | `not_loaded` | boolean | `true` when `~/.bashrc` does not hold Lodge's line |
 | `inactive` | array of strings | The tools whose lines add nothing to a new shell |
 | `dropped` | array of strings | The tools of which the person's shell has nothing |
@@ -162,7 +161,6 @@ The `apply --json` result has no field for inactive startup entries. Use
 | --- | --- | --- |
 | `dry_run` | boolean | `true` with `--dry-run`; the guide reads only either way |
 | `detail` | boolean | `true` when one tool was named |
-| `alt_h` | boolean | Whether the calling Bash reported that Lodge has Alt+H in its editing mode |
 | `tools` | array of objects | In setup order, or a single row when one tool was named. Empty when the setup has no tools |
 
 Each row has `name`. A catalog tool has `summary` and, when its executable
@@ -427,10 +425,7 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       default.
     - The text lists the keys that the setup's tools bind, says which tool
       has a key that two of them bind, and marks a key that the person's
-      shell has another way. It reports whether the compared Bash has
-      Lodge’s Alt+H in the emacs keymap. A personal Alt+H is not a clash
-      ([ADR-0026](../adr/0026-leave-vi-escape-to-readline.md),
-      `TestGuideShortcutWithoutEditingOrWithAPersonalKey`).
+      shell has another way.
     - A difference is not a failure: the exit status is 0.
     - `--dry-run` starts no shell, and says so.
     - For a `~/.bashrc` without Lodge's line, the text shows the line to
@@ -517,7 +512,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       tool, also one outside the catalog, and `lodge remove` change what
       the next terminal stops.
     - The text of `check` names the part as Lodge's: "Lodge's function",
-      "where Lodge set up a function", and "Lodge's own shell lines" in the sentences about a part of which the shell has
+      "where Lodge set up a function", and "Lodge's own lines for `brew`
+      and `mise`" in the sentences about a part of which the shell has
       nothing or whose lines add nothing. The sentence that names the
       tools with shell lines leaves the part out.
     - A report that found nothing says that the shell has Lodge's `brew`
@@ -567,17 +563,15 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     in `cmd/lodge`, `TestHistoryDocumentHasTheContractsKeys`).
 
 21. **`guide` describes the setup’s tools without running them**
-    ([ADR-0025](../adr/0025-guide-from-the-setup-and-the-current-shell.md),
+    ([ADR-0025](../adr/0025-guide-from-the-setup.md),
     [design](../design/overview.md#the-catalog)). Name a chosen tool as it
     appears in the setup or by its catalog guide’s executable name, such
     as `rg` for `ripgrep`. An exact setup name wins. Without a name the
     guide lists all chosen tools. A known tool that cannot be found on the
     path gets no example.
-    A shell-specific example needs an observation from the calling Bash,
-    not the catalog's normal order of bindings. The guide mentions Alt+H
-    only when it sees Lodge’s binding. The guide does not start a shell or
-    ask an installer (`TestGuideReadsOnlyTheChosenTools`,
-    `TestGuideUsesTheCurrentBashAndKeepsAPersonalKey`).
+    The guide does not give examples that depend on the caller's shell
+    keys or functions. It does not start a shell or ask an installer
+    (`TestGuideReadsOnlyTheChosenTools`).
 
 ## Not covered yet
 
