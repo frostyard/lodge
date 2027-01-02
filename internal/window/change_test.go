@@ -329,8 +329,10 @@ func TestStartingASetupFromTheWindow(t *testing.T) {
 	tt := p.window()
 	hasAll(t, tt, "There is no setup here yet", "Start a new setup", "Bring your setup here",
 		"When you start a new setup, Lodge stops without changing anything if ~/.bashrc or ~/.gitconfig is a link.",
-		"removes the line in ~/.bashrc that loads Snow's terminal tools", "A tool switched on only in Snow Manager no longer gets set up when Bash starts.", "The backup still has the line.")
-	hasNone(t, tt, "Everything else in those files stays yours.")
+		"Lodge backs up these files before changing them.",
+		"If ~/.bashrc has the line that loads Snow's terminal tools, Lodge removes it and keeps the line in the backup.",
+		"That means tools you turned on only in Snow Manager won't load when Bash starts.")
+	hasNone(t, tt, "byte order mark", "Everything else in those files stays yours.")
 	click(t, tt, "Start a setup")
 	p.done(tt)
 	hasAll(t, tt, "Started your setup in ~/.local/share/chezmoi.", "This computer matches your setup")
