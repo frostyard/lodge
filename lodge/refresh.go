@@ -65,6 +65,10 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 	if err := c.checkGenerated(choices, cat); err != nil {
 		return err
 	}
+	paths := generatedPaths(choices, cat)
+	if err := c.checkIgnoredWrites(ctx, paths...); err != nil {
+		return err
+	}
 	stale, err := c.stale(choices, cat)
 	if err != nil || len(stale) == 0 {
 		return err
@@ -92,7 +96,7 @@ func (c *Client) refresh(ctx context.Context, cat catalog, replace bool, res *Re
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return err
 	}
-	commit, err := c.commit(ctx, refreshSubject, changeRefresh)
+	commit, err := c.commit(ctx, refreshSubject, changeRefresh, paths...)
 	if errors.Is(err, ErrNoChange) {
 		// A refresh need not result in a commit.
 		return nil

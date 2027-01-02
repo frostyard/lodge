@@ -211,12 +211,17 @@ func (c *Client) command(ctx context.Context, program string, args ...string) (*
 // returns its standard output. Standard input is empty, so a program that
 // asks a question fails instead of waiting.
 func (c *Client) run(ctx context.Context, dir string, extraEnv []string, program string, args ...string) (string, error) {
+	return c.runInput(ctx, dir, extraEnv, nil, program, args...)
+}
+
+func (c *Client) runInput(ctx context.Context, dir string, extraEnv []string, input io.Reader, program string, args ...string) (string, error) {
 	cmd, err := c.command(ctx, program, args...)
 	if err != nil {
 		return "", err
 	}
 	cmd.Dir = dir
 	cmd.Env = append(slices.Clone(c.env), extraEnv...)
+	cmd.Stdin = input
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -327,10 +332,20 @@ func (c *Client) uncommitted(ctx context.Context) ([]string, error) {
 
 // commit stages every change in the source directory and commits it with
 // the subject and a "Lodge-Change" trailer. It returns the new commit, or
-// ErrNoChange when there is nothing to commit.
-func (c *Client) commit(ctx context.Context, subject, change string) (string, error) {
+// ErrNoChange when there is nothing to commit. Required source copies
+// must be in the index, not just on disk.
+func (c *Client) commit(ctx context.Context, subject, change string, required ...string) (string, error) {
+	if err := c.checkIgnoredWrites(ctx, required...); err != nil {
+		return "", err
+	}
 	if _, err := c.gitSource(ctx, nil, "add", "-A"); err != nil {
 		return "", err
+	}
+	if len(required) != 0 {
+		args := append([]string{"--literal-pathspecs", "ls-files", "--error-unmatch", "--"}, required...)
+		if _, err := c.gitSource(ctx, nil, args...); err != nil {
+			return "", fmt.Errorf("Git did not stage all the expected source paths: %w", err)
+		}
 	}
 	changed, err := c.uncommitted(ctx)
 	if err != nil {

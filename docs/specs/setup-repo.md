@@ -1304,11 +1304,25 @@ has them (rule 50). The
     (`TestApplyLeavesAnIgnoredBackupInTheRepo`,
     `TestSyncLeavesAnIgnoredFileInTheRepo`,
     `TestUndoLeavesAnIgnoredFileInTheRepo`,
-    `TestGeneratedFilesThatGitIgnoresDoNotBlockChanges`,
+    `TestTrackedGeneratedFilesThatMatchIgnoreRulesDoNotBlockChanges`,
     `TestSyncReplacesAnIgnoredGeneratedFile`,
     `TestChoiceChangesAndSetupLeaveAnIgnoredBackupInTheRepo`,
     `TestAddLeavesAnIgnoredRemoveEntryInTheRepo`,
     `TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo`).
+
+    Separately, `AddFile`, `Save` and `Setup` stop if Git would omit a
+    required source file from a commit. This also applies to a new source
+    name for a saved file, and to generated files that `Setup` would
+    restore after cloning. A change to choices or a refresh that would
+    write a new generated file uses the same check. A refusal names the
+    source path and asks the person to adjust their Git ignore rules. The
+    dry run gives the same refusal; Lodge does not force-add. An ignore
+    rule matching a file already tracked by Git does not stop its edits
+    from being saved (`TestKeepChecksGitIgnoreBeforeWritingTheSourceCopy`,
+    `TestSaveChecksGitIgnoreWhenTheSourceNameChanges`,
+    `TestSetupChecksGitIgnoreForTheFirstCommit`,
+    `TestSetupFromRepoChecksGitIgnoreBeforeRegenerating`,
+    `TestInstallChecksGitIgnoreForNewGeneratedFile`).
 
 74. **Find mise separately from Homebrew** ([ADR-0024](../adr/0024-install-mise-separately.md)).
     The engine and the install script look on `PATH` first, then use

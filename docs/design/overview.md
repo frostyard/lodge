@@ -439,8 +439,10 @@ and a switch in `.lodge.toml`.
    edited by hand, offer to move the edit into the person's own file.
    If a Git-ignored personal path is in the way of a setup repo write or
    removal, Lodge asks the person to move it out of the repo. The check
-   leaves out the paths of Lodge's generated files ([setup repo
-   spec](../specs/setup-repo.md#derived-artifacts), rule 73).
+   leaves out the exact paths of Lodge's generated files. Separately, if
+   Git would leave a required new source file out of a commit, Lodge names
+   it and asks the person to adjust their ignore rules ([setup repo
+   spec](../specs/setup-repo.md#rules), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
