@@ -128,7 +128,7 @@ func (m *Main) setupCards() {
 	})
 	frostui.Card().Children(func() {
 		frostui.CardHeader("What Lodge changes",
-			"When you start a new setup, Lodge stops without changing anything if ~/.bashrc or ~/.gitconfig is a link. It backs up existing files before changing them and adds its entries after any UTF-8 byte order mark. Lodge removes the line in ~/.bashrc that loads Snow's terminal tools. A tool switched on only in Snow Manager no longer gets set up when Bash starts. The backup still has the line.", nil)
+			"When you start a new setup, Lodge stops without changing anything if ~/.bashrc or ~/.gitconfig is a link. Lodge backs up these files before changing them. If ~/.bashrc has the line that loads Snow's terminal tools, Lodge removes it and keeps the line in the backup. That means tools you turned on only in Snow Manager won't load when Bash starts.", nil)
 	})
 }
 
