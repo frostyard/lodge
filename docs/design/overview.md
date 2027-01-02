@@ -440,8 +440,9 @@ and a switch in `.lodge.toml`.
    If a Git-ignored personal path is in the way of a setup repo write or
    removal, Lodge asks the person to move it out of the repo. The check
    leaves out the exact paths of Lodge's generated files. Separately, if
-   Git would leave a required new source file out of a commit, Lodge names
-   it and asks the person to adjust their ignore rules ([setup repo
+   Git would leave a source file Lodge needs to write out of a commit,
+   Lodge names it and asks the person to adjust their ignore rules. A
+   refresh checks only the source files it needs to write ([setup repo
    spec](../specs/setup-repo.md#rules), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.

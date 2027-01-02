@@ -305,7 +305,7 @@ func (c *Client) requireCleanSource(ctx context.Context) error {
 		return err
 	}
 	if len(changed) > 0 {
-		return fmt.Errorf("your setup repo has changes that are not committed: %s", strings.Join(changed, ", "))
+		return fmt.Errorf("your setup repo has changes that are not committed: %s; in %s, commit or revert tracked changes, or move untracked files out of the repo, then try again", strings.Join(changed, ", "), c.source)
 	}
 	return nil
 }

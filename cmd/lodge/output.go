@@ -559,7 +559,7 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 	section("These Lodge startup entries are inactive:", notLoaded,
 		"To turn them on, put the entries back, then run `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
-		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
+		fmt.Sprintf("In %s, commit or revert tracked changes, or move untracked files out of the repo.", source))
 	section("These paths in your setup repo differ from what Lodge generates:", st.Outdated,
 		"`lodge apply` checks these paths before writing Lodge's files again.")
 

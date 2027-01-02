@@ -255,7 +255,7 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 // relative to the home directory, and InstallScript when one of the two
 // install lists changes. It writes nothing.
 func (c *Client) wouldWrite(choices Choices, cat catalog) ([]string, error) {
-	stale, err := c.stale(choices, cat)
+	stale, err := c.stale(render(choices, cat))
 	if err != nil {
 		return nil, err
 	}
@@ -545,7 +545,7 @@ func (c *Client) Status(ctx context.Context) (*Status, error) {
 		Pending:  slices.Concat(f.pending, f.restore),
 	}
 	st.Tools = choices.setupTools(cat)
-	if st.Outdated, err = c.stale(choices, cat); err != nil {
+	if st.Outdated, err = c.stale(render(choices, cat)); err != nil {
 		return nil, err
 	}
 	script, err := c.scriptPending(ctx)
