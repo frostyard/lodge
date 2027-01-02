@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/frostyard/lodge/internal/testhome"
+	"github.com/frostyard/lodge/lodge"
 )
 
 // TestHomeSaysThatThereIsNoSetup draws the window for a home without a
@@ -29,6 +30,79 @@ func TestHomeSaysThatThereIsNoSetup(t *testing.T) {
 	if before != after {
 		t.Errorf("looking changed the home:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
+}
+
+// personWithBrewPrefix uses a PATH where chezmoi won't show up until the
+// test installs it. The brew command and the prefix it names are separate.
+func personWithBrewPrefix(t *testing.T, mode os.FileMode) (*person, string) {
+	t.Helper()
+	p := newPerson(t)
+	bin, prefix := t.TempDir(), t.TempDir()
+	if err := os.Chmod(prefix, mode); err != nil {
+		t.Fatal(err)
+	}
+	brew := "#!/bin/sh\n[ \"$*\" = --prefix ] || exit 1\nprintf '%s\\n' \"$BREW_PREFIX\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "brew"), []byte(brew), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	eng, err := lodge.New(lodge.Options{Home: p.home, Env: []string{"PATH=" + bin, "BREW_PREFIX=" + prefix}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.m.eng = eng
+	return p, filepath.Join(bin, "chezmoi")
+}
+
+func TestLookingAgainClearsTheMissingChezmoiError(t *testing.T) {
+	p, path := personWithBrewPrefix(t, 0o755)
+	chezmoi, err := testhome.Chezmoi()
+	if err != nil {
+		t.Fatal(err)
+	}
+	install := func() {
+		t.Helper()
+		if err := os.Symlink(chezmoi, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.look()
+	tt := p.window()
+	hasAll(t, tt, "chezmoi is missing", "`brew install chezmoi` installs it")
+	hasNone(t, tt, "Ask whoever manages Homebrew", "start without installing them")
+
+	install()
+	click(t, tt, "Look again")
+	p.done(tt)
+	hasAll(t, tt, "There is no setup here yet")
+	hasNone(t, tt, "chezmoi is missing", "brew install chezmoi")
+
+	// chezmoi disappears after the look, so Start produces a report too.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	click(t, tt, "Start a setup")
+	p.done(tt)
+	hasAll(t, tt, "Close this message", "Lodge needs chezmoi")
+	click(t, tt, "Look again")
+	p.done(tt)
+	hasAll(t, tt, "Close this message", "Lodge needs chezmoi")
+	install()
+	click(t, tt, "Look again")
+	p.done(tt)
+	hasAll(t, tt, "There is no setup here yet")
+	hasNone(t, tt, "Close this message", "chezmoi is missing", "brew install chezmoi")
+}
+
+func TestMissingChezmoiWithAnUnwritableHomebrewPrefix(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to a prefix of mode 0555")
+	}
+	p, _ := personWithBrewPrefix(t, 0o555)
+	p.look()
+	tt := p.window()
+	hasAll(t, tt, "Ask whoever manages Homebrew to run `brew install chezmoi`",
+		"After chezmoi is installed, turn off Start with Lodge's starter tools")
+	hasNone(t, tt, "`brew install chezmoi` installs it")
 }
 
 // TestHomeShowsASetupThatMatches draws Home for a computer that is in line

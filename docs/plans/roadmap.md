@@ -84,7 +84,9 @@ that can be seen working. Sizes are relative.
   changes that are not sent in `lodge status`
   ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md); spec rules
   37 to 44), checked on 2026-12-31 with repos in a directory of the same
-  computer, not with a repo at a Git host. Built: `lodge check`
+  computer, not with a repo at a Git host. Its scan of outgoing history
+  is covered by rule 41 of the [setup repo spec](../specs/setup-repo.md#rules)
+  ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)). Built: `lodge check`
   ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md); spec
   rules 45 to 48), checked on 2026-12-31 in temporary homes with stand-ins
   for the tools' lines, and once with the 5 real programs in a throwaway
@@ -239,7 +241,7 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
 macOS, where Zsh is the default. Whether to bring the window to macOS is
 open. See the [vision](../design/vision.md#scope), the
 [design overview](../design/overview.md#the-rules-that-keep-it-simple) and
-[ADR-0025](../adr/0025-plan-zsh-and-the-macos-command.md).
+[ADR-0026](../adr/0026-plan-zsh-and-the-macos-command.md).
 
 ### Zsh first
 

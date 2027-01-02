@@ -37,7 +37,8 @@ Docs are split by the question they answer:
 - [0022 — Request APT publication for the window](adr/0022-request-apt-publication-for-the-window.md)
 - [0023 — Check folder types before applying a setup](adr/0023-check-folder-types-before-applying-a-setup.md)
 - [0024 — Install mise separately from the Lodge cask](adr/0024-install-mise-separately.md)
-- [0025 — Plan Zsh and the macOS command](adr/0025-plan-zsh-and-the-macos-command.md)
+- [0025 — Scan unsent setup history before pushing](adr/0025-scan-unsent-setup-history.md)
+- [0026 — Plan Zsh and the macOS command](adr/0026-plan-zsh-and-the-macos-command.md)
 
 ### Org-wide decisions
 

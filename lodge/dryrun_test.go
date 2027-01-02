@@ -132,9 +132,18 @@ func TestADryRunChangesNothing(t *testing.T) {
 			t.Fatalf("Install: %v", err)
 		}
 		h.installs()
+		hist, err := h.History(ctx, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
 		before := h.everything()
 		res, err := h.dry().Undo(ctx)
 		mustBeDry(t, "Undo", res, err, "Undo: Install bat", brewfile, lodge.InstallScript)
+		res, err = h.dry().UndoAt(ctx, hist.Changes[0].Commit)
+		mustBeDry(t, "UndoAt", res, err, "Undo: Install bat", brewfile, lodge.InstallScript)
+		if _, err := h.dry().UndoAt(ctx, hist.Changes[1].Commit); !errors.Is(err, lodge.ErrHistoryChanged) {
+			t.Fatalf("UndoAt of an older commit: %v, want ErrHistoryChanged", err)
+		}
 		if after := h.everything(); after != before {
 			t.Fatalf("a dry run changed something:\nbefore:\n%s\nafter:\n%s", before, after)
 		}
@@ -166,8 +175,23 @@ func TestADryRunChangesNothing(t *testing.T) {
 		}
 		res, err := h.dry().Setup(ctx, lodge.SetupOptions{ReplaceExisting: true})
 		mustBeDry(t, "Setup with ReplaceExisting", res, err, "", brewfile, ".gitconfig")
+		st, err := h.StatusForReplace(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts := lodge.SetupOptions{ReplaceExisting: true, Replacement: st.Replacement}
+		res, err = h.dry().Setup(ctx, opts)
+		mustBeDry(t, "Setup with a replacement approval", res, err, "", brewfile, ".gitconfig")
 		if after := h.everything(); after != before {
 			t.Fatalf("a dry run changed something:\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+		h.write(brewfile, "# newer edit\n")
+		before = h.everything()
+		if _, err := h.dry().Setup(ctx, opts); !errors.Is(err, lodge.ErrReplacementChanged) {
+			t.Fatalf("Setup with stale approval: %v, want ErrReplacementChanged", err)
+		}
+		if after := h.everything(); after != before {
+			t.Fatalf("stale approval changed the home:\nbefore:\n%s\nafter:\n%s", before, after)
 		}
 	})
 

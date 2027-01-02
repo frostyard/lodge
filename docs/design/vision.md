@@ -48,7 +48,7 @@ and aliases, and moving the setup between machines.
 
 **Planned:** Zsh on Linux first, then the command on macOS. Whether the window
 comes to macOS is open. See
-[ADR-0025](../adr/0025-plan-zsh-and-the-macos-command.md) and
+[ADR-0026](../adr/0026-plan-zsh-and-the-macos-command.md) and
 [roadmap Phase 5](../plans/roadmap.md#phase-5--zsh-and-the-macos-command-large).
 
 **Left to other products:**

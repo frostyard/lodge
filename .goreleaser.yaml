@@ -209,5 +209,10 @@ homebrew_casks:
           merge when the URLs name the release's tag and each sha256 equals the
           archive's line in that release's `checksums.txt`.
     caveats: |
-      Lodge keeps your setup in a chezmoi repo and installs tools with
-      Homebrew and mise. Start with: lodge setup
+      Lodge keeps your setup in a chezmoi repo and installs tools with Homebrew
+      and mise. The Lodge cask does not install mise. If you don't already have
+      mise and want to install language tools, run its installer separately:
+
+        curl -fsSL https://mise.run | sh
+
+      Start with: lodge setup

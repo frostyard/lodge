@@ -34,6 +34,9 @@ type Result struct {
 	// Missing are the person's own files that were deleted on this
 	// computer. The call did not bring them back.
 	Missing []string
+	// NotLoaded names inactive startup entries after apply. A dry run
+	// checks only entries in files it would leave alone.
+	NotLoaded []string
 	// ScriptOutput is what the install script printed, on both of its
 	// streams.
 	ScriptOutput string
@@ -89,6 +92,9 @@ type SetupOptions struct {
 	// It does not override a folder refusal or the checks on entry files
 	// when starting a new setup.
 	ReplaceExisting bool
+	// Replacement limits ReplaceExisting to the file states shown by
+	// StatusForReplace. It is only for applying an existing setup.
+	Replacement *Replacement
 }
 
 // Setup starts a new setup in the source directory, or brings an existing
@@ -114,6 +120,14 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	has, err := c.hasSetup()
 	if err != nil {
 		return nil, err
+	}
+	if opts.Replacement != nil {
+		if !opts.ReplaceExisting || opts.From != "" || opts.Starter || len(opts.Tools) > 0 {
+			return nil, errors.New("a replacement approval is only for writing an existing setup again")
+		}
+		if !has {
+			return nil, ErrReplacementChanged
+		}
 	}
 	// These refusals must not leave even the lock file behind.
 	if !has {
@@ -141,6 +155,18 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	has, err = c.hasSetup()
 	if err != nil {
 		return nil, err
+	}
+	if opts.Replacement != nil {
+		if !has {
+			return nil, ErrReplacementChanged
+		}
+		f, err := c.inspect(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.checkReplacement(f, opts.Replacement); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case has && (len(opts.Tools) > 0 || opts.Starter):
@@ -186,7 +212,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		if c.dryRun {
 			err = c.previewApply(ctx, opts.ReplaceExisting, res)
 		} else {
-			err = c.apply(ctx, opts.ReplaceExisting, res)
+			err = c.applyReplacing(ctx, opts.ReplaceExisting, opts.Replacement, res)
 		}
 	}
 	var folder *PathTypeError
@@ -541,6 +567,54 @@ type entryFile struct {
 	entry, mark string
 	// drop is a line that a new setup takes out of the file, or empty.
 	drop string
+}
+
+// hasActiveMark is a line check for Status, not a shell or Git parser.
+func (f entryFile) hasActiveMark(text string) bool {
+	for line := range strings.Lines(strings.TrimPrefix(text, "\ufeff")) {
+		line = strings.TrimLeft(line, " \t")
+		if strings.HasPrefix(line, "#") || f.rel == ".gitconfig" && strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.Contains(line, f.mark) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) notLoaded(wouldWrite []string) ([]string, error) {
+	var inactive []string
+	for _, f := range entryFiles {
+		if slices.Contains(wouldWrite, f.rel) {
+			continue
+		}
+		path := c.abs(f.rel)
+		info, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return inactive, err
+		}
+		// A link to /dev/null can turn off a startup file. Don't read
+		// character devices to look for startup entries.
+		if info.Mode()&os.ModeCharDevice != 0 {
+			inactive = append(inactive, f.rel)
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			return inactive, fmt.Errorf("%s is not a regular file", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return inactive, err
+		}
+		if err == nil && !f.hasActiveMark(string(data)) {
+			inactive = append(inactive, f.rel)
+		}
+	}
+	return inactive, nil
 }
 
 // entryFiles are the person's own files that load Lodge's files.

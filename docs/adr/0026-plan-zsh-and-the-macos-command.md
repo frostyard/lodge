@@ -1,4 +1,4 @@
-# 0025 — Plan Zsh and the macOS command
+# 0026 — Plan Zsh and the macOS command
 
 - **Status:** Accepted for roadmap scope; implementation choices remain open
 - **Date:** 2027-01-01

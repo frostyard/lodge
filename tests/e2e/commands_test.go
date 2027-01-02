@@ -2,15 +2,18 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/frostyard/lodge/internal/testhome"
 )
@@ -27,12 +30,17 @@ type person struct {
 
 func newPerson(t *testing.T) *person {
 	t.Helper()
+	return newPersonWithHomeName(t, "home")
+}
+
+func newPersonWithHomeName(t *testing.T, name string) *person {
+	t.Helper()
 	chezmoi, err := testhome.Chezmoi()
 	if err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	p := &person{t: t, home: filepath.Join(root, "home"), log: filepath.Join(root, "installs.log")}
+	p := &person{t: t, home: filepath.Join(root, name), log: filepath.Join(root, "installs.log")}
 	bin := filepath.Join(root, "bin")
 	for _, dir := range []string{p.home, bin} {
 		if err := os.Mkdir(dir, 0o755); err != nil {
@@ -497,6 +505,45 @@ func TestWithoutChezmoiLodgeSaysWhatToInstall(t *testing.T) {
 	}
 	if after := p.snapshot(); after != before {
 		t.Fatalf("a command without chezmoi changed something:\n%s\nwant\n%s", after, before)
+	}
+}
+
+func TestAddBelowLinkedConfigWithoutSetup(t *testing.T) {
+	for _, mode := range []string{"text", "json"} {
+		t.Run(mode, func(t *testing.T) {
+			p := newPerson(t)
+			p.write("actual-config/app/f", "sample\n")
+			if err := os.Symlink("actual-config", filepath.Join(p.home, ".config")); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"add", filepath.Join(p.home, ".config/app/f")}
+			if mode == "json" {
+				args = append(args, "--json")
+			}
+			stdout, stderr, err := p.lodge(args...)
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+				t.Errorf("lodge add: %v, want exit status 1", err)
+			}
+			want := "there is no setup here yet: " + filepath.Join(p.home, ".local/share/chezmoi") + " has no .lodge.toml\n" +
+				"`lodge setup` starts one, and `lodge setup <repo>` brings yours to this computer"
+			if stderr != want+"\n" {
+				t.Errorf("lodge add stderr = %q, want %q", stderr, want+"\n")
+			}
+			if mode == "text" {
+				if stdout != "" {
+					t.Errorf("lodge add stdout = %q, want empty", stdout)
+				}
+				return
+			}
+			var doc struct {
+				Error   bool   `json:"error"`
+				Message string `json:"message"`
+				Details string `json:"details"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || doc.Message != want || doc.Details != want {
+				t.Errorf("lodge add --json stdout = %q (%v), want one JSON error with %q", stdout, err, want)
+			}
+		})
 	}
 }
 
@@ -1075,4 +1122,171 @@ func TestReportsAFolderInTheWayAndResendsAMissingBranch(t *testing.T) {
 	if got := gitIn(t, repo, "rev-parse", "main"); got != a.git("rev-parse", "HEAD") {
 		t.Fatalf("the actual sync did not restore the branch: %s", got)
 	}
+}
+
+func TestSyncPrintsACleanHistoryRecipeOnlyWhenItKeepsTheRemoteChanges(t *testing.T) {
+	for _, state := range []string{"empty", "ancestor", "diverged"} {
+		t.Run(state, func(t *testing.T) {
+			p := newPersonWithHomeName(t, "René's $home")
+			p.env = append(p.env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+			p.ok("setup", "--tools", "bat")
+			// Do not let Git infer an identity from the test runner's account.
+			p.git("config", "user.useConfigOnly", "true")
+			repo := emptyRepo(t)
+			syncArgs := []string{"sync"}
+			if state == "empty" {
+				syncArgs = append(syncArgs, "--to", repo)
+			} else {
+				p.ok("sync", "--to", repo)
+				q := newPerson(t)
+				q.ok("setup", repo)
+				q.write("remote-note", "keep what the other computer sent\n")
+				q.ok("add", "./remote-note")
+				q.ok("sync")
+				if state == "ancestor" {
+					p.ok("sync")
+				}
+			}
+			before := gitIn(t, repo, "for-each-ref")
+			base := p.git("rev-parse", "HEAD")
+			p.git("branch", "lodge-secret-backup", base)
+			p.git("branch", "lodge-secret-backup-1/keep", base)
+			sum := sha256.Sum256([]byte("a fake token for the Sync history recipe"))
+			body := strings.NewReplacer("+", "a", "/", "b", "=", "c").Replace(base64.StdEncoding.EncodeToString(sum[:]))
+			token := "ghp" + "_" + body[:36]
+			p.write("example", "export GITHUB_TOKEN="+token+"\n")
+			p.ok("add", "./example", "--no-scan")
+			leaked := p.git("rev-parse", "HEAD")
+			sourcePath := p.git("diff", "--name-only", "HEAD^", "HEAD")
+			blob := p.git("rev-parse", "HEAD:"+sourcePath)
+			p.write("example", "now clean\n")
+			p.ok("save")
+			old := p.git("rev-parse", "HEAD")
+			tree := p.git("rev-parse", "HEAD^{tree}")
+
+			for _, dry := range []bool{true, false} {
+				args := slices.Clone(syncArgs)
+				if dry {
+					args = append(args, "--dry-run")
+				}
+				_, stderr := p.fails(args...)
+				mustSay(t, "sync of a removed secret", stderr, fmt.Sprintf("setup repo file %q", sourcePath), "nothing was sent")
+				mustNotSay(t, "sync of a removed secret", stderr, token)
+				if got := gitIn(t, repo, "for-each-ref"); got != before || p.git("rev-parse", "HEAD") != old {
+					t.Fatal("a refusal changed a branch")
+				}
+				if state == "diverged" {
+					mustSay(t, "sync with a remote change", stderr, "Fetch the destination branch with Git without pushing")
+					mustNotSay(t, "sync with a remote change", stderr, "commit-tree", "update-ref")
+					continue
+				}
+				mustSay(t, "sync history recipe", stderr, "The backup branch still holds the secret", "keep it on this computer and delete it when done")
+				if dry {
+					continue
+				}
+				terminal := syncRecipeTerminal(p, args)
+				mustSay(t, "terminal refusal", strings.Join(strings.Fields(terminal), " "), "nothing was sent")
+				mustNotSay(t, "terminal refusal", terminal, token)
+				recipe := copyBashBlock(t, terminal)
+				if recipe != copyBashBlock(t, stderr) {
+					t.Fatalf("the terminal changed the Bash block:\n%s", recipe)
+				}
+				stdout, jsonErr := p.fails(append(slices.Clone(args), "--json")...)
+				var doc struct {
+					Error   bool
+					Message string
+					Details string
+				}
+				if err := json.Unmarshal([]byte(stdout), &doc); err != nil || !doc.Error || doc.Message != doc.Details || !strings.HasSuffix(doc.Message, recipe) {
+					t.Fatalf("no intact recipe in the JSON error: %v\n%s", err, stdout)
+				}
+				mustNotSay(t, "JSON stderr", jsonErr, "commit-tree", token)
+				beforeRefs := p.git("for-each-ref")
+				beforeConfig := p.git("config", "--local", "--list")
+				hook := ".local/share/chezmoi/.git/hooks/reference-transaction"
+				p.write(hook, "#!/bin/sh\nif [ \"$1\" = prepared ]; then\n  echo 'test rejected the ref transaction' >&2\n  exit 1\nfi\n")
+				if err := os.Chmod(filepath.Join(p.home, hook), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for range 2 {
+					out, err := runSyncRecipe(p, recipe)
+					if err == nil || !strings.Contains(out, "test rejected the ref transaction") {
+						t.Fatalf("recipe did not reach the rejected ref transaction: %v\n%s", err, out)
+					}
+					if got := p.git("for-each-ref"); got != beforeRefs {
+						t.Fatalf("the failed recipe changed refs:\nbefore: %s\nafter: %s", beforeRefs, got)
+					}
+				}
+				if err := os.Remove(filepath.Join(p.home, hook)); err != nil {
+					t.Fatal(err)
+				}
+				if out, err := runSyncRecipe(p, recipe); err != nil {
+					t.Fatalf("the printed recipe failed: %v\n%s", err, out)
+				}
+				if got := p.git("config", "--local", "--list"); got != beforeConfig {
+					t.Fatalf("the recipe changed Git config:\nbefore: %s\nafter: %s", beforeConfig, got)
+				}
+				if got := p.git("show", "-s", "--format=%an <%ae>; %cn <%ce>"); got != "Lodge <lodge@localhost>; Lodge <lodge@localhost>" {
+					t.Fatalf("the recipe did not use Lodge's fallback identity: %s", got)
+				}
+				if p.git("rev-parse", "HEAD^{tree}") != tree || p.git("rev-parse", "lodge-secret-backup") != base ||
+					p.git("rev-parse", "lodge-secret-backup-1/keep") != base || p.git("rev-parse", "lodge-secret-backup-2") != old {
+					t.Fatal("the recipe changed the tree or lost a backup")
+				}
+				if state == "ancestor" && p.git("rev-parse", "HEAD^") != base {
+					t.Fatal("the new commit does not keep the remote tip as its parent")
+				}
+				p.ok(syncArgs...)
+				sent := gitIn(t, repo, "rev-list", "--objects", "--all")
+				mustNotSay(t, "remote objects", sent, blob, leaked)
+				mustSay(t, "remote objects", sent, p.git("rev-parse", "HEAD"))
+				stored := gitIn(t, repo, "cat-file", "--batch-check", "--batch-all-objects")
+				mustNotSay(t, "objects actually stored by the remote", stored, blob, leaked)
+			}
+		})
+	}
+}
+
+// syncRecipeTerminal runs the real CLI with stdout and stderr on a narrow
+// pseudo-terminal. util-linux script supplies the PTY; stty sets its size.
+func syncRecipeTerminal(p *person, args []string) string {
+	p.t.Helper()
+	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+	command := "stty rows 24 cols 80 && exec " + quote(lodgeBinary(p.t))
+	for _, arg := range args {
+		command += " " + quote(arg)
+	}
+	ctx, cancel := context.WithTimeout(p.t.Context(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "script", "-qec", command, "/dev/null")
+	cmd.Dir = p.home
+	cmd.Env = append(slices.Clone(p.env), "TERM=xterm-256color", "NO_COLOR=1", "SHELL=/bin/sh")
+	out, err := cmd.CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 {
+		p.t.Fatalf("lodge sync on the terminal: want refusal (exit 1), got %v\n%s", err, out)
+	}
+	return strings.ReplaceAll(string(out), "\r\n", "\n")
+}
+
+func copyBashBlock(t *testing.T, text string) string {
+	t.Helper()
+	start := strings.Index(text, "\n(\n")
+	if start < 0 {
+		t.Fatalf("no start of a Bash block:\n%s", text)
+	}
+	// Copy through the following blank line, not through a search for ')':
+	// trailing spaces or punctuation on that line belong to the selection.
+	block, _, _ := strings.Cut(text[start+1:], "\n\n")
+	return block
+}
+
+func runSyncRecipe(p *person, recipe string) (string, error) {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(p.t.Context(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bash", "-c", recipe)
+	cmd.Dir = p.home // the printed cd, not the test, must enter the setup repo
+	cmd.Env = p.env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }

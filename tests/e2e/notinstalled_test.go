@@ -116,6 +116,53 @@ func TestAPersonUninstallsAToolOfTheirSetup(t *testing.T) {
 	}
 }
 
+func TestInactiveStartupEntriesAndMissingMiseAreReportedTogether(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup", "--tools", "node")
+	commented := "# " + p.read(".bashrc")
+	p.write(".bashrc", commented)
+	p.ok("save")
+	gitconfig := filepath.Join(p.home, ".gitconfig")
+	if err := os.Remove(gitconfig); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/dev/null", gitconfig); err != nil {
+		t.Fatal(err)
+	}
+	mise := filepath.Join(filepath.Dir(p.home), "bin", "mise")
+	if err := os.Remove(mise); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _ := p.ok("status", "--json")
+	var st struct {
+		Clean     bool     `json:"clean"`
+		NotLoaded []string `json:"not_loaded"`
+		Advice    string   `json:"mise_install_advice"`
+	}
+	if err := json.Unmarshal([]byte(out), &st); err != nil || st.Clean ||
+		!slices.Equal(st.NotLoaded, []string{".bashrc", ".gitconfig"}) || st.Advice == "" {
+		t.Fatalf("status should report both inactive entries and mise advice: %s (%v)", out, err)
+	}
+	out, _ = p.ok("status")
+	mustSay(t, "status", out, "These Lodge startup entries are inactive:", "mise is not installed.")
+
+	before := p.snapshot()
+	out, _ = p.ok("apply", "--dry-run")
+	mustSay(t, "apply preview", out, "startup entries are inactive", "mise is not installed.")
+	if p.snapshot() != before {
+		t.Fatal("apply preview changed the setup")
+	}
+	out, _ = p.ok("apply")
+	mustSay(t, "apply", out, "startup entries are inactive", "mise is not installed.")
+	if got := p.read(".bashrc"); got != commented {
+		t.Fatalf("apply changed .bashrc to %q", got)
+	}
+	if got, err := os.Readlink(gitconfig); err != nil || got != "/dev/null" {
+		t.Fatalf("apply changed the link at .gitconfig: %q (%v)", got, err)
+	}
+}
+
 func TestMiseAdviceAndRetryWithoutChangingPath(t *testing.T) {
 	p := newPerson(t)
 	bin := filepath.Join(filepath.Dir(p.home), "bin")

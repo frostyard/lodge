@@ -30,6 +30,52 @@ type targetPath struct {
 	dir  bool
 }
 
+// checkLinkedParents checks each linked parent of rel below root, before
+// following it. root itself can be reached by a link.
+func checkLinkedParents(root, rel string, check func(parent string) error) error {
+	parts := strings.Split(rel, "/")
+	for i := range parts[:len(parts)-1] {
+		parent := strings.Join(parts[:i+1], "/")
+		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(parent)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			if err := check(parent); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkAddParents stops before chezmoi can add a stray symlink for a
+// parent. chezmoi uses a source directory that already exists as-is.
+func (c *Client) checkAddParents(ctx context.Context, rel string) error {
+	var dirs []string
+	checked := false
+	return checkLinkedParents(c.home, rel, func(parent string) error {
+		if !checked {
+			if err := c.checkConfig(ctx); err != nil {
+				return err
+			}
+			var err error
+			dirs, err = c.managed(ctx, "dirs")
+			if err != nil {
+				return err
+			}
+			checked = true
+		}
+		if !slices.Contains(dirs, c.abs(parent)) {
+			return fmt.Errorf("~/%s is a link: name the file without going through this linked folder", parent)
+		}
+		return nil
+	})
+}
+
 // checkTarget checks parents before looking at the leaf, so a file or
 // symlink in place of a directory is reported there, not on a child.
 func (c *Client) checkTarget(t targetPath) (fs.FileInfo, error) {

@@ -10,11 +10,10 @@ import (
 	"github.com/frostyard/lodge/lodge"
 )
 
-// Undo asks the engine to reverse the newest change of the setup. It asks
-// no question: a second undo brings the change back.
-func (m *Main) Undo() {
+// undo asks the engine to reverse the change shown as newest.
+func (m *Main) undo(commit string) {
 	m.change("Undo the newest change", "undo",
-		func(ctx context.Context) (*lodge.Result, error) { return m.eng.Undo(ctx) }, undoSaid)
+		func(ctx context.Context) (*lodge.Result, error) { return m.eng.UndoAt(ctx, commit) }, undoSaid)
 }
 
 // ShowAllChanges asks the engine for every change of the setup.
@@ -39,7 +38,8 @@ func (m *Main) historyPage() {
 	busy := m.jobs.Busy()
 	frostui.PageHeader("History", subtitle, func() {
 		if hist != nil && hist.CannotUndo == "" && len(hist.Changes) > 0 {
-			frostui.LabeledButton("edit-undo", "Undo the newest change", false).Disabled(busy).OnClick(m.Undo)
+			commit := hist.Changes[0].Commit
+			frostui.LabeledButton("edit-undo", "Undo the newest change", false).Disabled(busy).OnClick(func() { m.undo(commit) })
 		}
 	})
 	if !m.ready("A setup has a history.") || hist == nil {

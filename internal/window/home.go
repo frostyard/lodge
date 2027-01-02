@@ -109,11 +109,11 @@ func differences(st *lodge.Status) []difference {
 		Action: applyLabel, Run: (*Main).Apply})
 	var notLoaded []item
 	for _, rel := range st.NotLoaded {
-		notLoaded = append(notLoaded, item{Text: inHome(rel) + " needs this at its top:", Code: strings.TrimRight(lodge.Entry(rel), "\n")})
+		notLoaded = append(notLoaded, item{Text: inHome(rel) + " entry:", Code: strings.TrimRight(lodge.Entry(rel), "\n")})
 	}
 	add(difference{ID: "not-loaded", Icon: "dialog-warning", Items: notLoaded,
-		Title: "These files no longer load Lodge's part, so its tools are off there",
-		Note:  "Put the lines back in the file, then save your edits."})
+		Title: "These Lodge startup entries are inactive",
+		Note:  "To turn them on, put the entries back, then save your edits."})
 	add(difference{ID: "uncommitted", Icon: "dialog-warning", Items: items(st.Uncommitted),
 		Title: "Your setup repo has changes that are not committed",
 		Note:  "Commit or revert them in your setup repo. Lodge makes no change until then."})
@@ -311,18 +311,19 @@ func (m *Main) differenceCard(d difference) {
 // readProblem draws why the engine gave no answer.
 func (m *Main) readProblem(err error) {
 	frostui.Card().Children(func() {
-		frostui.CardHeader("Lodge could not read your setup", readAdvice(err), nil)
+		title, _ := m.summary()
+		frostui.CardHeader(title, m.readAdvice(err), nil)
 		frostui.Problem(err.Error())
 	})
 }
 
 // readAdvice says what a person can do about an error of a read.
-func readAdvice(err error) string {
+func (m *Main) readAdvice(err error) string {
 	var missing *lodge.MissingProgramError
 	var config *lodge.ConfigError
 	switch {
-	case errors.As(err, &missing) && missing.Program == "chezmoi":
-		return "Lodge needs chezmoi. `brew install chezmoi` installs it; then look again."
+	case missingChezmoi(err):
+		return m.chezmoiAdvice()
 	case errors.As(err, &missing):
 		return fmt.Sprintf("Install %s, then look again.", missing.Program)
 	case errors.As(err, &config):

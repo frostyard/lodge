@@ -329,7 +329,7 @@ func (m *Main) checkResult() {
 	}
 	frostui.RowDivider()
 	if c.Err != nil {
-		text, advice := explain(c.Err, nil)
+		text, advice := m.explain(c.Err, nil)
 		frostui.Problem(text)
 		frostui.Muted(advice).Style(s.Wrap(true))
 		return
