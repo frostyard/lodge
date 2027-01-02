@@ -42,6 +42,10 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var missing *lodge.MissingProgramError
 	var diverged *lodge.DivergedError
 	switch {
+	case errors.Is(err, lodge.ErrReplacementChanged):
+		advice = "Review the files on Home before trying again."
+	case errors.Is(err, lodge.ErrHistoryChanged):
+		advice = "Review the newest change in History before trying again."
 	case errors.Is(err, lodge.ErrLocked):
 		advice = "The lodge command in a terminal, or a second window, is at work. Try again when it is done."
 	case errors.As(err, &diverged) && len(diverged.Files) > 0:

@@ -265,6 +265,42 @@ func TestWritingOverAFileAsksFirst(t *testing.T) {
 	}
 }
 
+func TestReplacementRefusesFilesChangedAfterTheQuestion(t *testing.T) {
+	const shell = ".config/lodge/shell.bash"
+	const git = ".config/lodge/gitconfig"
+	for _, change := range []struct {
+		name string
+		path string
+	}{
+		{"a listed file changes again", shell},
+		{"another file is now in the way", git},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			p := newPerson(t)
+			p.setup("bat")
+			p.write(shell, "# first edit\n")
+			p.look()
+			tt := p.window()
+			click(t, tt, "Write Lodge's version")
+			hasAll(t, tt, "Write the files of your setup again?", "~/"+shell)
+			hasNone(t, tt, "~/"+git)
+
+			p.write(change.path, "# newer edit\n")
+			before := p.snapshot()
+			click(t, tt, "Write them again")
+			p.done(tt)
+			hasAll(t, tt, "The files to write again have changed; Lodge did not replace them.", "~/"+change.path)
+			if after := p.snapshot(); after != before {
+				t.Fatalf("stale approval changed the home:\nbefore:\n%s\nafter:\n%s", before, after)
+			}
+			click(t, tt, "Write Lodge's version")
+			click(t, tt, "Write them again")
+			p.done(tt)
+			hasAll(t, tt, "Kept a copy of ~/"+change.path)
+		})
+	}
+}
+
 // TestCancelingTheQuestionChangesNothing answers Cancel.
 func TestCancelingTheQuestionChangesNothing(t *testing.T) {
 	p := newPerson(t)

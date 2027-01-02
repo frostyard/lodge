@@ -523,7 +523,8 @@ without a setup it starts one or brings one from a Git repo. The **Bring your
 setup here** card [warns about running code from the repo](../specs/lodge-window.md#rules).
 Home also lists tools outside the setup and says that keeping one from the
 Tools page may install it. Lodge writes over a file only after a question
-that lists the files.
+that lists the files. If a listed file changes or another file needs approval,
+Home refreshes without replacing those files.
 
 **Tools** shows the catalog by group, with a switch for each tool: on
 installs it, off takes it out of the setup. Under the catalog are the
@@ -547,8 +548,9 @@ file stays on the computer.
 **History** lists the changes of the setup, the newest first, with the
 time and the commit of each. The changes of another computer that a sync
 brought are among them, and a change that is not sent says so. A button
-undoes the newest change, when it is one that the engine reverses;
-otherwise the page says why not.
+undoes the newest change shown, when it is still newest and the engine can
+reverse it; when the change shown cannot be undone, the page says why. If a
+different change is newest, the window reports that and refreshes History.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the

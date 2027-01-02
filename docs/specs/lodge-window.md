@@ -15,7 +15,7 @@ the person how to install mise without running its installer
 ([ADR-0024](../adr/0024-install-mise-separately.md), `TestMissingMiseIsReportedAfterInstallAndOnHome`).
 
 **State on 2027-01-01:** the program, the shell and all five pages are
-built: Home, Tools, Shell and Git, Your files and History. Home shows what `Status` returns, starts a
+built: Home, Tools, Shell and Git, Your files and History. Home shows what `StatusForReplace` returns, starts a
 setup or brings one, and has a button for each difference that a call
 brings in line. Tools installs, removes and keeps a tool. Shell and Git
 changes the Git settings and checks the shell. Your files keeps a file
@@ -124,11 +124,11 @@ v0.13.1:
 
 | Page | State | Calls | What is there |
 | --- | --- | --- | --- |
-| Home | built | `HasSetup`, `Status`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. When a look finds chezmoi but no setup: the two ways to get one |
-| Tools | built | `CatalogTools`, `Status`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for Homebrew core formulae and tools from the mise registry, and the tools that this computer has outside the setup |
+| Home | built | `HasSetup`, `StatusForReplace`, `Setup`, `Apply`, `Save`, `Sync` | How this computer compares with the setup: each list of `Status` that has an entry, with its entries and the button that brings it in line. When a look finds chezmoi but no setup: the two ways to get one |
+| Tools | built | `CatalogTools`, `StatusForReplace`, `Install`, `Remove`, `AddTool` | The catalog by group with a switch for each tool, the setup's tools outside the catalog, a form for Homebrew core formulae and tools from the mise registry, and the tools that this computer has outside the setup |
 | Shell and Git | built | `Git`, `CatalogTools`, `SetGit`, `Check` | The person's name and email address for Git, the two sets of Git settings with every setting, the Git settings of the tools, every key that a tool binds with the tool that has it, and the check of the shell |
-| Your files | built | `Status`, `AddFile`, `RemoveFile`, `Save` | The files of the person's that the setup keeps (`Status.Files`), each with how it stands on this computer, and a field that keeps another |
-| History | built | `History`, `Status`, `Undo` | The changes of the setup, the newest first, each with its time and its commit, and undo when the newest can be undone |
+| Your files | built | `StatusForReplace`, `AddFile`, `RemoveFile`, `Save` | The files of the person's that the setup keeps (`Status.Files`), each with how it stands on this computer, and a field that keeps another |
+| History | built | `History`, `StatusForReplace`, `UndoAt` | The changes of the setup, the newest first, each with its time and its commit, and undo when the newest can be undone |
 
 Home shows one card for each of these lists of `Status`, in this order,
 when the list has an entry. The lists of the first group count as
@@ -147,7 +147,7 @@ Home's buttons, and the call that each makes:
 | Bring it here | A computer with chezmoi but no setup | `Setup` with `From`, the address in the field |
 | Save your edits | `Unsaved` | `Save` |
 | Bring in line | `Pending`, `NotInstalled`, `Outdated` | `Apply` |
-| Bring them back, Write Lodge's version, Write over them | `Missing`, `Edited`, `Existing` | After a question that lists the files of all three: `Setup` with `ReplaceExisting` |
+| Bring them back, Write Lodge's version, Write over them | `Missing`, `Edited`, `Existing` | After a question that lists the files of all three: `Setup` with `ReplaceExisting` and the `Replacement` from `StatusForReplace` |
 | Sync | The page's header, when the setup has a repo; `Unsent` | `Sync` |
 | Send it there | A setup without a repo | `Sync` with `To`, the address in the field |
 
@@ -207,7 +207,7 @@ History's controls, and the call that each makes:
 
 | Control | Where | Call |
 | --- | --- | --- |
-| Undo the newest change | The page's header, when `History.CannotUndo` is empty | `Undo` |
+| Undo the newest change | The page's header, when `History.CannotUndo` is empty | `UndoAt`, with the full commit name of the newest change shown |
 | Show the older changes | Under the list, when `History.More` is true | `History(0)`, with the rest of what the window reads |
 
 The window asks for 50 changes until the person asks for the older ones.
@@ -231,7 +231,7 @@ Homebrew and mise.
    from what the last job that asked returned. A request to look again
    while one waits adds no job (`TestLookingTwiceQueuesOneJob`).
 3. **Looking changes nothing.** The window asks `HasSetup` and checks for
-   chezmoi, then asks `Status` on a computer with a setup. If it finds
+   chezmoi, then asks `StatusForReplace` on a computer with a setup. If it finds
    chezmoi but no setup, it says there is no setup
    (`TestHomeSaysThatThereIsNoSetup`, which compares the home before and
    after).
@@ -291,8 +291,10 @@ Homebrew and mise.
     files. No button but the question's makes a call with
     `ReplaceExisting`; Cancel makes no call
     (`TestWritingOverAFileAsksFirst`,
-    `TestCancelingTheQuestionChangesNothing`). A setup that a file stops
-    leaves the file as it was, and Home lists it with the button
+    `TestCancelingTheQuestionChangesNothing`). If a listed file changes or
+    another file needs approval, the window reports the refusal and refreshes
+    Home (`TestReplacementRefusesFilesChangedAfterTheQuestion`). A setup
+    that a file stops leaves the file as it was, and Home lists it with the button
     (`TestAFileInTheWayStopsTheSetupUntilThePersonAllowsIt`). A folder in
     the way stops the window too, including in a dry run. Move the path
     and try the button again; the replacement question cannot remove it
@@ -384,9 +386,11 @@ Homebrew and mise.
     and shows the older ones on request (`TestHistoryListsTheChanges`,
     `TestHistoryShowsTheOlderChangesOnRequest`,
     `TestHistoryNamesACommitMadeByHand`).
-34. **Undo reverses the newest change as `lodge undo` does**, and a second
-    undo brings it back (`TestUndoReversesTheNewestChange`, with
-    `sameSetup`).
+34. **Undo reverses the change drawn as newest**, if it is still newest.
+    If the newest change is different, the window reports the refusal and
+    refreshes History (`TestUndoRefusesANewerChangeThanHistoryShows`). On
+    success the result is the same as `lodge undo`, and a second undo brings
+    the change back (`TestUndoReversesTheNewestChange`, with `sameSetup`).
 35. **The page offers no undo for a change that the engine does not
     reverse**, and says why (`TestHistorySaysWhyThereIsNoUndo`).
 36. **A dry run changes nothing from any control of History**
