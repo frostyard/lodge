@@ -25,6 +25,9 @@ func setupShims(p *person) {
 set -eu
 real=${0%/*}/chezmoi-real
 case " $* " in
+  *' apply '*' --include=scripts '*)
+    if [ "${LODGE_STOP_AT:-}" = install ]; then export LODGE_SETUP_PID=$PPID; fi
+    exec "$real" "$@" ;;
   *' add '* ) case " $* " in *' --dry-run '* ) exec "$real" "$@" ;; esac ;;
   * ) exec "$real" "$@" ;;
 esac
@@ -156,6 +159,77 @@ func TestSetupRetriesAfterBeingKilled(t *testing.T) {
 			}
 			if got := p.git("log", "-1", "--format=%s"); got != "Start the setup" {
 				t.Errorf("the retried setup has commit %q", got)
+			}
+		})
+	}
+}
+
+func TestSetupRetriesAfterInstallIsKilled(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"tools", []string{"--tools", "bat,skim"}},
+		{"starter", []string{"--starter"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newPerson(t)
+			setupShims(p)
+			brew := filepath.Join(filepath.Dir(p.home), "bin", "brew")
+			if err := os.Rename(brew, brew+"-real"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(brew, []byte(`#!/bin/sh
+set -eu
+if [ "$1" = bundle ] && [ -n "${LODGE_SETUP_PID:-}" ]; then
+  printf 'brew bundle\n' > "$LODGE_TEST_LOG.interrupted"
+  kill -KILL "$LODGE_SETUP_PID"
+  exit 1
+fi
+exec "$0-real" "$@"
+`), 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			killedSetup(p, "install", tc.args...)
+			head := p.git("rev-parse", "HEAD")
+			if data, err := os.ReadFile(p.log + ".interrupted"); err != nil || string(data) != "brew bundle\n" {
+				t.Fatalf("setup did not reach brew bundle: %q (%v)", data, err)
+			}
+			if _, err := os.Stat(p.log); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("an installer ran before the interruption: %v", err)
+			}
+
+			args := append([]string{"setup"}, tc.args...)
+			before := p.snapshot()
+			stdout, stderr, err := p.lodge(append(args, "--dry-run")...)
+			if err != nil {
+				t.Errorf("dry-run retry: %v\n%s\n%s", err, stdout, stderr)
+			} else {
+				mustSay(t, "dry-run retry", stdout, "Would run the install script")
+			}
+			for _, different := range [][]string{{"--tools", "fzf"}, {emptyRepo(t)}} {
+				_, stderr := p.fails(append([]string{"setup"}, different...)...)
+				mustSay(t, "refused setup", stderr, "this computer already has a setup", "`lodge setup` alone", "`lodge install <tool>`")
+			}
+			if p.snapshot() != before {
+				t.Fatal("the dry run or a refusal changed the setup")
+			}
+
+			stdout, stderr = p.ok(args...)
+			mustSay(t, "setup retry", stdout, "This computer is in line with your setup")
+			mustSay(t, "setup retry's progress", stderr, "brew stand-in: on standard output")
+			if !p.status().Clean || p.git("rev-parse", "HEAD") != head {
+				t.Fatal("the retry did not finish applying the original commit")
+			}
+
+			const rel = ".config/lodge/shell.bash"
+			edited := p.read(rel) + "\n# an edit of mine\n"
+			p.write(rel, edited)
+			_, stderr = p.fails(args...)
+			mustSay(t, "retry with a file in the way", stderr, rel, "--replace")
+			if p.read(rel) != edited {
+				t.Fatal("the retry replaced the edit without permission")
 			}
 		})
 	}

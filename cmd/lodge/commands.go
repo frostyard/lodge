@@ -59,7 +59,8 @@ removes the line in ~/.bashrc that loads Snow's terminal tools.
 A tool switched on only in Snow Manager no longer gets set up when Bash
 starts. The backup still has the line.
 
-On a computer that has a setup, "lodge setup" applies it again. If a file
+On a computer that has a setup, "lodge setup" applies it again. You can
+repeat --tools or --starter if their choices match the setup. If a file
 can be replaced, --replace lets Lodge write over it after keeping a copy.
 If a folder is in the way, move it and try again; --replace cannot override
 that refusal.`,

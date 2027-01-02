@@ -189,7 +189,10 @@ design doc as intent.
   fit (`Client.checkConfig`,
   [ADR-0008](docs/adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
   `Client.begin` takes the lock and checks existing setups before a
-  change. `Setup` has its own checks for starting or bringing a setup. The contract, with the test for each rule, is
+  change. `Setup` has its own checks for starting or bringing a setup.
+  For an existing setup, `--tools` or `--starter` must match the saved
+  choices before following the same apply or dry-run path as plain `setup`.
+  The contract, with the test for each rule, is
   [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
   the commit that changes the behaviour.
 - **No secret goes into a setup repo**
