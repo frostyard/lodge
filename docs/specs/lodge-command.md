@@ -28,7 +28,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `lodge git` | `Git`, `SetGit` | Without one of its four flags, shows the Git settings of the setup: the name, the email address, the two sets with each setting, and what the setup's tools add. Changes nothing. With `--name`, `--email`, `--aliases` or `--defaults`, changes those settings as one change (rule 16). |
 | `lodge undo` | `Undo` | Reverses the newest change only if it installed, kept or removed a tool, kept or forgot a file, changed the Git settings, or was itself an undo ([setup repo spec](setup-repo.md#rules), rule 9). |
 | `lodge history` | `History` | Lists the changes of the setup, the newest first, and says whether `lodge undo` reverses the newest. Changes nothing (rule 20). |
-| `lodge apply` | `Apply` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). |
+| `lodge apply [--bash-additions]` | `Apply` or `BashAdditions`, `AddBashAdditions` | Writes the setup's files to this computer and runs the install script, also for a tool of the setup that is not installed (rule 19). First writes Lodge's own files in the setup repo again, as one change, when another release of Lodge wrote them differently (rule 17). With `--bash-additions`, offers the Bash files and startup lines instead (rule 21). |
 | `lodge sync` | `Sync` | Brings the changes that the setup's Git repo holds to this computer, applies them, and sends this computer's changes. `--to` names that repo for a setup that has none (rule 13). |
 | `lodge check` | `Check` | Starts Bash with only the lines of the setup's tools, and with the person's startup files, and lists what the person's shell has another way. Also lists the keys that the setup's tools bind. Changes nothing (rule 15). |
 
@@ -38,6 +38,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
 | `--starter` | `setup` | Start a new setup with the starter tools of the catalog, both Git sets on and places for personal Bash lines (rule 17) |
+| `--bash-additions` | `apply` | Review optional Bash startup lines instead of applying the setup (rule 21) |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept; not folders |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
@@ -562,6 +563,17 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 
     (`TestHistoryListsTheChangesAndSaysWhatUndoDoes` in `tests/e2e` and
     in `cmd/lodge`, `TestHistoryDocumentHasTheContractsKeys`).
+
+21. **`apply --bash-additions` is separate from applying a setup**
+    ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md),
+    [setup repo spec](setup-repo.md#rules), rule 75). It needs an existing
+    setup. At an interactive terminal it shows the lines and asks; only
+    `y` or `yes` creates the files and appends the lines. A decline writes
+    nothing. Non-terminal input, `--json` and `--silent` do not offer the
+    choice. With `--dry-run`, Lodge checks without asking and reports the
+    paths it would write or the refusal
+    (`TestBashAdditionsAskOnlyAtATerminalAndWriteOnlyOnYes`,
+    `TestDryRunFlagChangesNothing`).
 
 ## Not covered yet
 

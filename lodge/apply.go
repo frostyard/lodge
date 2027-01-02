@@ -452,12 +452,18 @@ func (c *Client) lock() (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
+	return flock(f)
+}
+
+// flock takes an exclusive lock and takes ownership of f, closing it on
+// failure or when the caller releases the lock.
+func flock(f *os.File) (func(), error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, ErrLocked
 		}
-		return nil, fmt.Errorf("lock %s: %w", path, err)
+		return nil, fmt.Errorf("lock %s: %w", f.Name(), err)
 	}
 	return func() { _ = f.Close() }, nil
 }

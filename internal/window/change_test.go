@@ -703,3 +703,56 @@ func TestTheWindowRefusesAFolderInTheWay(t *testing.T) {
 		}
 	}
 }
+
+func TestBashAdditionsShowBeforeYesAndNoWritesNothing(t *testing.T) {
+	p, q := newPerson(t), newPerson(t)
+	p.setup()
+	q.setup()
+	old, before := p.read(".bashrc"), p.snapshot()
+	p.look()
+	tt := p.window()
+	click(t, tt, "Show Bash startup lines")
+	tt.Frame()
+	hasAll(t, tt, "# Begin Lodge Bash additions", "# End Lodge Bash additions")
+	if p.snapshot() != before {
+		t.Fatal("showing the preview changed the home")
+	}
+	click(t, tt, "No, leave it alone")
+	tt.Frame()
+	if p.snapshot() != before {
+		t.Fatal("No wrote to the home")
+	}
+	hasNone(t, tt, "Yes, add files and lines")
+	click(t, tt, "Show Bash startup lines")
+	tt.Frame()
+	click(t, tt, "Yes, add files and lines")
+	p.done(tt)
+	offer, err := q.client(false).BashAdditions(t.Context())
+	if err != nil || offer == nil {
+		t.Fatalf("no offer for engine call: %v, %v", offer, err)
+	}
+	if _, err := q.client(false).AddBashAdditions(t.Context(), offer); err != nil {
+		t.Fatal(err)
+	}
+	sameSetup(t, p, q)
+	if got, want := p.read(".bashrc"), q.read(".bashrc"); got != want || got != old+offer.Text() {
+		t.Fatalf("window wrote %q, want %q", got, want)
+	}
+	hasNone(t, tt, "Show Bash startup lines")
+}
+
+func TestBashAdditionsDryRunFromTheWindow(t *testing.T) {
+	p := newPersonWith(t, Options{DryRun: true})
+	p.setup()
+	p.look()
+	tt := p.window()
+	before := p.snapshot()
+	click(t, tt, "Show Bash startup lines")
+	tt.Frame()
+	click(t, tt, "Yes, add files and lines")
+	p.done(tt)
+	hasAll(t, tt, "Dry run: nothing was changed.")
+	if p.snapshot() != before {
+		t.Fatal("dry run changed the home")
+	}
+}
