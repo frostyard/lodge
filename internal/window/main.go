@@ -55,10 +55,11 @@ type Main struct {
 	eng  Engine
 	opts Options
 
-	shell   frostui.Shell
-	dialogs frostui.Dialogs
-	console *frostui.Console
-	jobs    *frostui.Jobs
+	shell      frostui.Shell
+	dialogs    frostui.Dialogs
+	bashReview *lodge.BashOffer
+	console    *frostui.Console
+	jobs       *frostui.Jobs
 
 	// snap is what the pages show. rev changes when it does: the pages
 	// read it, with the jobs' Rev, to draw anew.
@@ -185,6 +186,9 @@ func (m *Main) adopt(snap snapshot) {
 		m.forms.gitEmail.Set(now.Email)
 	}
 	m.snap = snap
+	if snap.Bash.Offer == nil {
+		m.bashReview = nil
+	}
 }
 
 // gitOf returns what a snapshot says about Git, or nothing.

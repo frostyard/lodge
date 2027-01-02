@@ -47,11 +47,11 @@ func TestStarterBashFilesArePersonal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{aliasesBash, envBash, functionsBash} {
-		if !slices.Contains(res.Would, rel) || !slices.Contains(h.files(), rel) {
-			t.Errorf("%s not in the preview or the setup", rel)
+		if !slices.Contains(res.Would, rel) || slices.Contains(h.files(), rel) {
+			t.Errorf("%s is not in the preview or was kept without asking", rel)
 		}
 		text := h.read(rel)
-		mustContain(t, rel, text, "Do not put secrets here.")
+		mustContain(t, rel, text, "Do not put secrets here")
 		for line := range strings.Lines(text) {
 			if !strings.HasPrefix(line, "#") {
 				t.Fatalf("%s has a line that is not a comment: %q", rel, line)
@@ -65,6 +65,19 @@ func TestStarterBashFilesArePersonal(t *testing.T) {
 		t.Fatalf("Undo of setup: %v", err)
 	}
 
+	beforeRC := h.read(".bashrc")
+	if strings.Contains(beforeRC, "# Begin Lodge Bash additions") {
+		t.Fatal("setup added the block before an answer")
+	}
+	addBashLines(t, h)
+	if !strings.HasPrefix(h.read(".bashrc"), beforeRC) {
+		t.Fatal("answer did not preserve the original bytes")
+	}
+	for _, rel := range []string{aliasesBash, envBash, functionsBash} {
+		if _, err := h.AddFile(ctx, rel); err != nil {
+			t.Fatal(err)
+		}
+	}
 	h.appendTo(functionsBash, `my_function() { printf 'function|'; }`+"\n")
 	h.appendTo(aliasesBash, `alias my_alias="printf 'alias|'"`+"\n")
 	h.appendTo(envBash, `export PATH="$HOME/my-bin:$PATH"`+"\n")
@@ -77,7 +90,7 @@ func TestStarterBashFilesArePersonal(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := h.Status(ctx)
-	if err != nil || !slices.Equal(st.Unsaved, []string{aliasesBash, envBash, functionsBash}) {
+	if err != nil || !slices.Equal(st.Unsaved, []string{".bashrc", aliasesBash, envBash, functionsBash}) {
 		t.Fatalf("Status = %+v (%v), want unsaved Bash files", st, err)
 	}
 	if _, err := h.Save(ctx); err != nil {
@@ -142,8 +155,9 @@ func TestStarterSkipsOccupiedBashPaths(t *testing.T) {
 	if name, err := os.Readlink(h.path(envBash)); err != nil || name != "not-here" {
 		t.Fatalf("setup changed an existing link: %q (%v)", name, err)
 	}
-	if !slices.Contains(h.files(), aliasesBash) || slices.Contains(h.files(), functionsBash) || slices.Contains(h.files(), envBash) || slices.Contains(h.files(), ".bash_aliases") {
-		t.Fatalf("setup keeps %q, want only the unused starter slot alongside the entry files", h.files())
+	offer := addBashLines(t, h)
+	if strings.Contains(offer, functionsBash) || strings.Contains(offer, envBash) || !strings.Contains(offer, aliasesBash) {
+		t.Fatalf("offer %q should only load the unused slot", offer)
 	}
 	if got := h.startBash(true, `printf '%s|%s' "$function_loads" "$alias_loads"`); got != "1|1" {
 		t.Fatalf("existing loaders ran %s times, want 1|1", got)
@@ -175,6 +189,7 @@ func TestStarterBashFilesLoadAfterDefaults(t *testing.T) {
 		if got, want := h.startBash(true, probe), "alias ls='ls --color=auto'\n1000|2000|ignoreboth|1|function|0\nold"; got != want {
 			t.Fatalf("before edits: got %q, want %q", got, want)
 		}
+		addBashLines(t, h)
 		h.appendTo(envBash, "HISTSIZE=42\nHISTFILESIZE=43\nHISTCONTROL=ignorespace\nstarter_loads=$(( ${starter_loads:-0} + 1 ))\n")
 		h.appendTo(aliasesBash, "alias ls='ls -lah'\n")
 		if got, want := h.startBash(true, probe), "alias ls='ls -lah'\n42|43|ignorespace|1|function|1\nold"; got != want {
@@ -225,5 +240,88 @@ func TestStarterSkipsALinkedConfig(t *testing.T) {
 	}
 	if h.exists(".config/lodge-user") || strings.Contains(h.read(".bashrc"), starterDir) {
 		t.Fatal("setup seeded or wired starter files through the config link")
+	}
+}
+
+func getBashOffer(t *testing.T, h *home) *lodge.BashOffer {
+	t.Helper()
+	state, err := h.BashAdditions()
+	if err != nil || state.Offer == nil {
+		t.Fatalf("Bash additions: %+v (%v), want an offer", state, err)
+	}
+	return state.Offer
+}
+
+func addBashLines(t *testing.T, h *home) string {
+	t.Helper()
+	offer := getBashOffer(t, h)
+	if _, err := h.AnswerBashAdditions(offer, true); err != nil {
+		t.Fatal(err)
+	}
+	return offer.Text()
+}
+
+func TestExistingBashAdditionsAreOptionalAndNotRestored(t *testing.T) {
+	ctx := t.Context()
+	h := setUp(t)
+	// Leave the old bytes intact, including the initial BOM and mixed
+	// line endings, and terminate the last line before the new block.
+	old := "\ufeff# first\r\n# no final newline"
+	h.write(".bashrc", old)
+	before := h.everything()
+	res, err := h.dry().PrepareBashFiles(ctx)
+	mustBeDry(t, "PrepareBashFiles", res, err, "", aliasesBash, envBash, functionsBash)
+	if h.everything() != before {
+		t.Fatal("preview seeded files")
+	}
+	if _, err := h.Apply(ctx); err != nil {
+		t.Fatal(err)
+	}
+	offer := getBashOffer(t, h)
+	before = h.everything()
+	res, err = h.dry().AnswerBashAdditions(offer, true)
+	mustBeDry(t, "AnswerBashAdditions", res, err, "", ".bashrc")
+	if _, err := h.dry().AnswerBashAdditions(offer, false); err != nil || h.everything() != before {
+		t.Fatalf("dry-run answer changed the home or failed: %v", err)
+	}
+	if _, err := h.AnswerBashAdditions(offer, false); err != nil || h.read(".bashrc") != old {
+		t.Fatalf("No changed ~/.bashrc or failed: %v", err)
+	}
+	if offer = getBashOffer(t, h); !offer.Declined || !strings.HasPrefix(offer.Text(), "\n\n# Begin Lodge Bash additions\n") {
+		t.Fatalf("declined offer = %+v", offer)
+	}
+	if _, err := h.AnswerBashAdditions(offer, true); err != nil || h.read(".bashrc") != old+offer.Text() {
+		t.Fatalf("Yes didn't append exactly what was shown: %v", err)
+	}
+	h.remove(aliasesBash)
+	h.write(".bashrc", old)
+	if _, err := h.Apply(ctx); err != nil {
+		t.Fatal(err)
+	}
+	state, err := h.BashAdditions()
+	if err != nil || state.Offer != nil || h.read(".bashrc") != old || h.exists(aliasesBash) {
+		t.Fatalf("apply did not respect the deletions: %+v (%v)", state, err)
+	}
+}
+
+func TestBashConsentIsForTheFileAndLinesShown(t *testing.T) {
+	h := setUp(t)
+	if _, err := h.PrepareBashFiles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	old := h.read(".bashrc")
+	offer := getBashOffer(t, h)
+	h.write(".bashrc", old+"# changed\n")
+	if _, err := h.AnswerBashAdditions(offer, true); err == nil || h.read(".bashrc") != old+"# changed\n" {
+		t.Fatal("the approval applied to a changed file")
+	}
+	offer = getBashOffer(t, h)
+	h.remove(".bashrc")
+	h.write("rc", old+"# changed\n")
+	if err := os.Symlink("rc", h.path(".bashrc")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.AnswerBashAdditions(offer, true); err == nil || h.read("rc") != old+"# changed\n" {
+		t.Fatal("the approval applied through a linked file")
 	}
 }

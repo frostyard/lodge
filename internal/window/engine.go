@@ -15,13 +15,17 @@ type Engine interface {
 	HasSetup() (bool, error)
 	CheckChezmoi() error
 	BrewPrefixUnwritable(ctx context.Context) bool
-	Status(ctx context.Context) (*lodge.Status, error)
+	StatusForReplace(ctx context.Context) (*lodge.Status, error)
 	CatalogTools(ctx context.Context) ([]lodge.CatalogTool, error)
 	Git(ctx context.Context) (*lodge.GitSettings, error)
 	History(ctx context.Context, limit int) (*lodge.History, error)
 	// Check starts two shells, so the window calls it only when the
 	// person asks (ADR-0013).
 	Check(ctx context.Context) (*lodge.ShellReport, error)
+
+	BashAdditions() (lodge.BashAdditions, error)
+	PrepareBashFiles(ctx context.Context) (*lodge.Result, error)
+	AnswerBashAdditions(offer *lodge.BashOffer, yes bool) (*lodge.Result, error)
 
 	Setup(ctx context.Context, opts lodge.SetupOptions) (*lodge.Result, error)
 	Apply(ctx context.Context) (*lodge.Result, error)
@@ -33,7 +37,7 @@ type Engine interface {
 	SetGit(ctx context.Context, opts lodge.GitOptions) (*lodge.Result, error)
 	AddFile(ctx context.Context, path string) (*lodge.Result, error)
 	RemoveFile(ctx context.Context, path string) (*lodge.Result, error)
-	Undo(ctx context.Context) (*lodge.Result, error)
+	UndoAt(ctx context.Context, commit string) (*lodge.Result, error)
 }
 
 var _ Engine = (*lodge.Client)(nil)
@@ -46,6 +50,8 @@ type snapshot struct {
 	Loaded bool
 	// HasSetup is false on a computer without a setup of Lodge's.
 	HasSetup bool
+	Bash     lodge.BashAdditions
+	BashErr  error
 	// Status is how this computer differs from the setup; nil without a
 	// setup, and when Err is set.
 	Status *lodge.Status
@@ -87,7 +93,8 @@ func load(ctx context.Context, eng Engine, changes int) snapshot {
 	if !has {
 		return snap
 	}
-	st, err := eng.Status(ctx)
+	snap.Bash, snap.BashErr = eng.BashAdditions()
+	st, err := eng.StatusForReplace(ctx)
 	if err != nil {
 		snap.Err = err
 		return snap

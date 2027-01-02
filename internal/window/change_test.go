@@ -265,6 +265,42 @@ func TestWritingOverAFileAsksFirst(t *testing.T) {
 	}
 }
 
+func TestReplacementRefusesFilesChangedAfterTheQuestion(t *testing.T) {
+	const shell = ".config/lodge/shell.bash"
+	const git = ".config/lodge/gitconfig"
+	for _, change := range []struct {
+		name string
+		path string
+	}{
+		{"a listed file changes again", shell},
+		{"another file is now in the way", git},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			p := newPerson(t)
+			p.setup("bat")
+			p.write(shell, "# first edit\n")
+			p.look()
+			tt := p.window()
+			click(t, tt, "Write Lodge's version")
+			hasAll(t, tt, "Write the files of your setup again?", "~/"+shell)
+			hasNone(t, tt, "~/"+git)
+
+			p.write(change.path, "# newer edit\n")
+			before := p.snapshot()
+			click(t, tt, "Write them again")
+			p.done(tt)
+			hasAll(t, tt, "The files to write again have changed; Lodge did not replace them.", "~/"+change.path)
+			if after := p.snapshot(); after != before {
+				t.Fatalf("stale approval changed the home:\nbefore:\n%s\nafter:\n%s", before, after)
+			}
+			click(t, tt, "Write Lodge's version")
+			click(t, tt, "Write them again")
+			p.done(tt)
+			hasAll(t, tt, "Kept a copy of ~/"+change.path)
+		})
+	}
+}
+
 // TestCancelingTheQuestionChangesNothing answers Cancel.
 func TestCancelingTheQuestionChangesNothing(t *testing.T) {
 	p := newPerson(t)
@@ -575,6 +611,10 @@ func TestExplainNamesTheNextStep(t *testing.T) {
 		{"both computers changed a choice", &lodge.DivergedError{Remote: "the repo", Choices: []string{"the version of node"}}, nil, "the version of node", "Make the same choice here"},
 		{"the repo did not take the changes", &lodge.SendError{Remote: "the repo", Err: errors.New("rejected")}, nil, "rejected", "Sync tries again"},
 		{"a secret in a file", &lodge.SecretFileError{Path: ".bashrc", Found: "line 3: a token"}, nil, "line 3: a token", "Take the secret out"},
+		{"a secret in an unsent commit", &lodge.HistorySecretError{Path: "dot_example", Found: "line 3: a token"}, nil,
+			`Setup repo file "dot_example"`, "remove the secret from every affected local commit"},
+		{"a secret made by a sync merge", &lodge.HistorySecretError{Path: "dot_example", Found: "line 3: a token", Merging: true}, nil,
+			"nothing was sent", "Lodge took the merge back"},
 		{"a change that was saved and not applied", &lodge.CommandError{Program: "chezmoi", Args: []string{"apply"}, Err: errors.New("exit status 1")}, saved,
 			"The change is saved in your setup repo (0123456)", "Try again with Bring in line."},
 		{"a sync that received and did not apply", errors.New("the script failed"),
@@ -660,6 +700,78 @@ func TestTheWindowRefusesAFolderInTheWay(t *testing.T) {
 		}
 		if p.snapshot() != before {
 			t.Fatalf("dry run %v: the window changed the home", dry)
+		}
+	}
+}
+
+func TestBashAdditionsShowBeforeYesAndRememberNo(t *testing.T) {
+	p, q := newPerson(t), newPerson(t)
+	p.setup()
+	q.setup()
+	before := p.read(".bashrc")
+	p.look()
+	tt := p.window()
+	click(t, tt, "Prepare Bash files")
+	p.done(tt)
+	if _, err := q.client(false).PrepareBashFiles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	sameSetup(t, p, q)
+	click(t, tt, "Show Bash startup lines")
+	tt.Frame()
+	hasAll(t, tt, "# Begin Lodge Bash additions", "# End Lodge Bash additions")
+	if p.read(".bashrc") != before {
+		t.Fatal("showing the preview changed ~/.bashrc")
+	}
+	click(t, tt, "No, leave it alone")
+	p.done(tt)
+	if p.read(".bashrc") != before || !p.m.snap.Bash.Offer.Declined {
+		t.Fatal("No changed the startup file or was not remembered")
+	}
+	hasNone(t, tt, "Yes, add these lines")
+	click(t, tt, "Show Bash startup lines")
+	tt.Frame()
+	click(t, tt, "Yes, add these lines")
+	p.done(tt)
+	st, err := q.client(false).BashAdditions()
+	if err != nil || st.Offer == nil {
+		t.Fatalf("no offer for engine call: %+v, %v", st, err)
+	}
+	if _, err := q.client(false).AnswerBashAdditions(st.Offer, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := p.read(".bashrc"), q.read(".bashrc"); got != want || got != before+st.Offer.Text() {
+		t.Fatalf("window wrote %q, want %q", got, want)
+	}
+	hasNone(t, tt, "Show Bash startup lines")
+}
+
+func TestBashAdditionsDryRunFromTheWindow(t *testing.T) {
+	p := newPersonWith(t, Options{DryRun: true})
+	p.setup()
+	p.look()
+	tt := p.window()
+	before := p.snapshot()
+	click(t, tt, "Prepare Bash files")
+	p.done(tt)
+	hasAll(t, tt, "Dry run: nothing was changed.")
+	if p.snapshot() != before {
+		t.Fatal("dry run prepared Bash files")
+	}
+	if _, err := p.client(false).PrepareBashFiles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	p.look()
+	tt.Frame()
+	before = p.snapshot()
+	for _, answer := range []string{"No, leave it alone", "Yes, add these lines"} {
+		click(t, tt, "Show Bash startup lines")
+		tt.Frame()
+		click(t, tt, answer)
+		p.done(tt)
+		hasAll(t, tt, "Dry run: nothing was changed.")
+		if p.snapshot() != before {
+			t.Fatalf("dry run of %s changed the home", answer)
 		}
 	}
 }

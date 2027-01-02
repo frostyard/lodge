@@ -27,19 +27,18 @@ func newClient(cmd *cobra.Command) (*sdk.Client, error) {
 	return sdk.New(opts)
 }
 
-// noScanFlag is the flag of the commands that put a file of the person's
-// in the setup repo: add, save and setup.
+// noScanFlag skips scanning when recording or sending setup files.
 const noScanFlag = "no-scan"
 
 // withNoScan gives cmd the --no-scan flag.
 func withNoScan(cmd *cobra.Command) *cobra.Command {
-	cmd.Flags().Bool(noScanFlag, false, "do not scan your files for secrets; use it for a file in which the scan found something that is not a secret")
+	cmd.Flags().Bool(noScanFlag, false, "skip secret scans; use only when the finding is not a secret")
 	return cmd
 }
 
 func newSetupCmd() *cobra.Command {
 	var tools []string
-	var replace, starter bool
+	var replace, starter, noPrompt bool
 	cmd := &cobra.Command{
 		Use:   "setup [repo]",
 		Short: "Start a new setup, or bring yours to this computer",
@@ -51,7 +50,9 @@ A new setup has the tools that --tools names. With --starter it has Lodge's
 starter tools, which "lodge catalog" lists, and Lodge's Git aliases and
 defaults, which "lodge git" shows. The starter also gives you places for
 your Bash functions, aliases and environment in ~/.config/lodge-user/bash/.
-If ~/.config is a symbolic link, the starter does not add those files.
+These are local files. Lodge skips occupied paths and linked folders.
+In a terminal it can show lines that load them and ask to append them to
+~/.bashrc. The startup lines are optional.
 
 A new setup needs ~/.bashrc and ~/.gitconfig to be absent or regular files
 that Lodge can read and write. It stops before making changes if either
@@ -86,6 +87,9 @@ that refusal.`,
 				return failure(err, nil)
 			}
 			res, err := c.Setup(cmd.Context(), opts)
+			if err == nil && !noPrompt {
+				err = offerBashAdditions(cmd, c, false)
+			}
 			return finish(cmd, c, res, err, func(res *sdk.Result) string {
 				return setupHeadline(res, had, opts.From, tilde(c.Home(), c.Source()))
 			})
@@ -94,6 +98,7 @@ that refusal.`,
 	cmd.Flags().StringSliceVar(&tools, "tools", nil, "tools for a new setup, such as bat,zoxide")
 	cmd.Flags().BoolVar(&starter, "starter", false, "start a new setup with Lodge's starter tools and its Git aliases and defaults")
 	cmd.Flags().BoolVar(&replace, "replace", false, "back up and replace files that are in the way, not folders")
+	cmd.Flags().BoolVar(&noPrompt, "no-prompt", false, "do not ask to add Bash startup lines")
 	return withNoScan(cmd)
 }
 
@@ -330,7 +335,8 @@ writing its own files again, or a commit you made by hand.
 }
 
 func newApplyCmd() *cobra.Command {
-	return &cobra.Command{
+	var reconsider, noPrompt bool
+	cmd := &cobra.Command{
 		Use:   "apply",
 		Short: "Bring this computer in line with your setup",
 		Long: `Write the files of your setup to this computer and run the install script.
@@ -339,7 +345,11 @@ yet, such as after an install that failed halfway.
 
 A new release of Lodge can change the lines that a tool gets. When your
 setup repo holds the files of another release, "lodge apply" first writes
-them again from your choices, as one change.`,
+them again from your choices, as one change.
+
+Apply also prepares unused places for your own Bash lines. In a terminal
+Lodge shows the startup lines before asking to append them to ~/.bashrc.
+Use --bash-additions to see the offer again after declining.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
@@ -347,9 +357,15 @@ them again from your choices, as one change.`,
 				return failure(err, nil)
 			}
 			res, err := c.Apply(cmd.Context())
+			if err == nil && !noPrompt {
+				err = offerBashAdditions(cmd, c, reconsider)
+			}
 			return finish(cmd, c, res, err, applyHeadline)
 		},
 	}
+	cmd.Flags().BoolVar(&reconsider, "bash-additions", false, "show the optional Bash startup lines again after declining")
+	cmd.Flags().BoolVar(&noPrompt, "no-prompt", false, "do not ask to add Bash startup lines")
+	return cmd
 }
 
 func newSyncCmd() *cobra.Command {
@@ -370,7 +386,7 @@ together. It stops if both changed the same thing in two ways, or if a
 folder is in the way of applying the incoming setup.
 
 Anyone who can read that Git repo can read the files in your setup. Lodge
-scans the files it sends for secrets first, and stops when it finds one.
+scans current files and files in outgoing commits for secrets before pushing.
 Save your edits before you sync: "lodge sync" does not start while a file
 of yours has edits that are not saved.`,
 		Example: `  lodge sync --to git@github.com:you/dotfiles.git

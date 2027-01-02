@@ -71,7 +71,8 @@ func TestApplyWritesLodgesFilesAgainAfterAnotherRelease(t *testing.T) {
 
 	before := h.everything()
 	res, err := h.dry().Apply(ctx)
-	mustBeDry(t, "a dry run of Apply", res, err, "Write Lodge's files again", ".config/lodge/shell.bash")
+	mustBeDry(t, "a dry run of Apply", res, err, "Write Lodge's files again",
+		aliasesBash, envBash, functionsBash, ".config/lodge/shell.bash")
 	if h.everything() != before {
 		t.Fatal("a dry run of Apply changed something")
 	}
@@ -161,7 +162,7 @@ func TestWritingAgainTakesAwayWhatTheChoicesDoNotGive(t *testing.T) {
 	}
 	res, err := h.dry().Apply(ctx)
 	mustBeDry(t, "a dry run of Apply", res, err, "Write Lodge's files again",
-		".config/lodge/Brewfile", ".config/lodge/old.conf", lodge.InstallScript)
+		aliasesBash, envBash, functionsBash, ".config/lodge/Brewfile", ".config/lodge/old.conf", lodge.InstallScript)
 
 	if _, err := h.Apply(ctx); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -242,7 +243,8 @@ func TestPreviewReportsAnOutdatedInstallScript(t *testing.T) {
 	}
 	before := h.everything()
 	preview, err := h.dry().Apply(ctx)
-	mustBeDry(t, "preview of a changed install script", preview, err, "Write Lodge's files again", lodge.InstallScript)
+	mustBeDry(t, "preview of a changed install script", preview, err, "Write Lodge's files again",
+		aliasesBash, envBash, functionsBash, lodge.InstallScript)
 	if h.everything() != before {
 		t.Fatal("the preview changed something")
 	}

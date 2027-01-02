@@ -18,7 +18,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 
 | Command | Call | What it does |
 | --- | --- | --- |
-| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools, Git settings and personal Bash files (rule 17). On a computer that has a setup, applies it again. |
+| `lodge setup [repo]` | `Setup` | Starts a new setup, or brings the one at the Git URL or path `repo` to this computer. `--starter` starts it with Lodge's starter tools, Git settings and personal Bash files (rule 21). On a computer that has a setup, applies it again. |
 | `lodge catalog` | `CatalogTools` | Lists the catalog's tools by group, and marks the ones that the setup has. Works without a setup. Changes nothing (rule 17). |
 | `lodge status` | `Status` | Shows the tools in the setup and how this computer differs, a tool that is not installed included (rule 19). Also lists the tools that are here and not in the setup, the second copies of the setup's tools (rule 12), and the changes that are not sent (rule 14). Changes nothing. |
 | `lodge install <tool>` | `Install` | Puts a tool in the setup and installs it: a catalog tool, another Homebrew formula by its bare name or a tool from the mise registry. For a tool in the setup, changes its installer or version. |
@@ -37,7 +37,9 @@ shows mise's own install command as advice, not as a step Lodge runs
 | Flag | On | Meaning |
 | --- | --- | --- |
 | `--tools a,b` | `setup` | The tools of a new setup: names as for `install`. With `--starter`, tools on top of the starter's |
-| `--starter` | `setup` | Start a new setup with the starter tools of the catalog, both Git sets on and places for personal Bash lines (rule 17) |
+| `--starter` | `setup` | Start a new setup with the starter tools of the catalog, both Git sets on and places for personal Bash lines (rule 21) |
+| `--no-prompt` | `setup`, `apply` | Do not ask to append Bash startup lines (rule 21) |
+| `--bash-additions` | `apply` | Show the offer again after declining (rule 21) |
 | `--replace` | `setup` | Write over files that are in the way, after a copy of each has been kept; not folders |
 | `--with brew\|mise` | `install`, `add` | The installer; Lodge records it when it differs from the catalog's. For `add` of a tool: the installer whose copy to keep, which must hold the tool |
 | `--version <v>` | `install` | The version that mise installs |
@@ -47,7 +49,7 @@ shows mise's own install command as advice, not as a step Lodge runs
 | `--defaults on\|off` | `git` | Turns the set of 7 Git defaults on or off |
 | `--limit <n>` | `history` | How many changes to list: 20 without the flag, and 0 for all |
 | `--to <address>` | `sync` | The Git repo that keeps the setup, for a setup that syncs with none yet: a URL, an address such as `git@example.org:you/dotfiles.git`, or the path of a repo on this computer. A relative path is read from the working directory |
-| `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan the person's files for secrets (rules 10 and 13) |
+| `--no-scan` | `add`, `save`, `setup`, `sync` | Do not scan for secrets; for `sync`, this skips both files and outgoing history (rules 10 and 13) |
 | `--dry-run`, `-n` | every command | Check and report; change nothing (rule 2) |
 | `--json` | every command | Print one JSON document on standard output (rule 4) |
 | `--silent`, `-s` | every command | Keep the install script's output off standard error |
@@ -90,6 +92,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `copies` | array of objects | After `add` of a tool: each copy of it that the setup does not install. `tool` is the name in the setup, `installer` is who holds the copy, `name` is the name that installer knows it by, and `version` is what mise's own config asks for |
 | `file` | object | The file that `add` or `remove` changed in the setup: `path`, relative to the home directory, and its `permissions_before` and `permissions_after` on this computer, each as four octal digits such as `"0644"` |
 | `saved` | array of strings | The files whose edits `save` recorded |
+| `bash_files` | array of strings | New local files for personal Bash additions (rule 21) |
 | `would` | array of strings | What a dry run found the command would write: paths relative to the home directory, and `install script` |
 | `backups` | array of objects | Each copy that Lodge kept: `path` (relative to the home directory) and `copy` (absolute). A backed-up file link has the same target as the original (setup repo spec, rule 5) |
 | `unsaved` | array of strings | The person's files that the command left alone because they have edits |
@@ -131,7 +134,7 @@ The `apply --json` result has no field for inactive startup entries. Use
 | `unsaved`, `missing`, `edited`, `existing`, `pending`, `not_loaded`, `uncommitted` | arrays of strings | The `Status` fields of the same names in the [setup repo spec](setup-repo.md#the-calls) |
 | `not_in_setup` | array of objects | Each tool that an installer holds on this computer and that the setup does not have: `name`, `installer`, `version` when mise's own config asks for one version, and `keepable`, which is `false` for a name that `add` does not take |
 | `copies` | array of objects | Each copy of a tool of the setup that the setup does not install, as in `copies` above |
-| `remote` | string | The address of the Git repo that the setup syncs with; `""` when it syncs with none |
+| `remote` | string | The configured push address of `origin`; `""` when the setup has no remote |
 | `unsent` | array of objects | Each change here that the repo at `remote` did not have at the last sync, oldest first: `commit` and `subject` |
 
 ### The check document
@@ -266,8 +269,9 @@ The example shows one group and one tool.
 
 ### The error document
 
-A command that fails with `--json` prints this document on standard output,
-and the same message on standard error.
+A command that fails with `--json` prints this document on standard output
+and reports the error on standard error. When Sync offers a recovery recipe
+(rule 13), `--json` includes the recipe only in the document.
 
 | Key | Type | Holds |
 | --- | --- | --- |
@@ -387,6 +391,20 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       a temporary checkout, not the setup repo
       ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md);
       `TestReportsAFolderInTheWayAndResendsAMissingBranch`).
+    - A secret found by scanning files in outgoing commits stops the push and
+      names the file in the setup repo ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)).
+      The command can show a Bash recipe only for an empty destination or
+      when the local branch contains the destination's tip. In text mode,
+      the recipe goes to standard error without error formatting. It enters
+      the setup repo and keeps
+      the current tree in a new commit, even without a Git identity, without
+      changing Git config. It updates the setup branch and creates the
+      backup branch in one Git transaction. The local backup still holds the
+      secret; keep it local and delete it when done. If the local branch
+      does not contain the destination's tip, integrate the destination's
+      changes without pushing and clean the affected local commits before
+      syncing again
+      (`TestSyncPrintsACleanHistoryRecipeOnlyWhenItKeepsTheRemoteChanges`).
     - `undo` refuses the change that put two computers together.
     - Each of these errors says the next step: a setup that syncs with no
       repo, an edit that is not saved, a choice that both computers made in
@@ -397,8 +415,9 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       were
       (`TestAPersonSyncsTwoComputers`, `TestDryRunFlagChangesNothing`).
 14. **`status` lists the changes that are not sent**, with the address of
-    the repo, and no longer lists them after a sync. They do not change
-    `clean` or the exit status (`TestAPersonSyncsTwoComputers`).
+    the push destination, and no longer lists them after a sync. It uses
+    the local tracking ref without querying the destination. They do not
+    change `clean` or the exit status (`TestAPersonSyncsTwoComputers`).
 15. **`check` shows where the person's shell differs from the tools' lines**
     ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)).
     - The text names each thing with what the person's shell has in its
@@ -451,8 +470,7 @@ names five there, for the same reason, and rules 18 and 20 name one each.
     ([ADR-0015](../adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
     - `setup --starter` starts a setup with the catalog's starter tools and
       both Git sets on, and names the tools it has. `--tools` adds to them.
-      It seeds personal Bash files as in the [setup repo spec](setup-repo.md#rules),
-      rule 58 ([ADR-0025](../adr/0025-seed-personal-bash-files-with-the-starter.md)).
+      It seeds personal Bash files (rule 21).
       `--dry-run` names the tools it would have, and changes nothing
       (rule 2). With a repo it is an error that changes nothing. On a
       computer that has a setup, the choices must match (rule 1).
@@ -546,6 +564,17 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 
     (`TestHistoryListsTheChangesAndSaysWhatUndoDoes` in `tests/e2e` and
     in `cmd/lodge`, `TestHistoryDocumentHasTheContractsKeys`).
+
+21. **`apply` can prepare and offer to load personal Bash additions**
+    ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md);
+    [setup repo spec](setup-repo.md#rules), rule 75). `setup` offers the same
+    lines when it prepares these files. The terminal shows the lines before
+    asking to append them to the end of `~/.bashrc`. Only `y` or `yes`
+    accepts. Declining leaves the file unchanged and suppresses future
+    automatic offers; `lodge apply --bash-additions` shows them again.
+    There is no prompt in a dry run, with `--json`, `--silent`,
+    `--no-prompt`, or when input or the prompt output is not a terminal.
+    (`TestBashAdditionsAskOnlyAtATerminalAndRememberNo`).
 
 ## Not covered yet
 

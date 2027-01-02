@@ -1,0 +1,5 @@
+name = "xh"
+about = "Send HTTP requests from the command line"
+package = "xh"
+installer = "brew"
+group = "system"

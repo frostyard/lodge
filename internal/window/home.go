@@ -231,6 +231,7 @@ func (m *Main) homePage() {
 		m.setupCards()
 		return
 	}
+	m.bashAdditionsCard()
 	st := m.snap.Status
 	diffs := differences(st)
 	frostui.Figures([]frostui.Figure{

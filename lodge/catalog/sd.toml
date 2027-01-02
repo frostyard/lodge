@@ -1,0 +1,5 @@
+name = "sd"
+about = "Find and replace text"
+package = "sd"
+installer = "brew"
+group = "files"

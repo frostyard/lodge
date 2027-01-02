@@ -83,7 +83,9 @@ that can be seen working. Sizes are relative.
   changes that are not sent in `lodge status`
   ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md); spec rules
   37 to 44), checked on 2026-12-31 with repos in a directory of the same
-  computer, not with a repo at a Git host. Built: `lodge check`
+  computer, not with a repo at a Git host. Its scan of outgoing history
+  is covered by rule 41 of the [setup repo spec](../specs/setup-repo.md#rules)
+  ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)). Built: `lodge check`
   ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md); spec
   rules 45 to 48), checked on 2026-12-31 in temporary homes with stand-ins
   for the tools' lines, and once with the 5 real programs in a throwaway
@@ -91,9 +93,9 @@ that can be seen working. Sizes are relative.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
-- [x] Add the [catalog](../design/overview.md#the-catalog). Built: the 26
-  tools of the design's table. The 5 with shell lines were checked together
-  in a real Bash on 2026-12-31, and the names of all 26 against the real
+- [x] Add the [catalog](../design/overview.md#the-catalog). Built: the tools of
+  the design's table. On 2026-12-31 the 5 with shell lines were checked
+  together in a real Bash, and the initial 26 names against the real
   Homebrew and mise
   ([design](../design/overview.md#what-the-prototypes-showed)). Built:
   `keys` (spec rule 49). Built: the Git settings, which are the two sets

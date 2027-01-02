@@ -123,6 +123,9 @@ func syncSaid(res *lodge.Result) string {
 // kept and what it left alone.
 func resultLines(home string, res *lodge.Result) []string {
 	var lines []string
+	if len(res.BashFiles) > 0 {
+		lines = append(lines, "Prepared local Bash files: "+inHomeList(res.BashFiles)+". Use Your files to keep one in your setup.")
+	}
 	if res.MiseMissing {
 		lines = append(lines, "mise is not installed. "+lodge.MiseInstallAdvice)
 		if res.DryRun {

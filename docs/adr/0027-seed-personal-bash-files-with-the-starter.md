@@ -1,6 +1,6 @@
-# 0025 — Seed personal Bash files with the starter
+# 0027 — Seed personal Bash files with the starter
 
-- **Status:** Accepted
+- **Status:** Superseded by [0028](0028-ask-before-loading-personal-bash-files.md)
 - **Date:** 2027-01-01
 
 ## Context
