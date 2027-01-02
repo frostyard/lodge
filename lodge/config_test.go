@@ -9,7 +9,7 @@ import (
 )
 
 // TestChezmoiSettingsThatDoNotFitStopLodge puts one setting at a time in
-// the person's chezmoi configuration, and requires that every call stops
+// the person's chezmoi configuration, and requires the tested calls to stop
 // with a *ConfigError that names it, and changes nothing (ADR-0008).
 func TestChezmoiSettingsThatDoNotFitStopLodge(t *testing.T) {
 	ctx := t.Context()

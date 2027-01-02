@@ -3,3 +3,12 @@ about = "Edit text in the terminal"
 package = "micro"
 installer = "brew"
 group = "files"
+
+[guide]
+program = "micro"
+summary = "Edit a text file in the terminal"
+when = "You want to jot something down or change a line without leaving the terminal."
+try = [
+  { input = "micro notes.txt", does = "Open notes.txt in the editor." },
+  { input = "micro notes.txt +3", does = "Open the file at line 3." },
+]

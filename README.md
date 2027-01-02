@@ -43,7 +43,7 @@ The window opens as **Lodge** in the launcher or with `lodge-window`. The packag
 
 **From source.** With the Go release that `go.mod` names, run `make build`, then put the programs in `build/` on your `PATH`.
 
-Both programs need [chezmoi](https://www.chezmoi.io/) and Git, and use Homebrew or mise to install tools. The window also needs GTK 4 and Pango. The cask brings chezmoi.
+Setup uses [chezmoi](https://www.chezmoi.io/) and Git; Homebrew or mise install tools. The window also needs GTK 4 and Pango. The cask brings chezmoi.
 
 Install mise for language tools: `curl -fsSL https://mise.run | sh` (installs `~/.local/bin/mise`). Lodge never runs it.
 
@@ -66,6 +66,7 @@ lodge install node --version 22
 lodge status                 # see what differs
 lodge add ripgrep            # keep a tool that is installed already
 lodge add ~/.config/starship.toml   # keep a settings file of yours
+lodge guide                  # tool examples
 lodge check                  # where your shell differs from what your tools set up
 lodge undo                   # reverse the newest change if Lodge can undo it
 lodge history                # the changes of your setup, the newest first

@@ -3,3 +3,12 @@ about = "Show which folders fill the disk"
 package = "dust"
 installer = "brew"
 group = "system"
+
+[guide]
+program = "dust"
+summary = "See which folders take up space"
+when = "You want to find large files or folders before clearing space."
+try = [
+  { input = "dust .", does = "Show what takes up the most room here." },
+  { input = "dust -d 1 .", does = "Show just the top-level breakdown." },
+]

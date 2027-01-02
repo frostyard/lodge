@@ -13,7 +13,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 [window spec](../specs/lodge-window.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2027-01-02:** the engine and 13 commands are built, and the
+**State on 2027-01-02:** the engine and 14 commands are built, and the
 window has its shell and its five pages. The catalog
 has 29 tools. Other Homebrew core formulae and tools from the mise registry
 install without Lodge's settings (see [Architecture](#architecture)). A
@@ -41,7 +41,7 @@ lodge window ──┘        │             └─► install script ─► br
 | --- | --- | --- |
 | `lodge/` | built; 29 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
-| `cmd/lodge/` | built; 13 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
+| `cmd/lodge/` | built; 14 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
 | `internal/window/` | built: the shell and five pages | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
 | `cmd/lodge-window/main.go` | built | The window's entry point: reads `--dry-run`, `--version` and `--help`, then runs `window.Run` |
@@ -79,7 +79,7 @@ lodge window ──┘        │             └─► install script ─► br
   .lodge.toml                         your choices         Lodge writes
   dot_bashrc                          ~/.bashrc            yours
   dot_gitconfig                       ~/.gitconfig         yours
-  dot_config/lodge-user/bash/         personal Bash files  yours (new starter)
+  dot_config/lodge-user/bash/         personal Bash files  yours
   dot_config/exact_lodge/             ~/.config/lodge/     Lodge writes
     shell.bash
     gitconfig
@@ -140,7 +140,7 @@ defaults = true
 The engine reads every key above, and refuses a key it does not know.
 
 Lodge leaves the person's chezmoi configuration file alone, and refuses to
-work while it has one of six settings that make chezmoi and Lodge disagree:
+use chezmoi while it has one of six settings that make chezmoi and Lodge disagree:
 `git.autoAdd`, `git.autoCommit`, `git.autoPush`, a `mode` other than `file`,
 and a `sourceDir` or `destDir` of its own
 ([ADR-0008](../adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
@@ -212,11 +212,12 @@ terminal with Lodge's lines, that call stops and names `lodge install <tool>
 ### The catalog
 
 The catalog ships inside Lodge. Each entry is a small file, plus a file of
-shell lines or of Git settings when the tool needs one:
+shell lines or of Git settings when the tool needs one. Each entry has a
+`[guide]` too; the example shows the basic fields:
 
 ```toml
 name = "atuin"
-about = "Search all your shell history"
+about = "Search your shell history"
 package = "atuin"
 installer = "brew"
 group = "shell"
@@ -258,6 +259,14 @@ the files and lines stay local unless kept and saved
 ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md);
 [setup repo spec](../specs/setup-repo.md#rules), rule 75;
 [roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)).
+
+**The guide.** `lodge guide` reads the setup’s choices and offers a first
+thing to try with each catalog tool available on the path. Ask for a tool
+by its setup name or command, such as `lodge guide rg`. The command does
+not see the calling shell’s keys or functions, so its examples do not
+use them. See [ADR-0029](../adr/0029-guide-from-the-setup.md), the
+[command spec](../specs/lodge-command.md#the-guide-document) and
+[Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium).
 
 `keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
@@ -339,6 +348,7 @@ does. It runs only when asked, and a dry run starts no shell.
 | --- | --- |
 | `lodge setup [repo]` | Start a new setup, or bring yours to this machine. `--starter` starts with Lodge's starter tools and Git settings |
 | `lodge catalog` | List the catalog's tools by group, and mark the ones of the setup |
+| `lodge guide [tool]` | List the setup’s tools. Show examples for catalog tools on the path |
 | `lodge status` | Show what is different on this computer |
 | `lodge install <tool>` | Choose the installer, save it, install it. `--with` and `--version` override |
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
@@ -351,7 +361,7 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All thirteen are built; the [command spec](../specs/lodge-command.md) is their
+All fourteen are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
@@ -656,8 +666,8 @@ Each of these cost a failed prototype run:
   first; a name such as `60-lodge.conf` would lose its line (ADR-0007).
 - **A chezmoi configuration can make chezmoi commit by itself.** With
   `git.autoCommit` on, `chezmoi add` ran `git commit`, without the trailer
-  that Undo reads. Lodge reads `chezmoi dump-config` before every call
-  (ADR-0008).
+  that Undo reads. Lodge reads `chezmoi dump-config` before each call
+  that uses chezmoi (ADR-0008).
 - **`chezmoi dump-config` reports the `--source` it was given.** Ask without
   `--source` and `--destination` to learn what a `chezmoi` command typed by
   the person uses.
@@ -851,7 +861,7 @@ machine, with `go test ./...`:
 | --- | --- |
 | The real binary, in a temporary home: setup, install with a version, save, remove, undo and apply each print what they did, and `status --json` ends clean | `TestAPersonSetsUpInstallsSavesAndUndoes` |
 | With `--dry-run`, each of 7 commands leaves the home directory, the setup repo and the installers' record byte for byte as they were | `TestDryRunFlagChangesNothing`, `TestADryRunChangesNothing` |
-| A chezmoi configuration with `git.autoCommit`, `git.autoAdd`, `git.autoPush`, `mode = "symlink"`, a `sourceDir` or a `destDir` stops every call before it writes anything | `TestChezmoiSettingsThatDoNotFitStopLodge` |
+| A chezmoi configuration with `git.autoCommit`, `git.autoAdd`, `git.autoPush`, `mode = "symlink"`, a `sourceDir` or a `destDir` stops the tested calls before they write anything | `TestChezmoiSettingsThatDoNotFitStopLodge` |
 | Each of 8 rules, broken on purpose in a copy of the code, made a test fail: the `--dry-run` flag, the dry run of an install, the configuration check, the script's live output, `--silent`, the chosen installer, the order of check and lock, and a second setup with tools | the tests the specs name |
 
 The second slice added tools outside the catalog and four catalog entries.
