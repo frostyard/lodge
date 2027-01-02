@@ -435,6 +435,16 @@ Homebrew and mise.
     (`TestTheReportLeavesTheControlThatAskedInView`). A change that a
     question asked for, such as writing over files, has no such control.
 
+41. **Home offers personal Bash files and startup lines together.**
+    **Show Bash startup lines** displays the exact block to append to
+    `~/.bashrc`. **No, leave it alone** closes the preview without
+    writing. **Yes, add files and lines** asks the engine to seed the
+    files and append the block as a separate job, not an Apply
+    ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md),
+    [setup repo spec](setup-repo.md#rules), rule 75;
+    `TestBashAdditionsShowBeforeYesAndNoWritesNothing`,
+    `TestBashAdditionsDryRunFromTheWindow`).
+
 ## Not covered yet
 
 - An APT publication request is not proof that the package is available.

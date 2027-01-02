@@ -115,6 +115,10 @@ that can be seen working. Sizes are relative.
   needs no entry: `lodge add ~/.config/git/ignore` keeps it. Not built: a
   settings file for another tool than Starship, and a way to add the
   starter to a setup that exists.
+- [x] Offer the personal Bash files on existing setups without adding the
+  starter's tools ([design](../design/overview.md#the-catalog),
+  [command spec](../specs/lodge-command.md#rules), rule 21;
+  [ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md)).
 - [ ] Add the [clash test](../design/overview.md#clash-checks). On Snow forky
   it loads the terminal's own script and requires the window title and the
   exit status. Built (spec rule 50): it passed on the owner's machine on
@@ -223,6 +227,9 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
   ([window package spec](../specs/lodge-window.md#the-package)). After
   attestation it asks `frostyard/apt-publisher` to publish the package
   ([ADR-0022](../adr/0022-request-apt-publication-for-the-window.md)).
+- Home includes the Bash additions offer for existing setups
+  ([window spec](../specs/lodge-window.md#rules), rule 41;
+  [ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md)).
 - **Done when:** everything in Phase 2 can be done without a terminal, and the
   same choices made in the window and the command produce the same files.
 

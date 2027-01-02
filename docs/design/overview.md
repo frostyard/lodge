@@ -251,6 +251,14 @@ nothing records where they came from. `lodge setup` without the flag still
 starts with the tools it is given. The window offers the same set: its
 switch for the starter tools starts on.
 
+**Bash additions on an existing setup.** The command and Home show the
+block before asking. Yes seeds unused places and appends the shown block at
+the end of `~/.bashrc`; no writes nothing. This is separate from Apply, and
+the files and lines stay local unless kept and saved
+([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md);
+[setup repo spec](../specs/setup-repo.md#rules), rule 75;
+[roadmap, Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium)).
+
 With the default key choice, `keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
 for Atuin. An entry with shell lines has an

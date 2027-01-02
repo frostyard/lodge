@@ -30,7 +30,7 @@ use another directory (rule 19).
 | --- | --- | --- | --- |
 | `.lodge.toml` | none | Lodge | The person's choices |
 | `dot_bashrc` | `~/.bashrc` | the person | Their Bash setup, with Lodge's entry for `shell.bash` |
-| `dot_config/lodge-user/bash/{env,functions,aliases}.bash` | `~/.config/lodge-user/bash/{env,functions,aliases}.bash` | the person | Bash additions; the starter seeds only unused paths (rule 58) |
+| `dot_config/lodge-user/bash/{env,functions,aliases}.bash` | `~/.config/lodge-user/bash/{env,functions,aliases}.bash` | the person | Bash additions (rules 58 and 75) |
 | `dot_gitconfig` | `~/.gitconfig` | the person | Their Git settings, with Lodge's `[include]` entry |
 | `dot_config/exact_lodge/shell.bash` | `~/.config/lodge/shell.bash` | Lodge | Shell setup of the chosen tools |
 | `dot_config/exact_lodge/gitconfig` | `~/.config/lodge/gitconfig` | Lodge | Git settings: who the person is, the two sets and the tools' settings |
@@ -59,7 +59,7 @@ Lodge keeps three things outside the repo:
 | --- | --- | --- | --- |
 | `version` | integer | yes | `1` |
 | `tools` | array of strings | yes | Tool names, in order, each once: a catalog name, or the name an installer knows a tool outside the catalog by. Lower-case letters, digits and `._+@-` |
-| `keep_bash_keys` | boolean | no | Defaults to `false`; Lodge writes it only when `true` (rule 76) |
+| `keep_bash_keys` | boolean | no | Defaults to `false`; Lodge writes it only when `true` (rule 77) |
 | `[installer]` | table of strings | no | Each key is in `tools`; each value is `"brew"` or `"mise"`. A catalog tool has a key only when its installer is not the catalog's. A tool outside the catalog always has one |
 | `[versions]` | table of strings | no | Each key is in `tools` and is installed by mise; each value is not empty |
 | `[git]` `name` | string | no | No control character |
@@ -141,7 +141,7 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). With Keep Bash keys, replace the fzf and Atuin steps with the optional shortcut step (rule 76). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
+| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). With Keep Bash keys, replace the fzf and Atuin steps with the optional shortcut step (rule 77). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
@@ -183,11 +183,14 @@ The two entries in the person's files are:
 Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
 `RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save`, `Undo`, `UndoAt`, `Apply`
-and `Sync` then take the lock, unless the call is a dry run. `Catalog()`
-and `Groups()` are functions of the package: they read the catalog only.
+and `Sync` then take the lock, unless the call is a dry run. `AddBashAdditions`
+takes an existing setup lock, without creating one, unless it is a dry run.
+`Catalog()` and `Groups()` are functions of the package: they read the catalog only.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
+| `BashAdditions(ctx)` | Plans the optional Bash files and exact append on an existing setup (rule 75) | none |
+| `AddBashAdditions(ctx, offer)` | Seeds the approved local files and appends the block (rule 75) | none |
 | `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. `Starter` starts it with the starter tools and both Git sets, and seeds personal Bash files (rule 58). Then applies. With a setup: applies it (rule 21). Before it applies a setup that it did not just start, it writes Lodge's files again when this Lodge writes them differently (rule 61). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). On an existing setup, a `Replacement` from `StatusForReplace` makes it refuse if the files listed for approval no longer match. | `Start the setup`, for a new setup; `Write Lodge's files again`, when they differed |
 | `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, a bare Homebrew formula name or a name from the mise registry (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `AddTool(tool, AddOptions)` | Keeps an installed Homebrew formula or a tool requested by mise's own config in `tools`, with that installer, then applies. `With` chooses the installer when both hold the tool. See rules 35 and 36. | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
@@ -195,7 +198,7 @@ and `Groups()` are functions of the package: they read the catalog only.
 | `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
 | `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
 | `SetGit(GitOptions)` | Sets `name`, `email`, `aliases` and `defaults` of `[git]`, each when the option names it, then applies (rule 55). An empty `Name` or `Email` clears the value. | `Set the Git settings: <what changed>`, such as `name, aliases on` |
-| `SetKeepBashKeys(on)` | Saves and applies the Bash key choice (rule 76) | `Turn Keep Bash keys on` or `Turn Keep Bash keys off` |
+| `SetKeepBashKeys(on)` | Saves and applies the Bash key choice (rule 77) | `Turn Keep Bash keys on` or `Turn Keep Bash keys off` |
 | `KeepBashKeys()` | Returns the saved Bash key choice without starting Bash | none |
 | `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
@@ -207,7 +210,7 @@ and `Groups()` are functions of the package: they read the catalog only.
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
 | `StatusForReplace()` | Like `Status`, with the file states needed to confirm replacing `Missing`, `Edited` and `Existing` (see the [window spec](lodge-window.md#rules)). | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
-| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists catalog keys (rule 49) or observed Keep Bash keys shortcuts (rule 76). It changes nothing itself; the shells run the person's startup files | none |
+| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists catalog keys (rule 49) or observed Keep Bash keys shortcuts (rule 77). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
 | `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for most multi-key sequences and for a key without Ctrl or Alt; it also names Ctrl+X h and Ctrl+X f | none |
@@ -268,7 +271,7 @@ any other error this computer is not in line with them yet (rule 42).
 
 | `Status` field | Lists |
 | --- | --- |
-| `KeepBashKeys` | The saved choice for new Bash sessions (rule 76) |
+| `KeepBashKeys` | The saved choice for new Bash sessions (rule 77) |
 | `Tools` | The tools in the setup, each with its `Name`, `About`, `Package`, `Installer` and, for a tool from mise, `Version` |
 | `Files` | The person's own files in the setup, `~/.bashrc` and `~/.gitconfig` included, relative to the home directory |
 | `Unsaved` | The person's files with edits that `Save` has not recorded |
@@ -307,8 +310,8 @@ any other error this computer is not in line with them yet (rule 42).
 | `ShellReport` field | Holds |
 | --- | --- |
 | `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines (or `bash-keys` for the optional fzf and Atuin lines), then `lodge` (`OwnLines`), Lodge's own lines (rule 69) |
-| `Keys` | With the default choice: the keys that the catalog states (rule 49). With Keep Bash keys: the Lodge shortcuts observed with their `Keymaps`, and none if Bash was not started (rule 76). Each entry names its `Key`, `Tool`, and the tools that `Also` bind it |
-| `KeepBashKeys` | Whether the setup uses the optional Bash key choice (rule 76) |
+| `Keys` | With the default choice: the keys that the catalog states (rule 49). With Keep Bash keys: the Lodge shortcuts observed with their `Keymaps`, and none if Bash was not started (rule 77). Each entry names its `Key`, `Tool`, and the tools that `Also` bind it |
+| `KeepBashKeys` | Whether the setup uses the optional Bash key choice (rule 77) |
 | `Compared` | `true` when `Check` started the two shells and compared them: not in a dry run, and not with `NotLoaded` |
 | `NotLoaded` | `true` when `~/.bashrc` does not hold Lodge's entry; `Check` then starts no shell (rule 47) |
 | `Inactive` | The entries of `Tools` whose lines add nothing to a shell (rule 46) |
@@ -632,7 +635,7 @@ has them (rule 50). The
     then each tool's lines by its entry's `order`. With the default choice,
     Atuin's lines come after fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's,
     and zoxide's come last of the tools'. Keep Bash keys replaces the fzf
-    and Atuin steps with its own step after the other tools (rule 76).
+    and Atuin steps with its own step after the other tools (rule 77).
     Lodge's installer lines come last in both cases (rule 63)
     (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
     `TestReadCatalogRejectsABadEntry`).
@@ -1374,8 +1377,8 @@ has them (rule 50). The
     Separately, `AddFile`, `Save` and `Setup` stop if Git would omit a
     required source file from a commit. This also applies to a new source
     name for a saved file, to planned Bash files for a new starter setup
-    (rule 58), and to generated files that `Setup` would restore after
-    cloning. For example, a global `*.bash` rule blocks a new starter setup
+    (rule 58), to local Bash additions (rule 75), and to generated files
+    that `Setup` would restore after cloning. For example, a global `*.bash` rule blocks a new starter setup
     and its dry run before startup files are changed, naming the planned
     Bash files and Lodge's generated `shell.bash`. A change to choices uses the same check; a
     refresh checks only outdated generated files it needs to write, not
@@ -1408,7 +1411,26 @@ has them (rule 50). The
     `TestInactiveStartupEntriesAndMissingMiseAreReportedTogether`,
     `TestNewBashFindsLocalMiseWithoutALogin`).
 
-76. **Keep Bash keys is a choice, not a new default.** An existing setup
+75. **An existing setup gets Bash additions only on request and with
+    consent** ([ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md)).
+    `BashAdditions` offers a block for unused paths from rule 58. It skips
+    files that already exist or that the repo holds, and does not offer
+    another block when a Lodge additions block is already present. It does
+    not plan an append to a linked startup file or through a linked Bash
+    additions directory. `AddBashAdditions` refuses if the startup file or
+    planned paths have changed. It asks Git whether it would omit any of
+    the prospective source paths (rule 73); if so, it writes neither the
+    files nor the block. Otherwise it creates the comment-only files and
+    appends the exact block to `~/.bashrc`. The files and edit stay local;
+    this does not apply the setup or make a commit. The dry run reports
+    the same refusal or lists the files it would write
+    (`TestBashAdditionsAppendOnlyTheShownBlockAndSeedUnusedFiles`,
+    `TestBashAdditionsRefuseAnIgnoreRuleAddedAfterPreview`,
+    `TestBashAdditionsChecksTheSourceNameForAnExistingDirectory`,
+    `TestBashAdditionsRefuseChangedStartupFileOrSlots`,
+    `TestADryRunChangesNothing`).
+
+77. **Keep Bash keys is a choice, not a new default.** An existing setup
     without `keep_bash_keys` and a new setup without the choice keep the
     default fzf and Atuin integration. The choice takes effect in a new
     Bash. Sync puts it together as it does the other switches, and Undo
@@ -1615,7 +1637,8 @@ has them (rule 50). The
   [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md),
   [ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md),
   [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md),
-  [ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)
+  [ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md),
+  [ADR-0028](../adr/0028-ask-before-loading-personal-bash-files.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

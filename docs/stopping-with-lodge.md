@@ -18,9 +18,11 @@ To stop loading them, edit your current files, not Lodge's old backups.
    [ ! -r ~/.config/lodge/shell.bash ] || . ~/.config/lodge/shell.bash # Lodge
    ```
 
-   If you started with the starter, you can leave your Bash additions
-   loading as before. To stop loading them, remove the block from
-   `# Begin Lodge starter Bash files` through `# End Lodge starter Bash files`.
+   If you use Lodge's Bash additions, you can leave them loading as before.
+   To stop loading them, remove the marked block: `# Begin Lodge starter Bash files`
+   through `# End Lodge starter Bash files` for a new starter, or
+   `# Begin Lodge Bash additions` through `# End Lodge Bash additions` for
+   an existing setup.
    Keep the files in `~/.config/lodge-user/bash/` if you want to keep your edits.
 
    To load Snow's terminal tools again, put the line ending in

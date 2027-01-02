@@ -316,6 +316,7 @@ func TestDryRunFlagChangesNothing(t *testing.T) {
 		{[]string{"undo", "--dry-run"}, []string{"Would reverse the last change.", "Undo: Install zoxide"}},
 		{[]string{"shell", "--keep-bash-keys", "on", "--dry-run"}, []string{"Keep Bash keys would be on.", "Would make this change in your setup repo: Turn Keep Bash keys on"}},
 		{[]string{"git", "--aliases", "on", "--name", "A Name", "--dry-run"}, []string{"Git in your setup would be: name A Name, no email, aliases on, defaults off.", "Would make this change in your setup repo: Set the Git settings: name, aliases on", "  ~/.config/lodge/gitconfig\n"}},
+		{[]string{"apply", "--bash-additions", "--dry-run"}, []string{"Would add Bash files and startup lines.", "  ~/.config/lodge-user/bash/aliases.bash\n"}},
 		{[]string{"apply", "--dry-run"}, []string{"This computer would still differ from your setup."}},
 		{[]string{"setup", "--replace", "--dry-run"}, []string{"This computer would still differ from your setup."}},
 	} {
@@ -1306,4 +1307,59 @@ func runSyncRecipe(p *person, recipe string) (string, error) {
 	cmd.Env = p.env
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+func TestBashAdditionsAskOnlyAtATerminalAndWriteOnlyOnYes(t *testing.T) {
+	p := newPerson(t)
+	p.ok("setup")
+	before := p.snapshot()
+	old := p.read(".bashrc")
+	const prompt = "Add these files and lines? [y/N]"
+	const begin = "# Begin Lodge Bash additions\n"
+	const end = "# End Lodge Bash additions\n"
+	apply := func(keys string, tty bool, flags ...string) string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		defer cancel()
+		args := append([]string{"apply"}, flags...)
+		cmd := exec.CommandContext(ctx, lodgeBinary(t), args...)
+		if tty {
+			quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
+			command := "exec " + quote(lodgeBinary(t))
+			for _, arg := range args {
+				command += " " + quote(arg)
+			}
+			cmd = exec.CommandContext(ctx, "script", "-qec", command, "/dev/null")
+		}
+		cmd.Dir, cmd.Env, cmd.Stdin = p.home, append(slices.Clone(p.env), "TERM=xterm", "SHELL=/bin/sh"), strings.NewReader(keys)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("apply %q: %v\n%s", args, err, out)
+		}
+		return strings.ReplaceAll(string(out), "\r\n", "\n")
+	}
+	flag := "--bash-additions"
+	mustNotSay(t, "plain apply", apply("yes\n", true), prompt)
+	mustNotSay(t, "piped answer", apply("yes\n", false, flag), prompt)
+	for _, mode := range []string{"--dry-run", "--json", "--silent"} {
+		mustNotSay(t, mode, apply("yes\n", true, flag, mode), prompt)
+	}
+	no := apply("no\n", true, flag)
+	mustSay(t, "declining Bash lines", no, begin, end, prompt, "Left your files unchanged.")
+	if p.snapshot() != before {
+		t.Fatal("preview or decline changed the home")
+	}
+	head := p.git("rev-parse", "HEAD")
+	yes := apply("yes\n", true, flag)
+	from, to := strings.Index(yes, begin), strings.Index(yes, end)
+	if from < 0 || to < from || old+"\n"+yes[from:to+len(end)] != p.read(".bashrc") {
+		t.Fatalf("offer and append differ: %q; .bashrc: %q", yes, p.read(".bashrc"))
+	}
+	for _, f := range []string{"env.bash", "functions.bash", "aliases.bash"} {
+		mustSay(t, f, p.read(".config/lodge-user/bash/"+f), "Do not put secrets here")
+	}
+	if p.git("rev-parse", "HEAD") != head || p.git("status", "--porcelain") != "" {
+		t.Fatal("the setup repo changed")
+	}
+	mustNotSay(t, "already enabled", apply("yes\n", true, flag), prompt)
 }
