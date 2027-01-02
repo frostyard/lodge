@@ -50,7 +50,7 @@ func TestCheckTextNamesEachKindOfFinding(t *testing.T) {
 		"\n" +
 		"These tools run a command at every prompt, and your shell does not run it:\n" +
 		"  atuin  __atuin_precmd (precmd_functions)\n" +
-		"A line that sets PROMPT_COMMAND drops what was in it, and the tool stops working.\n" +
+		"Replacing PROMPT_COMMAND can drop earlier commands.\n" +
 		"`PROMPT_COMMAND+=('your command')` adds to it.\n" +
 		"\n" +
 		"Your shell has nothing of starship and zoxide.\n" +

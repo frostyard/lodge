@@ -13,6 +13,7 @@ Lodge keeps your terminal, command-line tools and Git the same across Linux mach
 - **Add a tool in one step.** `lodge install starship` installs Starship with a prompt that needs no special font. Outside the catalog, use a Homebrew core formula or a name from the mise registry, such as `lodge install htop`. [Spec: the command](docs/specs/lodge-command.md)
 - **One installer for each tool.** Homebrew installs everyday tools and mise installs languages; `--with` and `--version` let you choose. [Design: which installer](docs/design/overview.md#which-installer)
 - **Avoid two installers for one tool.** `brew install node` stops when Lodge installs `node` with mise. `mise use -g bat` stops when Lodge installs `bat` with Homebrew. Each tells you how to proceed. [Design: pointing brew and mise the right way](docs/design/overview.md#pointing-brew-and-mise-the-right-way)
+- **Your own lines stay yours.** You write in `~/.bashrc` and `~/.gitconfig` as usual, and your lines win over Lodge's. [Design: the repo](docs/design/overview.md#the-repo)
 - **Your Bash additions.** On Home, choose **Show Bash startup lines**, or run `lodge apply --bash-additions`. Lodge writes only on yes. [Design](docs/design/overview.md#the-catalog)
 - **Git set up with two switches.** `lodge git --aliases on --defaults on` adds 16 short Git commands, such as `git st` and `git lg`, and 7 common defaults. `gh` and `delta` bring their Git settings when you install them, and a line of your own in `~/.gitconfig` still wins. [Design: the catalog](docs/design/overview.md#the-catalog)
 - **Keep tools you already use.** For tools outside your setup, `lodge status` lists Homebrew formulae installed on request and tools requested by mise's own config. `lodge add ripgrep` adds one of those tools to your setup without changing its installer. [Design: which installer](docs/design/overview.md#which-installer)
@@ -55,23 +56,26 @@ A new setup stops if `~/.bashrc` or `~/.gitconfig` is a link or is not a regular
 
 If setup was interrupted, run the same command again. If a folder blocks an apply, move it and retry; `--replace` cannot override the refusal.
 
+With Keep Bash keys on, first loading `vte.sh` below Lodge's block can break VTE titles and exit status; a personal direnv hook there can run direnv twice if Lodge loads it too. [Details](docs/design/overview.md#the-catalog)
+
 ```sh
-lodge catalog                # the tools that Lodge knows, by group
+lodge catalog
 lodge setup --starter --dry-run   # see what a new setup would write
 lodge setup --starter        # start with the starter tools
 lodge setup --tools starship,fzf,zoxide   # start with these tools
-lodge install htop           # a Homebrew core formula outside the catalog
-lodge git --aliases on --defaults on   # short Git commands and common defaults
+lodge install htop
+lodge git --aliases on --defaults on
 lodge install node --version 22
 lodge status                 # see what differs
-lodge add ripgrep            # keep a tool that is installed already
-lodge add ~/.config/starship.toml   # keep a settings file of yours
+lodge add ripgrep
+lodge add ~/.config/starship.toml
 lodge guide                  # tool examples
-lodge check                  # where your shell differs from what your tools set up
+lodge shell --keep-bash-keys on
+lodge check
 lodge undo                   # reverse the newest change if Lodge can undo it
 lodge history                # the changes of your setup, the newest first
-lodge sync --to git@example.org:you/dotfiles.git   # send to an empty Git repo
-lodge sync                   # exchange changes
+lodge sync --to git@example.org:you/dotfiles.git
+lodge sync
 ```
 
 ## Develop

@@ -13,7 +13,7 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 [window spec](../specs/lodge-window.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2027-01-02:** the engine and 14 commands are built, and the
+**State on 2027-01-02:** the engine and 15 commands are built, and the
 window has its shell and its five pages. The catalog
 has 29 tools. Other Homebrew core formulae and tools from the mise registry
 install without Lodge's settings (see [Architecture](#architecture)). A
@@ -41,7 +41,7 @@ lodge window ──┘        │             └─► install script ─► br
 | --- | --- | --- |
 | `lodge/` | built; 29 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
-| `cmd/lodge/` | built; 14 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
+| `cmd/lodge/` | built; 15 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
 | `internal/window/` | built: the shell and five pages | The window on [frostui](https://github.com/frostyard/frostui): its state, its job queue, its pages and the environment it gives the engine (ADR-0020; [spec](../specs/lodge-window.md)) |
 | `cmd/lodge-window/main.go` | built | The window's entry point: reads `--dry-run`, `--version` and `--help`, then runs `window.Run` |
@@ -137,7 +137,9 @@ aliases = true
 defaults = true
 ```
 
-The engine reads every key above, and refuses a key it does not know.
+The engine refuses changes to a setup whose choices it cannot read or
+validate. When a choice may be from a newer Lodge, the command and window
+suggest an update (setup repo rule 13).
 
 Lodge leaves the person's chezmoi configuration file alone, and refuses to
 use chezmoi while it has one of six settings that make chezmoi and Lodge disagree:
@@ -227,7 +229,7 @@ starter = true
 
 | Group | On in the starter setup | Available |
 | --- | --- | --- |
-| Shell | starship, zoxide, fzf (Ctrl+T), atuin (Ctrl+R) | direnv, tmux |
+| Shell | starship, zoxide, fzf (Ctrl+T by default), atuin (Ctrl+R by default) | direnv, tmux |
 | Files and text | bat, eza, fd, ripgrep | jq, micro, sd, yq, tealdeer |
 | Git | delta, short aliases, sensible defaults, gh | glab, lazygit |
 | System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt, xh |
@@ -268,7 +270,7 @@ use them. See [ADR-0029](../adr/0029-guide-from-the-setup.md), the
 [command spec](../specs/lodge-command.md#the-guide-document) and
 [Phase 2](../plans/roadmap.md#phase-2--the-command-on-the-owners-machine-medium).
 
-`keys` states the keys that a tool's lines
+With the default key choice, `keys` states the keys that a tool's lines
 bind in Bash's default keymap: Ctrl+R, Ctrl+T and Alt+C for fzf, and Ctrl+R
 for Atuin. An entry with shell lines has an
 `order`, and `shell.bash` loads the lines lowest first: mise, then Starship
@@ -276,6 +278,30 @@ for Atuin. An entry with shell lines has an
 gives Ctrl+R to Atuin and leaves Ctrl+T with fzf, and what puts zoxide's
 prompt hook last. Atuin loads with `--disable-up-arrow`, so the Up key
 stays Bash's.
+
+**Keep Bash keys** leaves the default integration alone unless chosen. In
+that mode fzf supplies pickers without running its key-writing lines in
+the parent Bash (so Lodge does not supply fzf completion). At the first
+prompt in Bash 5.2 or newer, Lodge lets any personal Atuin initialization
+stand and checks for occupied chords before binding its own. Ctrl+X h
+uses Readline to run an accepted Atuin selection at the prompt. If the
+chord is free but Atuin cannot use its Readline dispatch or `ATUIN_NOBIND`
+is nonempty, Ctrl+X h opens fzf when available in the setup. When only
+Lodge starts Atuin, unsetting `PROMPT_COMMAND` or replacing its whole
+array before the first prompt also prevents Atuin from recording commands
+in that session.
+`lodge check` reports the Ctrl+X shortcuts it found in the person's Bash.
+
+With **Keep Bash keys** on, a personal line below Lodge's block in
+`~/.bashrc` that first loads `vte.sh` can stop VTE from sending window titles
+and make it report exit status 0 at the prompt after a failed command.
+`echo $?` still gives the actual exit status. If the system Bash startup
+file does not already load VTE, move the line above Lodge's block.
+If direnv is in the Lodge setup, a personal `eval "$(direnv hook bash)"`
+line below the block can run the hook twice per prompt. Remove that line
+and use Lodge's hook instead.
+
+See [ADR-0030](../adr/0030-offer-a-choice-to-keep-bash-keys.md) and [the setup rules](../specs/setup-repo.md#rules).
 
 **A tool's settings file.** An entry can name one file that Lodge writes to
 `~/.config/lodge/` while the tool is in the setup (ADR-0015). Starship has
@@ -354,14 +380,15 @@ does. It runs only when asked, and a dry run starts no shell.
 | `lodge remove <tool or file>` | Take it out of the setup. For a tool, print the command that uninstalls it; a file stays where it is |
 | `lodge add <tool or file>` | Keep something that is already here |
 | `lodge save` | Save edits made to the person's own files |
-| `lodge check` | Compare the person's shell with what the setup's tools set up, and list the keys they bind |
+| `lodge check` | Compare the person's shell with what the setup's tools set up, and list catalog keys or observed Keep Bash keys shortcuts |
 | `lodge git` | Show the Git settings of the setup. With `--name`, `--email`, `--aliases on\|off` or `--defaults on\|off`, change them |
+| `lodge shell` | Show the Bash key choice, or change it with `--keep-bash-keys on\|off` |
 | `lodge undo` | Reverse the newest change if Lodge can undo it |
 | `lodge history` | List the changes of the setup, the newest first, and say whether `lodge undo` reverses the newest |
 | `lodge apply` | Bring this computer in line with the setup, such as after an install that failed, or after a new release of Lodge |
 | `lodge sync` | Bring the changes of the setup's Git repo here, apply them, and send this computer's. `--to` names that repo the first time |
 
-All fourteen are built; the [command spec](../specs/lodge-command.md) is their
+All fifteen are built; the [command spec](../specs/lodge-command.md) is their
 contract. Every command takes `--dry-run`, which checks and reports without
 changing anything, and `--json`.
 
@@ -617,9 +644,11 @@ line from `~/.bashrc`, so nothing loads twice
 afterwards: it does not change the startup file of a home that has a
 chezmoi repo. Lodge leaves Snow's links in `~/.config/snow/shell/`, which
 do nothing without the line. It does not look for the line after the
-setup: `lodge status` and `lodge check` say nothing about one that is
-added later. Later, Snow Manager should notice Lodge and link to it
-instead of showing its own switches.
+setup: `lodge status` and `lodge check` do not report its presence. With
+Keep Bash keys on, a selected Atuin snippet that actually runs gets to
+initialize Atuin first; a saved link alone does not own a key. Later,
+Snow Manager should notice Lodge and link to it instead of showing its
+own switches.
 
 ## Operational notes
 
@@ -639,7 +668,7 @@ Each of these cost a failed prototype run:
   two-step apply.
 - **chezmoi can prompt.** Run it with `--no-tty` and standard input closed, or
   a background run hangs on "has changed since chezmoi last wrote it".
-- **A line that replaces `PROMPT_COMMAND` drops every hook before it.** A
+- **Replacing `PROMPT_COMMAND` can drop earlier hooks.** A
   later `PROMPT_COMMAND='history -a'` removed the Starship, zoxide and direnv
   hooks.
 - **Debian's `.bashrc` assigns `PS1`.** On Snow forky that already removes the
@@ -943,6 +972,27 @@ zoxide 0.11.0:
 | Two Bash starts with the 5 tools, and the comparison, took 0.12 seconds | The engine in that home, 1 run |
 | Without the programs on the `PATH`, the 3 tests above skipped with a line that names what is missing; with `LODGE_TEST_REAL_TOOLS=require` they failed | `go test` with `PATH=/usr/bin:/bin`, 1 run each |
 | Each of 109 rules, broken on purpose in a copy of the code, made a test fail: 71 for the engine (when a shell starts, what each shell reads, the time limit and what a stopped shell leaves, a shell that ends early, the lines that print a shell's state, the reader of that output, whose thing a thing is, each kind of clash, a tool that is off, the keys, the catalog's `keys`), 8 for the catalog with the real programs (a tool's `keys`, the order, the Up key, a function or the prompt commands that a second tool takes, the title and the exit status), and 30 for the command (the text for each finding, the advice for each error, the exit status, the JSON keys) | One run of all, on the final code. A first run of 107 caught 83; 19 led to new tests, and to one fix: a tool whose own lines ended the shell was reported as the person's startup files. 2 changes had no effect on Bash 5.3 and are not counted: `set +u` in the lines that print the state, and the order of the three lists of `bind` |
+
+Keep Bash keys was observed on Debian 13 on 2027-01-02 with fzf 0.77.0,
+Atuin 18.30.1 and zoxide 0.11.0. In PTYs running Bash 5.2.37 and 5.3.15,
+the usual editing keys matched stock Bash with the choice on, the shortcuts opened their
+pickers, and switching off restored today's keys in a new Bash. Personal
+macros and `bind -x` commands survived sourcing again, opening another
+prompt and applying the setup in Bash 5.2.37 and 5.3.15. Snow's actual
+snippets ran against the same tools in an isolated filesystem; no Snow
+Manager window or full Snow system was used. On Bash 5.3.15, one run of
+the real-tool catalog key, clash, Keep Bash keys and VTE tests passed,
+also using Starship 1.28.1 and direnv 2.38.2. The installer-name test did
+not run: this computer had no Homebrew.
+
+On 2027-01-02 the first-prompt change was observed in Bash 5.2.37 with
+Atuin 18.30.0 and fzf 0.77.0. The real-tool key and clash tests also ran
+with direnv 2.38.2, Starship 1.28.1 and zoxide 0.11.0.
+
+After merging main on 2027-01-02, the real-tool checks passed with those
+same shell tool versions, Homebrew 7.0.24, mise 2026.12.15 and the VTE
+0.84.3-2 startup script in an isolated environment. The Keep Bash keys
+checks passed under umasks 0022, 0077 and 0002. This did not run Snow.
 
 The seventh slice added the Git settings and the other 19 catalog tools.
 Observed on 2026-12-31, same machine, on the branch `phase-2-git-catalog`

@@ -320,6 +320,7 @@ func (m *Main) readProblem(err error) {
 
 // readAdvice says what a person can do about an error of a read.
 func (m *Main) readAdvice(err error) string {
+	var setup *lodge.UnsupportedSetupError
 	var missing *lodge.MissingProgramError
 	var config *lodge.ConfigError
 	switch {
@@ -327,6 +328,8 @@ func (m *Main) readAdvice(err error) string {
 		return m.chezmoiAdvice()
 	case errors.As(err, &missing):
 		return fmt.Sprintf("Install %s, then look again.", missing.Program)
+	case errors.As(err, &setup):
+		return unsupportedSetupAdvice
 	case errors.As(err, &config):
 		return "Lodge changes no setting of yours: change these in your chezmoi configuration, then look again."
 	}

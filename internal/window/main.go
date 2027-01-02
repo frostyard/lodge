@@ -185,6 +185,9 @@ func (m *Main) adopt(snap snapshot) {
 	if m.forms.gitEmail.Peek() == was.Email {
 		m.forms.gitEmail.Set(now.Email)
 	}
+	if snap.Status != nil {
+		m.check = m.check.forKeys(snap.Status.KeepBashKeys)
+	}
 	m.snap = snap
 	if snap.Bash == nil {
 		m.bashReview = nil

@@ -7,16 +7,16 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 [docs/design/overview.md](docs/design/overview.md) and the order of work in
 [docs/plans/roadmap.md](docs/plans/roadmap.md).
 
-**State:** The engine and 14 commands work (`lodge setup`,
-`status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`,
+**State:** The engine and 15 commands work (`lodge setup`,
+`status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`, `shell`,
 `undo`, `history`, `apply`, `sync`, `guide`), for
 the 29 tools of the catalog, other formulae from Homebrew core and tools
 from the mise registry.
 The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
-Shell and Git (the Git settings, the check of the shell), Your files
-(keep a file, take one out) and History (the changes, with undo when the
-newest can be undone) ([window spec](docs/specs/lodge-window.md)). A release
+Shell and Git (the Git settings, the Bash key choice, the check of the
+shell), Your files (keep a file, take one out) and History (the changes,
+with undo when the newest can be undone) ([window spec](docs/specs/lodge-window.md)). A release
 builds its Debian package
 ([ADR-0021](docs/adr/0021-package-the-window-alone-as-a-debian-package.md)).
 The design is intent until its roadmap phase lands.
@@ -196,8 +196,9 @@ design doc as intent.
   [ADR-0008](docs/adr/0008-refuse-chezmoi-settings-that-make-chezmoi-and-lodge-disagree.md)).
   `Client.begin` takes the lock and checks existing setups before a
   change. `Setup` has its own checks for starting or bringing a setup.
-  For an existing setup, `--tools` or `--starter` must match the saved
-  choices before following the same apply or dry-run path as plain `setup`.
+  For an existing setup, `--tools`, `--starter` and `--keep-bash-keys`
+  must match the saved choices when given before following the same apply
+  or dry-run path as plain `setup`.
   The contract, with the test for each rule, is
   [docs/specs/setup-repo.md](docs/specs/setup-repo.md): change the spec in
   the commit that changes the behaviour.
@@ -335,6 +336,16 @@ design doc as intent.
   files and appends the block. Check the source paths against Git ignore
   rules first; don't apply or commit as part of the offer. A decline
   writes nothing ([ADR-0028](docs/adr/0028-ask-before-loading-personal-bash-files.md)).
+- **Keep Bash keys leaves the default integration untouched.** In the
+  optional mode, never load fzf's key-writing initializer in the parent
+  shell. Wait for the first prompt to let personal lines (including Snow's
+  loader) set the editing mode, initialize Atuin and bind keys first.
+  Keep the one-shot out of `PROMPT_COMMAND[0]` so a scalar assignment does
+  not replace it. Test Readline's functions, macros and shell-command binds
+  before adding a chord. Atuin's history shortcut must hand accepted
+  commands to Readline, not evaluate them inside a shell function. Check
+  both pickers in emacs and vi with a PTY that runs the picked command
+  (`TestTerminalRunsKeepBashKeysHistoryAtThePrompt`) ([ADR-0030](docs/adr/0030-offer-a-choice-to-keep-bash-keys.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
@@ -379,10 +390,10 @@ design doc as intent.
   account's Bash sends
   ([ADR-0017](docs/adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md):
   no shell lines of Lodge's set `PS0` to `PS4`, which
-  `TestLodgesShellLinesDoNotSetThePrompt` holds everywhere). These 3 tests skip on a computer
-  without Starship, fzf, direnv, Atuin and zoxide, and so in GitHub's CI.
-  A fourth, `TestCatalogToolsHaveTheInstallersOwnNames`, asks the real
-  Homebrew and mise for every entry's name, and skips without them.
+  `TestLodgesShellLinesDoNotSetThePrompt` holds everywhere). These tests,
+  including the Keep Bash keys tests, skip without Starship, fzf, direnv,
+  Atuin and zoxide. Another, `TestCatalogToolsHaveTheInstallersOwnNames`,
+  asks the real Homebrew and mise for each entry, and skips without them.
   Before a new entry merges, or a change to a `.bash` file, `keys` or
   `order`, run them on a
   computer that has the programs, and record the versions in the design's
@@ -470,9 +481,11 @@ design doc as intent.
   about a tool outside the catalog, from `LODGE_TEST_FORMULAE` and
   `LODGE_TEST_REGISTRY`, and record each question in
   `$LODGE_TEST_LOG.asked`.
-- **A reader refuses a key it does not know** (`decodeStrict`), in
-  `.lodge.toml` and in a catalog entry: writing the file back would drop
-  the key.
+- **Refuse changes to a setup when its choices cannot be read or
+  validated.** That includes file-only edits and Bash additions; check
+  again after consent to the additions. The command and window give
+  update advice for `UnsupportedSetupError`. Strict catalog decoding
+  also refuses unknown keys (setup repo spec, rule 13).
 - **Tests under `tests/e2e/` build the real binary** and run it as a
   subprocess. They are part of `go test ./...`, so they stay fast and
   read-only outside their temporary directories. The Sync recovery test

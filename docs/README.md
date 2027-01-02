@@ -42,6 +42,7 @@ Docs are split by the question they answer:
 - [0027 — Seed personal Bash files with the starter](adr/0027-seed-personal-bash-files-with-the-starter.md)
 - [0028 — Ask before loading personal Bash files](adr/0028-ask-before-loading-personal-bash-files.md)
 - [0029 — Guide from the setup](adr/0029-guide-from-the-setup.md)
+- [0030 — Offer a choice to keep Bash keys](adr/0030-offer-a-choice-to-keep-bash-keys.md)
 
 ### Org-wide decisions
 

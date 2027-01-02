@@ -10,6 +10,21 @@ import (
 	"github.com/frostyard/lodge/lodge"
 )
 
+func TestHomeAdvisesUpdatingForUnsupportedChoices(t *testing.T) {
+	for _, tc := range []struct{ choices, detail string }{
+		{"version = 2\ntools = []\n", "version 2"},
+		{"version = 1\ntools = ['new-tool']\n", "new-tool"},
+	} {
+		t.Run(tc.detail, func(t *testing.T) {
+			p := newPerson(t)
+			p.setup()
+			p.write(".local/share/chezmoi/.lodge.toml", tc.choices)
+			p.look()
+			hasAll(t, p.window(), tc.detail, "Update Snow")
+		})
+	}
+}
+
 // TestHomeSaysThatThereIsNoSetup draws the window for a home without a
 // setup: it asks the engine once and changes nothing.
 func TestHomeSaysThatThereIsNoSetup(t *testing.T) {

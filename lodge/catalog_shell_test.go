@@ -205,7 +205,11 @@ func snapshots(t *testing.T, c *Client, steps []shellStep) []*shellState {
 	script.WriteString(dumpFunction(mark) + dumpCall(snapshotBase))
 	names := []string{snapshotBase}
 	for _, step := range steps {
-		script.WriteString(step.lines + dumpCall(step.name))
+		script.WriteString(step.lines)
+		if step.name == BashKeysLines {
+			script.WriteString(finishBashKeys)
+		}
+		script.WriteString(dumpCall(step.name))
 		names = append(names, step.name)
 	}
 	read, err := c.readShell(t.Context(), bash, script.String(), mark, false, names)
@@ -343,9 +347,9 @@ var (
 )
 
 // terminalRun starts an interactive Bash on a pseudo-terminal, as a
-// terminal window does, with the startup file rc. It types three commands
-// and returns what the terminal got.
-func terminalRun(t *testing.T, c *Client, script, rc string) []byte {
+// terminal window does, with the startup file rc. It types words and
+// returns what the terminal got.
+func terminalRun(t *testing.T, c *Client, script, rc, words string) []byte {
 	t.Helper()
 	bash, _ := c.find("bash")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -356,7 +360,7 @@ func terminalRun(t *testing.T, c *Client, script, rc string) []byte {
 	cmd.Dir = c.home
 	// A terminal that loads its script names itself this way.
 	cmd.Env = append(slices.Clone(c.env), "TERM=xterm-256color", "VTE_VERSION=8200")
-	cmd.Stdin = strings.NewReader("(exit 7)\ntrue\nexit\n")
+	cmd.Stdin = strings.NewReader(words)
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {
@@ -414,7 +418,8 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 		}
 		return len(oscTitle.FindAll(out, -1)), statuses
 	}
-	without := terminalRun(t, c, script, c.abs("rc-without-lodge"))
+	const commands = "(exit 7)\ntrue\nexit\n"
+	without := terminalRun(t, c, script, c.abs("rc-without-lodge"), commands)
 	wantTitles, wantStatuses := read(without)
 	// One prompt before each of the three commands.
 	if wantTitles < 3 || !slices.Equal(wantStatuses, []string{"0", "7", "0"}) {
@@ -422,7 +427,7 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 			terminalScript, wantTitles, wantStatuses))
 	}
 
-	with := terminalRun(t, c, script, c.abs("rc-with-lodge"))
+	with := terminalRun(t, c, script, c.abs("rc-with-lodge"), commands)
 	titles, statuses := read(with)
 	if titles != wantTitles {
 		t.Errorf("with Lodge's lines the terminal got %d window titles, want %d as without", titles, wantTitles)
@@ -443,7 +448,7 @@ func TestTerminalStillGetsItsTitleAndTheExitStatus(t *testing.T) {
 			len(oscPrompt.FindAll(without, -1)), marks, stockBashrc)
 		return
 	}
-	stock := len(oscPrompt.FindAll(terminalRun(t, c, script, c.abs("rc-stock")), -1))
+	stock := len(oscPrompt.FindAll(terminalRun(t, c, script, c.abs("rc-stock"), commands), -1))
 	t.Logf("prompt marks (OSC 133 A and B): %d with the terminal's script only, %d in a new account, %d with Lodge",
 		len(oscPrompt.FindAll(without, -1)), stock, marks)
 	if marks < stock {
@@ -589,5 +594,122 @@ echo "mise is a $(type -t mise)"
 	}
 	if _, err := os.Stat(filepath.Join(home, ".config", "mise")); err == nil {
 		t.Error("mise wrote its global config: a call that Lodge stops reached the program")
+	}
+}
+
+func TestCatalogToolsKeepBashKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tools []string
+		want  []BoundKey
+	}{
+		{"both", []string{"fzf", "atuin"}, []BoundKey{
+			{Key: "Ctrl+X h", Tool: "atuin", Keymaps: []string{"emacs", "vi-insert"}},
+			{Key: "Ctrl+X f", Tool: "fzf", Keymaps: []string{"emacs", "vi-insert"}},
+		}},
+		{"fzf only", []string{"fzf"}, []BoundKey{
+			{Key: "Ctrl+X h", Tool: "fzf", Keymaps: []string{"emacs", "vi-insert"}},
+			{Key: "Ctrl+X f", Tool: "fzf", Keymaps: []string{"emacs", "vi-insert"}},
+		}},
+		{"atuin only", []string{"atuin"}, []BoundKey{{Key: "Ctrl+X h", Tool: "atuin", Keymaps: []string{"emacs", "vi-insert"}}}},
+		{"neither", nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, cat, _ := realTools(t)
+			c.env = append(c.env, "INPUTRC=/dev/null", "ATUIN_AUTO_SYNC=false", "ATUIN_UPDATE_CHECK=false", "ATUIN_DAEMON__ENABLED=false")
+			steps := shellSteps(Choices{Tools: tc.tools, KeepBashKeys: true}, cat)
+			states := snapshots(t, c, steps)
+			last := states[len(states)-1]
+			if got := observedBashKeys(last); !slices.EqualFunc(got, tc.want, func(a, b BoundKey) bool {
+				return a.Tool == b.Tool && a.Key == b.Key && slices.Equal(a.Keymaps, b.Keymaps)
+			}) {
+				t.Errorf("observed shortcuts = %+v, want %+v", got, tc.want)
+			}
+			for _, mode := range keymaps {
+				for _, seq := range append(slices.Clone(arrowKeys), `\C-r`, `\C-t`, `\C-z`, `\ec`, `/`) {
+					id := mode + " " + seq
+					if last.keys[id] != states[0].keys[id] {
+						t.Errorf("%s: %q became %q", id, states[0].keys[id], last.keys[id])
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCatalogToolsKeepPersonalBindingsOnSource(t *testing.T) {
+	c, cat, _ := realTools(t)
+	c.env = append(c.env, "INPUTRC=/dev/null", "ATUIN_AUTO_SYNC=false", "ATUIN_UPDATE_CHECK=false", "ATUIN_DAEMON__ENABLED=false")
+	personal := shellStep{name: "personal", lines: `
+for m in emacs vi-insert vi-command; do
+  bind -m "$m" '"\C-z": "PERSONAL-Z"'
+  bind -m "$m" '"\C-t": "PERSONAL-T"'
+  bind -m "$m" '"/": "PERSONAL-SLASH"'
+  bind -m "$m" -x '"\C-r": : my-r'
+  bind -m "$m" -x '"\ec": : my-alt-c'
+  bind -m "$m" -x '"\e[A": : my-up'
+done
+bind -m emacs -x '"\C-xh": : my-h'
+bind -m emacs '"\C-xfg": "LONGER"'
+bind -m vi-insert -x '"\C-x": : my-prefix'
+`}
+	steps := shellSteps(Choices{Tools: []string{"fzf", "atuin", "zoxide"}, KeepBashKeys: true}, cat)
+	var script strings.Builder
+	for _, step := range steps {
+		script.WriteString(step.lines)
+	}
+	before := snapshots(t, c, []shellStep{personal})[1]
+	states := snapshots(t, c, []shellStep{
+		{name: "first", lines: script.String() + personal.lines + finishBashKeys},
+		{name: "second", lines: script.String() + finishBashKeys},
+	})
+	for _, after := range states[1:] {
+		if !maps.Equal(before.keys, after.keys) {
+			t.Errorf("personal bindings changed: %v", changed(before, after))
+		}
+	}
+}
+
+// Run on a PTY: the inputrc conditional and Atuin's preexec installer
+// depend on the real first prompt, not the simulation used by Check.
+func TestTerminalKeepBashKeysAfterPersonalStartup(t *testing.T) {
+	c, cat, _ := realTools(t)
+	script, err := realProgram("script")
+	if err != nil {
+		cannotRun(t, "script, of util-linux, is not on PATH")
+	}
+	c.env = append(c.env, "INPUTRC="+c.abs(".inputrc"), "ATUIN_AUTO_SYNC=false", "ATUIN_UPDATE_CHECK=false", "ATUIN_DAEMON__ENABLED=false")
+	write := func(rel, text string) {
+		t.Helper()
+		path := c.abs(rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choices := Choices{Tools: []string{"atuin", "fzf"}, KeepBashKeys: true}
+	write(lodgeDir+"/shell.bash", render(choices, cat)[srcShellFile])
+	write(".inputrc", `$if mode=vi
+"\C-o": "echo INPUTRC-LOADED\n"
+$endif
+`)
+	write("rc-vi", bashEntry+`set -o vi
+PROMPT_COMMAND='echo PERSONAL-PROMPT'
+`)
+	out := terminalRun(t, c, script, c.abs("rc-vi"), "\x0fbind -m vi-insert -s\natuin history list --format '{command}'\nexit\n")
+	for _, want := range []string{"\r\nPERSONAL-PROMPT\r\n", "\rINPUTRC-LOADED\r\n", `"\C-xh": "\C-x\C-_Lh1\C-x\C-_Lh0"`, "\recho INPUTRC-LOADED\r\n"} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("the first prompt did not leave %q in the terminal:\n%q", want, out)
+		}
+	}
+	write("rc-atuin", bashEntry+`eval "$(atuin init bash)"
+`)
+	out = terminalRun(t, c, script, c.abs("rc-atuin"), "bind -m emacs -s; bind -m emacs -X\nexit\n")
+	for _, want := range []string{`"\C-r": "`, `"\e[A": "`, `"\C-xh": "\C-x\C-_Lh1\C-x\C-_Lh0"`} {
+		if !bytes.Contains(out, []byte(want)) {
+			t.Errorf("personal Atuin startup did not leave %q in the terminal:\n%q", want, out)
+		}
 	}
 }

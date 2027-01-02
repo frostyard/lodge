@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -334,4 +335,92 @@ func TestADryRunOfShellAndGitChangesNothing(t *testing.T) {
 	if g := p.git(); g.Name != "" || g.Aliases || g.Defaults {
 		t.Errorf("Git in the setup changed in a dry run: %+v", g)
 	}
+}
+
+func TestKeepBashKeysFromTheWindow(t *testing.T) {
+	ctx := t.Context()
+	p, q := newPerson(t), newPerson(t)
+	p.look()
+	tt := p.window()
+	if isOn(tt, "Keep Bash keys") {
+		t.Fatal("the choice is on before starting a setup")
+	}
+	click(t, tt, "Keep Bash keys")
+	click(t, tt, "Start a setup")
+	p.done(tt)
+	if _, err := q.client(false).Setup(ctx, lodge.SetupOptions{Starter: true, KeepBashKeys: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	sameSetup(t, p, q)
+	p.open(tt, "shell")
+	scrollDown(t, tt, "Shell and Git")
+	if !isOn(tt, "Keep Bash keys") {
+		t.Fatal("the window did not show the setup's choice")
+	}
+	click(t, tt, "Keep Bash keys")
+	p.done(tt)
+	if isOn(tt, "Keep Bash keys") {
+		t.Fatal("the window did not turn the choice off")
+	}
+	if _, err := q.client(false).SetKeepBashKeys(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	sameSetup(t, p, q)
+}
+
+func TestADryRunOfKeepBashKeysFromTheWindowChangesNothing(t *testing.T) {
+	p := newPersonWith(t, Options{DryRun: true})
+	p.setup("fzf")
+	before := p.setupFiles()
+	p.look()
+	tt := p.window()
+	p.open(tt, "shell")
+	click(t, tt, "Keep Bash keys")
+	p.done(tt)
+	hasAll(t, tt, "Turn Keep Bash keys on in your setup.")
+	if !maps.Equal(before, p.setupFiles()) || p.status().KeepBashKeys {
+		t.Fatal("a dry run changed the setup's choice or files")
+	}
+}
+
+func TestARefocusHidesACheckMadeWithAnotherBashKeyChoice(t *testing.T) {
+	p := newPerson(t)
+	p.setup("atuin", "fzf")
+	check := p.canned(&lodge.ShellReport{
+		Compared: true,
+		Tools:    []string{"fzf", "atuin"},
+		Keys: []lodge.BoundKey{
+			{Key: "Ctrl+R", Tool: "atuin"}, {Key: "Ctrl+T", Tool: "fzf"}, {Key: "Alt+C", Tool: "fzf"},
+		},
+	}, nil)
+	p.look()
+	tt := p.window()
+	p.open(tt, "shell")
+	click(t, tt, "Check your shell")
+	p.done(tt)
+	hasAll(t, tt, "Ctrl+R", "Ctrl+T", "Alt+C", "Your shell has everything")
+
+	changeOutside := func(on bool) {
+		t.Helper()
+		if _, err := p.client(false).SetKeepBashKeys(t.Context(), on); err != nil {
+			t.Fatal(err)
+		}
+		p.m.Refocused()
+		p.done(tt)
+		if isOn(tt, "Keep Bash keys") != on {
+			t.Errorf("Keep Bash keys does not show %t", on)
+		}
+	}
+	changeOutside(true)
+	hasNone(t, tt, "Ctrl+R", "Ctrl+T", "Alt+C", "Your shell has everything")
+	hasAll(t, tt, "Lodge shortcuts", "(if the key is free)")
+
+	check.report = &lodge.ShellReport{Compared: true, KeepBashKeys: true, Tools: []string{lodge.BashKeysLines}}
+	click(t, tt, "Check your shell")
+	p.done(tt)
+	hasNone(t, tt, "(if the key is free)")
+	hasAll(t, tt, "No Lodge shortcuts to show.")
+	changeOutside(false)
+	hasNone(t, tt, "Lodge shortcuts", "No Lodge shortcuts to show.")
+	hasAll(t, tt, "Keys that your tools bind", "Ctrl+R", "Ctrl+T", "Alt+C")
 }

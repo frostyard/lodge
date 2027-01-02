@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 )
@@ -19,6 +20,7 @@ const (
 	changeAdd     = "add"
 	changeForget  = "forget"
 	changeGit     = "git"
+	changeShell   = "shell"
 	// changeRefresh, in refresh.go, and changeSync, in sync.go, are the
 	// other two.
 )
@@ -30,13 +32,27 @@ var ErrCannotUndo = errors.New("there is no change to undo")
 // ErrHistoryChanged means the newest change is not the one named for undo.
 var ErrHistoryChanged = errors.New("the newest change is different now; Lodge did not undo it")
 
-// lockForChange takes the lock for a call that changes the setup. A dry
-// run changes nothing, so it takes no lock, just as Status takes none.
+// lockForChange serializes a change and checks that any existing choices
+// can be read. A dry run takes no lock.
 func (c *Client) lockForChange() (unlock func(), err error) {
 	if c.dryRun {
-		return func() {}, nil
+		return func() {}, c.checkSetupChoices()
 	}
-	return c.lock()
+	// Refusing unreadable choices must not leave a new lock file behind.
+	if _, err := os.Stat(c.abs(lockFile)); errors.Is(err, os.ErrNotExist) {
+		if err := c.checkSetupChoices(); err != nil {
+			return nil, err
+		}
+	}
+	unlock, err = c.lock()
+	if err != nil {
+		return nil, err
+	}
+	if err := c.checkSetupChoices(); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
 }
 
 // begin takes the lock and checks that a change can start: chezmoi's
@@ -319,7 +335,7 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 }
 
 // Undo reverses the last commit if Install, AddTool, Remove, AddFile,
-// RemoveFile, SetGit or Undo made it. It commits the reversal and applies
+// RemoveFile, SetGit, SetKeepBashKeys or Undo made it. It commits the reversal and applies
 // it without uninstalling a tool or changing the person's own files.
 //
 // It returns ErrCannotUndo for other kinds of commit, including the start
@@ -472,6 +488,8 @@ func (c *Client) Apply(ctx context.Context) (*Result, error) {
 
 // Status is how this computer and the setup repo differ from the setup.
 type Status struct {
+	// KeepBashKeys is the setup's choice for new shells.
+	KeepBashKeys bool
 	// Tools are the tools in the setup, in the order of their names.
 	Tools []SetupTool
 	// Files are the person's own files in the setup, in the order of their
@@ -586,6 +604,7 @@ func (c *Client) status(ctx context.Context, withReplacement bool) (*Status, err
 		}
 	}
 	st.Tools = choices.setupTools(cat)
+	st.KeepBashKeys = choices.KeepBashKeys
 	if st.Outdated, err = c.stale(render(choices, cat)); err != nil {
 		return nil, err
 	}

@@ -26,7 +26,8 @@ that your shell does not run, and each tool whose lines do nothing. Your own
 lines come after Lodge's and win, so a difference is not an error: it shows
 where a line of yours replaced something, on purpose or not.
 
-It also lists the keys that the tools of your setup bind. Lodge's own lines
+It lists the catalog keys, or the Lodge shortcuts found with Keep Bash keys
+on. Lodge's own lines
 are part of the comparison: they make "brew install" and "mise use -g" stop
 for a tool that Lodge installs with the other installer.
 
@@ -78,7 +79,7 @@ const ownLines = "Lodge's own lines for `brew` and `mise`"
 // whose names the part of Lodge's shell lines that set a thing up: the
 // tool, or Lodge for its own lines.
 func whose(part string) string {
-	if part == sdk.OwnLines {
+	if part == sdk.OwnLines || part == sdk.BashKeysLines {
 		return "Lodge"
 	}
 	return part
@@ -89,8 +90,11 @@ func partNames(parts []string) []string {
 	names := make([]string, len(parts))
 	for i, part := range parts {
 		names[i] = part
-		if part == sdk.OwnLines {
+		switch part {
+		case sdk.OwnLines:
 			names[i] = ownLines
+		case sdk.BashKeysLines:
+			names[i] = "Lodge’s optional Bash key lines"
 		}
 	}
 	return names
@@ -98,7 +102,7 @@ func partNames(parts []string) []string {
 
 // toolsOf returns the parts that are tools: all but Lodge's own lines.
 func toolsOf(parts []string) []string {
-	return slices.DeleteFunc(slices.Clone(parts), func(part string) bool { return part == sdk.OwnLines })
+	return slices.DeleteFunc(slices.Clone(parts), func(part string) bool { return part == sdk.OwnLines || part == sdk.BashKeysLines })
 }
 
 // clashLine says what the person's shell has in place of a tool's thing.
@@ -152,7 +156,11 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		if len(rep.Keys) == 0 {
 			return nil
 		}
-		b.WriteString("\nKeys that the tools of your setup bind:\n")
+		if rep.KeepBashKeys {
+			b.WriteString("\nLodge shortcuts found in your shell:\n")
+		} else {
+			b.WriteString("\nKeys that the tools of your setup bind:\n")
+		}
 		var rows [][2]string
 		for _, k := range rep.Keys {
 			who := k.Tool
@@ -160,10 +168,13 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 				who += fmt.Sprintf(" (%s binds it too, and %s loads later)", and(k.Also), k.Tool)
 			}
 			// The catalog states the keys of Bash's default keymap.
-			if slices.ContainsFunc(rep.Clashes, func(c sdk.Clash) bool {
+			if !rep.KeepBashKeys && slices.ContainsFunc(rep.Clashes, func(c sdk.Clash) bool {
 				return c.Kind == sdk.KindKey && c.Keymap == "emacs" && c.Key == k.Key
 			}) {
 				who += "; your shell has it another way"
+			}
+			if len(k.Keymaps) > 0 {
+				who += " (" + and(k.Keymaps) + ")"
 			}
 			rows = append(rows, [2]string{k.Key, who})
 		}
@@ -184,15 +195,18 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		b.WriteString("Would start Bash twice, once with only the lines of your setup's tools and once with your startup files, and compare the two.\n")
 		if len(tools) > 0 {
 			fmt.Fprintf(&b, "The tools with lines for your shell: %s.\n", and(tools))
-		} else {
+		} else if !slices.Contains(rep.Tools, sdk.BashKeysLines) {
 			b.WriteString("No tool of your setup adds lines to your shell.\n")
 		}
 		b.WriteString("Lodge's own lines for `brew` and `mise` are part of the comparison.\n")
 	case rep.Clean():
 		if len(tools) > 0 {
 			fmt.Fprintf(&b, "Your shell has everything that the tools of your setup set up: %s.\n", and(tools))
-		} else {
+		} else if !slices.Contains(rep.Tools, sdk.BashKeysLines) {
 			b.WriteString("No tool of your setup adds lines to your shell.\n")
+		}
+		if slices.Contains(rep.Tools, sdk.BashKeysLines) {
+			b.WriteString("Your shell has Lodge’s optional Bash key lines.\n")
 		}
 		b.WriteString("It has Lodge's `brew` and `mise`, which stop an install that belongs to the other installer.\n")
 	default:
@@ -220,7 +234,7 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		if err := table(rows); err != nil {
 			return err
 		}
-		b.WriteString("A line that sets PROMPT_COMMAND drops what was in it, and the tool stops working.\n")
+		b.WriteString("Replacing PROMPT_COMMAND can drop earlier commands.\n")
 		b.WriteString("`PROMPT_COMMAND+=('your command')` adds to it.\n")
 	}
 	if len(rep.Dropped) > 0 {
@@ -231,6 +245,9 @@ func writeCheck(w io.Writer, rep *sdk.ShellReport) error {
 		fmt.Fprintf(&b, "\nThe lines of %s add nothing to a new shell.\n", and(partNames(rep.Inactive)))
 		b.WriteString("Either the shell does not find the program, or something before Lodge's lines sets the tool up already.\n")
 		b.WriteString("`lodge status` shows whether an install is waiting.\n")
+	}
+	if rep.KeepBashKeys && rep.Compared && len(rep.Keys) == 0 {
+		b.WriteString("\nNo Lodge shortcuts found in your shell.\n")
 	}
 	if err := keys(); err != nil {
 		return err
@@ -243,21 +260,23 @@ type checkDoc struct {
 	DryRun bool `json:"dry_run"`
 	// Compared is false when Lodge started no shell: a dry run, and a
 	// ~/.bashrc without Lodge's line.
-	Compared  bool            `json:"compared"`
-	Clean     bool            `json:"clean"`
-	Tools     []string        `json:"tools"`
-	Keys      []keyDocument   `json:"keys"`
-	NotLoaded bool            `json:"not_loaded"`
-	Inactive  []string        `json:"inactive"`
-	Dropped   []string        `json:"dropped"`
-	Clashes   []clashDocument `json:"clashes"`
-	LostHooks []hookDocument  `json:"lost_hooks"`
+	Compared     bool            `json:"compared"`
+	Clean        bool            `json:"clean"`
+	Tools        []string        `json:"tools"`
+	Keys         []keyDocument   `json:"keys"`
+	KeepBashKeys bool            `json:"keep_bash_keys,omitzero"`
+	NotLoaded    bool            `json:"not_loaded"`
+	Inactive     []string        `json:"inactive"`
+	Dropped      []string        `json:"dropped"`
+	Clashes      []clashDocument `json:"clashes"`
+	LostHooks    []hookDocument  `json:"lost_hooks"`
 }
 
 type keyDocument struct {
-	Key  string   `json:"key"`
-	Tool string   `json:"tool"`
-	Also []string `json:"also"`
+	Key     string   `json:"key"`
+	Tool    string   `json:"tool"`
+	Also    []string `json:"also"`
+	Keymaps []string `json:"keymaps,omitzero"`
 }
 
 type clashDocument struct {
@@ -289,19 +308,20 @@ func checkDocument(rep *sdk.ShellReport) checkDoc {
 		return s
 	}
 	doc := checkDoc{
-		DryRun:    rep.DryRun,
-		Compared:  rep.Compared,
-		Clean:     rep.Clean(),
-		Tools:     list(rep.Tools),
-		Keys:      []keyDocument{},
-		NotLoaded: rep.NotLoaded,
-		Inactive:  list(rep.Inactive),
-		Dropped:   list(rep.Dropped),
-		Clashes:   []clashDocument{},
-		LostHooks: []hookDocument{},
+		DryRun:       rep.DryRun,
+		Compared:     rep.Compared,
+		Clean:        rep.Clean(),
+		Tools:        list(rep.Tools),
+		Keys:         []keyDocument{},
+		KeepBashKeys: rep.KeepBashKeys,
+		NotLoaded:    rep.NotLoaded,
+		Inactive:     list(rep.Inactive),
+		Dropped:      list(rep.Dropped),
+		Clashes:      []clashDocument{},
+		LostHooks:    []hookDocument{},
 	}
 	for _, k := range rep.Keys {
-		doc.Keys = append(doc.Keys, keyDocument{Key: k.Key, Tool: k.Tool, Also: list(k.Also)})
+		doc.Keys = append(doc.Keys, keyDocument{Key: k.Key, Tool: k.Tool, Also: list(k.Also), Keymaps: k.Keymaps})
 	}
 	for _, c := range rep.Clashes {
 		doc.Clashes = append(doc.Clashes, clashDocument{Tool: c.Tool, Kind: c.Kind, Name: c.Name, Key: c.Key, Keymap: c.Keymap,

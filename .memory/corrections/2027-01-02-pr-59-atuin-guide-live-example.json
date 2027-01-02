@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "terminal guide",
+  "correction": "Try Atuin's examples inside the interactive shell that records history. Use a bounded search for a previous command rather than relying on history last while the example itself is being recorded.",
+  "evidence": "frostyard/lodge#59, ticket 1304 merge verification: Atuin 18.30.0 returned no output from history last at an interactive prompt despite an earlier saved command; a bounded search returned the earlier matching command.",
+  "promoted_to": "tests/e2e/guide_test.go"
+}

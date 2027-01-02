@@ -16,7 +16,7 @@ type ToolGuide struct {
 	Try     []GuideStep `toml:"try"`
 }
 
-// GuideStep is one thing to type or press, and what it does.
+// GuideStep is one thing to type, and what it does.
 type GuideStep struct {
 	Input string `toml:"input" json:"input"`
 	Does  string `toml:"does" json:"does"`

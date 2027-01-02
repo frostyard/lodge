@@ -20,6 +20,15 @@ type checked struct {
 	Err    error
 }
 
+// forKeys discards a report made with a different choice. A separate
+// command can change the setup between the check and the next look.
+func (c *checked) forKeys(keep bool) *checked {
+	if c != nil && c.Report != nil && c.Report.KeepBashKeys != keep {
+		return nil
+	}
+	return c
+}
+
 // checkKey is the key of the job that checks the shell.
 const checkKey = "check"
 
@@ -84,6 +93,24 @@ func (m *Main) setGit(title string, opts lodge.GitOptions) {
 		func(ctx context.Context) (*lodge.Result, error) { return m.eng.SetGit(ctx, opts) }, gitSaid)
 }
 
+const keepBashKeysNote = "Keep your usual keys. Bash 5.2 or newer can use Ctrl+X h for history and Ctrl+X f for files. This turns off Lodge’s fzf completion."
+
+// SetKeepBashKeys sets the choice for new Bash sessions.
+func (m *Main) SetKeepBashKeys(on bool) {
+	title := "Turn Keep Bash keys off"
+	if on {
+		title = "Turn Keep Bash keys on"
+	}
+	m.change(title, "bash-keys",
+		func(ctx context.Context) (*lodge.Result, error) { return m.eng.SetKeepBashKeys(ctx, on) },
+		func(res *lodge.Result) string {
+			if res.DryRun {
+				return title + " in your setup."
+			}
+			return "Open a new Bash to use this choice."
+		})
+}
+
 // aliasName is the short name of an alias setting: "st" for "alias.st".
 func aliasName(g lodge.GitSetting) string {
 	return strings.TrimPrefix(g.Key, "alias.")
@@ -99,7 +126,7 @@ func and(names []string) string {
 
 // whose names the part of Lodge's shell lines that set something up.
 func whose(part string) string {
-	if part == lodge.OwnLines {
+	if part == lodge.OwnLines || part == lodge.BashKeysLines {
 		return "Lodge"
 	}
 	return part
@@ -110,8 +137,11 @@ func partNames(parts []string) []string {
 	names := make([]string, len(parts))
 	for i, part := range parts {
 		names[i] = part
-		if part == lodge.OwnLines {
+		switch part {
+		case lodge.OwnLines:
 			names[i] = "Lodge's own lines for brew and mise"
+		case lodge.BashKeysLines:
+			names[i] = "Lodge’s optional Bash key lines"
 		}
 	}
 	return names
@@ -174,7 +204,10 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 			if len(k.Also) > 0 {
 				who += fmt.Sprintf(" (%s binds it too, and %s loads later)", and(k.Also), k.Tool)
 			}
-			if slices.ContainsFunc(rep.Clashes, func(c lodge.Clash) bool {
+			if len(k.Keymaps) > 0 {
+				who += " (" + and(k.Keymaps) + ")"
+			}
+			if !rep.KeepBashKeys && slices.ContainsFunc(rep.Clashes, func(c lodge.Clash) bool {
 				return c.Kind == lodge.KindKey && c.Keymap == "emacs" && c.Key == k.Key
 			}) {
 				who += "; your shell has it another way"
@@ -185,6 +218,7 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 	}
 	var keys []string
 	tools := map[string][]string{}
+	conditional := map[string]bool{}
 	for _, t := range catalog {
 		if !t.InSetup {
 			continue
@@ -194,12 +228,18 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 				keys = append(keys, key)
 			}
 			tools[key] = append(tools[key], t.Name)
+			conditional[key] = conditional[key] || t.KeysConditional
 		}
 	}
 	slices.Sort(keys)
 	for _, key := range keys {
 		who := and(tools[key])
-		if len(tools[key]) > 1 {
+		if conditional[key] {
+			if key == "Ctrl+X h" && len(tools[key]) > 1 {
+				who = "Atuin if its history picker is enabled, otherwise fzf if available"
+			}
+			who += " (if the key is free)"
+		} else if len(tools[key]) > 1 {
 			who += ": the one that loads later has it, and a check says which"
 		}
 		rows = append(rows, frostui.KeyValue{Key: key, Value: who})
@@ -303,10 +343,29 @@ func (m *Main) shellPage() {
 	}
 
 	frostui.SectionHeader(frostui.SectionHead{Title: "Shell"})
+	keepKeys := m.snap.Status != nil && m.snap.Status.KeepBashKeys
+	check := m.check.forKeys(keepKeys)
+	frostui.Card().Key("bash-key-choice").Children(func() {
+		keep := ui.NewSignal(keepKeys)
+		m.where("keep-bash-keys", frostui.SwitchRow("Keep Bash keys", keepBashKeysNote, keep)).
+			Disabled(busy).OnChange(m.as("keep-bash-keys", func() {
+			want := keep.Peek()
+			keep.Set(keepKeys)
+			if want != keepKeys {
+				m.SetKeepBashKeys(want)
+			}
+		}))
+	})
 	frostui.Card().Key("keys").Children(func() {
-		frostui.CardHeader("Keys that your tools bind", "In Bash, each with the tool that has it", nil)
-		if rows := keyRows(m.snap.Catalog, m.check); len(rows) > 0 {
+		title, note := "Keys that your tools bind", "In Bash, each with the tool that has it"
+		if keepKeys {
+			title, note = "Lodge shortcuts", "In Bash’s emacs and vi insert modes"
+		}
+		frostui.CardHeader(title, note, nil)
+		if rows := keyRows(m.snap.Catalog, check); len(rows) > 0 {
 			frostui.KeyValues(rows)
+		} else if keepKeys {
+			frostui.Muted("No Lodge shortcuts to show.")
 		} else {
 			frostui.Muted("No tool of your setup binds a key.")
 		}
@@ -317,13 +376,12 @@ func (m *Main) shellPage() {
 			func() {
 				ui.Button("Check your shell").Disabled(busy).OnClick(m.CheckShell)
 			})
-		m.checkResult()
+		m.checkResult(check)
 	})
 }
 
 // checkResult draws what the last check found.
-func (m *Main) checkResult() {
-	c := m.check
+func (m *Main) checkResult(c *checked) {
 	if c == nil {
 		return
 	}
@@ -335,7 +393,7 @@ func (m *Main) checkResult() {
 		return
 	}
 	rep := c.Report
-	tools := slices.DeleteFunc(slices.Clone(rep.Tools), func(part string) bool { return part == lodge.OwnLines })
+	tools := slices.DeleteFunc(slices.Clone(rep.Tools), func(part string) bool { return part == lodge.OwnLines || part == lodge.BashKeysLines })
 	switch {
 	case rep.NotLoaded:
 		frostui.Banner(frostui.Warning, "dialog-warning", "~/.bashrc does not load Lodge's part, so your shell has nothing of your setup's tools.", "", nil, nil)
@@ -350,6 +408,9 @@ func (m *Main) checkResult() {
 		return
 	case rep.Clean() && len(tools) > 0:
 		frostui.Banner(frostui.Success, "object-select", "Your shell has everything that the tools of your setup set up: "+and(tools)+".", "", nil, nil)
+		return
+	case rep.Clean() && slices.Contains(rep.Tools, lodge.BashKeysLines):
+		frostui.Banner(frostui.Success, "object-select", "Your shell has Lodge’s optional Bash key lines.", "", nil, nil)
 		return
 	case rep.Clean():
 		frostui.Banner(frostui.Success, "object-select", "No tool of your setup adds lines to your shell, and your shell has Lodge's own lines.", "", nil, nil)
@@ -379,7 +440,7 @@ func (m *Main) checkResult() {
 			rows[i] = frostui.KeyValue{Key: whose(h.Tool), Value: h.Command + " (" + h.Variable + ")", Mono: true}
 		}
 		finding("These tools run a command at every prompt, and your shell does not run it",
-			"A line that sets PROMPT_COMMAND drops what was in it, and the tool stops working. PROMPT_COMMAND+=('your command') adds to it.", rows)
+			"Replacing PROMPT_COMMAND can drop earlier commands. PROMPT_COMMAND+=('your command') adds to it.", rows)
 	}
 	if len(rep.Dropped) > 0 {
 		finding("Your shell has nothing of "+and(partNames(rep.Dropped)),

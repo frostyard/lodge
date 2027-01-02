@@ -34,6 +34,7 @@ type Engine interface {
 	AddTool(ctx context.Context, name string, opts lodge.AddOptions) (*lodge.Result, error)
 	Remove(ctx context.Context, tool string) (*lodge.Result, error)
 	SetGit(ctx context.Context, opts lodge.GitOptions) (*lodge.Result, error)
+	SetKeepBashKeys(ctx context.Context, on bool) (*lodge.Result, error)
 	AddFile(ctx context.Context, path string) (*lodge.Result, error)
 	RemoveFile(ctx context.Context, path string) (*lodge.Result, error)
 	UndoAt(ctx context.Context, commit string) (*lodge.Result, error)

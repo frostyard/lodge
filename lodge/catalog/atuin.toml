@@ -12,6 +12,6 @@ program = "atuin"
 summary = "Find commands you ran before"
 when = "You remember part of a command you ran and want to find the whole thing."
 try = [
-  { input = "atuin history last", does = "Show the last command Atuin saved, if there is one." },
+  { input = "atuin search --limit 5 git", does = "Find up to five saved commands matching git." },
   { input = "atuin doctor", does = "Check how Atuin is set up in this shell." },
 ]

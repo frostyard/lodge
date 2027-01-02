@@ -511,3 +511,31 @@ func TestCheckComparesLodgesOwnLines(t *testing.T) {
 		t.Fatalf("the report is %+v, want one clash for the function brew", *rep)
 	}
 }
+
+func TestCheckKeepBashKeysAfterPersonalLines(t *testing.T) {
+	h := shellHome(t, "fzf")
+	if _, err := h.SetKeepBashKeys(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, personal string
+		want           []lodge.BoundKey
+	}{
+		{"scalar prompt and personal bindings", `PROMPT_COMMAND=':'
+bind -m emacs '"\C-xh": "PERSONAL"'
+bind -m vi-insert -x '"\C-x": : personal-prefix'
+`, []lodge.BoundKey{{Key: "Ctrl+X f", Tool: "fzf", Keymaps: []string{"emacs"}}}},
+		{"replaced array", "PROMPT_COMMAND=(':')\n", nil},
+		{"unset", "unset PROMPT_COMMAND\n", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h.write(".bashrc", h.entry()+tc.personal)
+			rep := h.check()
+			if !rep.KeepBashKeys || !rep.Compared || !slices.EqualFunc(rep.Keys, tc.want, func(a, b lodge.BoundKey) bool {
+				return a.Key == b.Key && a.Tool == b.Tool && slices.Equal(a.Keymaps, b.Keymaps)
+			}) {
+				t.Errorf("Check: %+v, want observed shortcuts %+v", *rep, tc.want)
+			}
+		})
+	}
+}

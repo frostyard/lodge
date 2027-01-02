@@ -60,6 +60,25 @@ func TestGuideReadsOnlyTheChosenTools(t *testing.T) {
 	}
 }
 
+func TestGuideDoesNotAdvertisePickerKeysWithKeepBashKeys(t *testing.T) {
+	p := newPerson(t)
+	p.tool("fzf", "exit 9")
+	p.tool("atuin", "exit 9")
+	p.ok("setup", "--tools", "fzf,atuin")
+	fzf, _ := p.ok("guide", "fzf")
+	atuin, _ := p.ok("guide", "atuin")
+	p.ok("shell", "--keep-bash-keys", "on")
+	for tool, before := range map[string]string{"fzf": fzf, "atuin": atuin} {
+		out, _ := p.ok("guide", tool)
+		if before != out {
+			t.Fatalf("guide %s changed with the Bash key choice: %q vs %q", tool, before, out)
+		}
+		mustNotSay(t, "guide "+tool, out, "Ctrl+", "Alt+")
+	}
+	mustSay(t, "guide fzf", fzf, "fzf: Open a picker")
+	mustSay(t, "guide atuin", atuin, "atuin search --limit 5 git:")
+}
+
 // Choosing vi mode after Lodge's loader must still let Readline read the
 // $if mode=vi section at the first prompt.
 func TestGuideDoesNotInitializeReadlineAtStartup(t *testing.T) {

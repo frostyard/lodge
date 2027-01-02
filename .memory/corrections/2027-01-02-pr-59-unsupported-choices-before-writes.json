@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "setup compatibility",
+  "correction": "Validate choices before file-only changes and before offering or adding Bash files. An unsupported value type must not hide an unknown key or let a write bypass the version check.",
+  "evidence": "frostyard/lodge#59, ticket 1304 merge review: file-only changes accepted newer choices and apply --bash-additions wrote files with an unknown setting on the merged tree.",
+  "promoted_to": "tests/e2e/unsupported_setup_test.go"
+}

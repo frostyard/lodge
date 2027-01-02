@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Keep Bash keys startup",
+  "correction": "Test occupied Ctrl+X keys below Lodge’s entry and defer bind until after personal startup lines, including their choice of vi mode.",
+  "evidence": "Ticket 1304 blocking review of 66ecc28: checking occupancy before personal startup lines installed chords under a personal Ctrl+X prefix and initialized Readline before set -o vi.",
+  "promoted_to": "lodge/check_test.go"
+}

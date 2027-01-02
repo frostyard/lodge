@@ -224,8 +224,9 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
 - **State on 2027-01-01:** the program `lodge-window`, the shell and the
   five pages are built: Home starts or brings a setup,
   saves, applies and syncs; Tools installs, removes and keeps a tool;
-  Shell and Git changes the Git settings and checks the shell; Your files
-  keeps a file and takes one out; History lists changes and offers undo
+  Shell and Git changes Git settings and the Bash key choice
+  ([ADR-0030](../adr/0030-offer-a-choice-to-keep-bash-keys.md)) and checks
+  the shell; Your files keeps a file and takes one out; History lists changes and offers undo
   when the newest can be undone. A release builds `frostyard-lodge-window`
   and attaches it to the GitHub release
   ([window package spec](../specs/lodge-window.md#the-package)). After

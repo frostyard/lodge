@@ -10,13 +10,14 @@ import (
 // two computers and the ones both started from.
 func TestMergeChoicesTakesEachSidesChange(t *testing.T) {
 	type choices struct {
-		tools     []string
-		installer map[string]string
-		versions  map[string]string
-		name      string
+		tools        []string
+		installer    map[string]string
+		versions     map[string]string
+		name         string
+		keepBashKeys bool
 	}
 	build := func(c choices) Choices {
-		return Choices{Version: choicesVersion, Tools: c.tools, Installer: c.installer, Versions: c.versions, Git: GitChoices{Name: c.name}}
+		return Choices{Version: choicesVersion, Tools: c.tools, Installer: c.installer, Versions: c.versions, Git: GitChoices{Name: c.name}, KeepBashKeys: c.keepBashKeys}
 	}
 	base := choices{tools: []string{"bat", "node"}, versions: map[string]string{"node": "20"}, name: "A Name"}
 
@@ -37,6 +38,12 @@ func TestMergeChoicesTakesEachSidesChange(t *testing.T) {
 			ours:   choices{tools: []string{"bat", "fzf", "node"}, versions: base.versions, name: base.name},
 			theirs: choices{tools: []string{"bat", "node", "sk"}, installer: map[string]string{"sk": Brew}, versions: base.versions, name: base.name},
 			want:   choices{tools: []string{"bat", "fzf", "node", "sk"}, installer: map[string]string{"sk": Brew}, versions: base.versions, name: base.name},
+		},
+		{
+			name:   "one side keeps Bash keys while the other adds a tool",
+			ours:   choices{tools: base.tools, versions: base.versions, name: base.name, keepBashKeys: true},
+			theirs: choices{tools: []string{"bat", "fzf", "node"}, versions: base.versions, name: base.name},
+			want:   choices{tools: []string{"bat", "fzf", "node"}, versions: base.versions, name: base.name, keepBashKeys: true},
 		},
 		{
 			name:   "one side removes a tool, the other sets a version",
@@ -85,14 +92,14 @@ func TestMergeChoicesTakesEachSidesChange(t *testing.T) {
 			}
 			want := build(tc.want)
 			if !slices.Equal(got.Tools, want.Tools) || !maps.Equal(got.Installer, want.Installer) ||
-				!maps.Equal(got.Versions, want.Versions) || got.Git != want.Git || got.Version != want.Version {
+				!maps.Equal(got.Versions, want.Versions) || got.Git != want.Git || got.Version != want.Version || got.KeepBashKeys != want.KeepBashKeys {
 				t.Fatalf("merged = %+v, want %+v", got, want)
 			}
 			// The other way round, the same choices come out when nothing
 			// clashes.
 			if len(tc.clashes) == 0 {
 				back, _ := mergeChoices(build(base), build(tc.theirs), build(tc.ours))
-				if !slices.Equal(back.Tools, got.Tools) || !maps.Equal(back.Installer, got.Installer) || !maps.Equal(back.Versions, got.Versions) || back.Git != got.Git {
+				if !slices.Equal(back.Tools, got.Tools) || !maps.Equal(back.Installer, got.Installer) || !maps.Equal(back.Versions, got.Versions) || back.Git != got.Git || back.KeepBashKeys != got.KeepBashKeys {
 					t.Fatalf("merged the other way round = %+v, want %+v", back, got)
 				}
 			}

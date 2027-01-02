@@ -80,6 +80,7 @@ func explain(err error, res *sdk.Result) error {
 	var conflict *sdk.ConflictError
 	var secret *sdk.SecretFileError
 	var historySecret *sdk.HistorySecretError
+	var setup *sdk.UnsupportedSetupError
 	var config *sdk.ConfigError
 	var unknown *sdk.UnknownToolError
 	var missing *sdk.MissingProgramError
@@ -131,6 +132,8 @@ func explain(err error, res *sdk.Result) error {
 		advice = "A setup repo can be public: keep a secret in a password manager"
 	case errors.As(err, &conflict):
 		advice = "`lodge setup --replace` writes over them, and it keeps a copy of each first"
+	case errors.As(err, &setup):
+		advice = "Update Lodge if a newer version wrote this setup. If you edited .lodge.toml by hand, check your edits"
 	case errors.As(err, &config):
 		advice = "Lodge changes no setting of yours: change these in your chezmoi configuration"
 	case errors.Is(err, sdk.ErrNoSetup):
@@ -802,6 +805,7 @@ type resultDocument struct {
 	MiseInstallAdvice string           `json:"mise_install_advice,omitzero"`
 	Sync              *syncDocument    `json:"sync,omitzero"`
 	Git               *gitDocument     `json:"git,omitzero"`
+	KeepBashKeys      *bool            `json:"keep_bash_keys,omitzero"`
 }
 
 type changeDocument struct {
@@ -866,6 +870,7 @@ func newResultDocument(res *sdk.Result) resultDocument {
 	for _, t := range res.NotInstalled {
 		doc.NotInstalled = append(doc.NotInstalled, newToolDocument(t))
 	}
+	doc.KeepBashKeys = res.KeepBashKeys
 	if res.Git != nil {
 		g := newGitDocument(res.Git)
 		doc.Git = &g

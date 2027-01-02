@@ -293,6 +293,9 @@ func (c *Client) pick(ctx context.Context, choices *Choices, cat catalog, name, 
 // installer on this computer has.
 func (c *Client) newChoices(ctx context.Context, opts SetupOptions, cat catalog) (Choices, error) {
 	choices := Choices{Version: choicesVersion}
+	if opts.KeepBashKeys != nil {
+		choices.KeepBashKeys = *opts.KeepBashKeys
+	}
 	if opts.Starter {
 		for _, name := range slices.Sorted(maps.Keys(cat)) {
 			if cat[name].Starter {

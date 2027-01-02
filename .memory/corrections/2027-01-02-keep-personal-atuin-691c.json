@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Keep Bash keys startup",
+  "correction": "Let personal startup lines initialize Atuin before Lodge does. Check in a real interactive Bash with the personal initializer below Lodge’s entry.",
+  "evidence": "Ticket 1304 blocking review of 66ecc28: Lodge set Atuin’s include guard before the person’s initializer, suppressing their Ctrl+R and Up.",
+  "promoted_to": "lodge/catalog_shell_test.go"
+}
