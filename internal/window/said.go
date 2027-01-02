@@ -296,3 +296,10 @@ func gitSaid(res *lodge.Result) string {
 	}
 	return "Git in your setup: " + state + "."
 }
+
+func bashAdditionsSaid(res *lodge.Result) string {
+	if res.DryRun {
+		return "Would add Bash files and startup lines."
+	}
+	return "Added Bash files and startup lines. Open a new Bash shell to load your additions."
+}

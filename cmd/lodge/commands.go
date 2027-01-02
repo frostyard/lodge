@@ -329,7 +329,8 @@ writing its own files again, or a commit you made by hand.
 }
 
 func newApplyCmd() *cobra.Command {
-	return &cobra.Command{
+	var additions bool
+	cmd := &cobra.Command{
 		Use:   "apply",
 		Short: "Bring this computer in line with your setup",
 		Long: `Write the files of your setup to this computer and run the install script.
@@ -338,17 +339,26 @@ yet, such as after an install that failed halfway.
 
 A new release of Lodge can change the lines that a tool gets. When your
 setup repo holds the files of another release, "lodge apply" first writes
-them again from your choices, as one change.`,
+them again from your choices, as one change.
+
+With --bash-additions, show the optional lines to add to ~/.bashrc
+instead of applying the setup. Saying yes adds the lines and creates
+the unused Bash files they load.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := newClient(cmd)
 			if err != nil {
 				return failure(err, nil)
 			}
+			if additions {
+				return offerBashAdditions(cmd, c)
+			}
 			res, err := c.Apply(cmd.Context())
 			return finish(cmd, c, res, err, applyHeadline)
 		},
 	}
+	cmd.Flags().BoolVar(&additions, "bash-additions", false, "review optional Bash startup lines instead of applying the setup")
+	return cmd
 }
 
 func newSyncCmd() *cobra.Command {
