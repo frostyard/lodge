@@ -91,9 +91,9 @@ that can be seen working. Sizes are relative.
 - [x] Install tools outside the catalog (steps 3 to 5 of ADR-0005;
   [ADR-0009](../adr/0009-ask-the-installers-about-a-tool-outside-the-catalog.md);
   [spec](../specs/setup-repo.md#rules), rules 23 and 24).
-- [x] Add the [catalog](../design/overview.md#the-catalog). Built: the 26
-  tools of the design's table. The 5 with shell lines were checked together
-  in a real Bash on 2026-12-31, and the names of all 26 against the real
+- [x] Add the [catalog](../design/overview.md#the-catalog). Built: the tools of
+  the design's table. On 2026-12-31 the 5 with shell lines were checked
+  together in a real Bash, and the initial 26 names against the real
   Homebrew and mise
   ([design](../design/overview.md#what-the-prototypes-showed)). Built:
   `keys` (spec rule 49). Built: the Git settings, which are the two sets

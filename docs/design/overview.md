@@ -13,9 +13,9 @@ Contracts: the [setup repo spec](../specs/setup-repo.md), the
 [window spec](../specs/lodge-window.md). Product: [vision](vision.md).
 Order of work: [roadmap](../plans/roadmap.md).
 
-**State on 2027-01-01:** the engine and 13 commands are built, and the
+**State on 2027-01-02:** the engine and 13 commands are built, and the
 window has its shell and its five pages. The catalog
-has 26 tools. Other Homebrew core formulae and tools from the mise registry
+has 29 tools. Other Homebrew core formulae and tools from the mise registry
 install without Lodge's settings (see [Architecture](#architecture)). A
 section under [Design](#design) says what of it is built; the rest is
 intent until its roadmap phase lands. Update each section in place when it does.
@@ -39,7 +39,7 @@ lodge window ──┘        │             └─► install script ─► br
 
 | Path | State | What it is |
 | --- | --- | --- |
-| `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
+| `lodge/` | built; 29 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
 | `cmd/lodge/` | built; 13 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
@@ -222,15 +222,15 @@ starter = true
 | Group | On in the starter setup | Available |
 | --- | --- | --- |
 | Shell | starship, zoxide, fzf (Ctrl+T), atuin (Ctrl+R) | direnv, tmux |
-| Files and text | bat, eza, fd, ripgrep | jq, yq, tealdeer |
+| Files and text | bat, eza, fd, ripgrep | jq, micro, sd, yq, tealdeer |
 | Git | delta, short aliases, sensible defaults, gh | glab, lazygit |
-| System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt |
+| System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt, xh |
 | Languages (mise) | none | node, python, go |
 
 Other Homebrew core formulae and tools from the mise registry can be
 installed without Lodge's settings.
 
-All 26 tools of the table are built: `delta` is the entry `git-delta`, the
+All 29 tools of the table are built: `delta` is the entry `git-delta`, the
 formula's own name. `lodge catalog` lists them by group and marks the ones
 of the setup.
 
@@ -1009,6 +1009,14 @@ its own clock:
 | On the owner's home, with the real Homebrew and mise, the `lodge status` of the fix listed none of the 24 tools (22 from Homebrew, 2 from mise) as not installed, and took 0.78 seconds | 1 run, read-only |
 | `brew list --formula --full-name -1` printed 134 formulae in 0.27 seconds. `mise ls --current --json` with `MISE_OFFLINE=1` took 0.02 seconds. The first such question in a home without mise's record created `~/.local/state/mise/`; the second changed none of the home's 12 entries | 1 run each; the mise runs in throwaway homes |
 
+Observed on 2027-01-02 on Debian trixie x86-64, in throwaway homes:
+
+| Observed | How |
+| --- | --- |
+| The catalog's installer names, key bindings, clash and terminal checks passed | `go test -count=1 -run 'TestCatalogTools\|TestTerminal' ./lodge/` with `LODGE_TEST_REAL_TOOLS=require`, Homebrew at `4c23a85`, mise 2026.12.15, Go 1.27.5 without shims, Bash 5.2.37, the `libvte-2.91-common` 0.84.3-2 startup script, Atuin 18.30.0, direnv 2.38.2, fzf 0.77.0, Starship 1.28.1 and zoxide 0.11.0 |
+| `brew bundle` installed `xh`, `sd` and `micro`; `lodge status` then said the computer matched. Their binaries reported 0.26.4, 1.0.0 and 2.0.15, respectively | `lodge setup --tools xh,sd,micro` with Homebrew at `4c23a85` in a temporary prefix and chezmoi 2.75.1; no install on arm64 or macOS |
+| The three Tools switches added their tools and the window's shell check found no clash | The built window under Xvfb with a stand-in for Homebrew |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -1034,8 +1042,7 @@ above).
   notes, not run: `push.autoSetupRemote` needs 2.37 and `zdiff3` needs 2.35.
 - `git add -p` with delta in a real terminal window, which answers delta's
   question about its colours.
-- A `brew bundle` run that installs a formula: the runs above found every
-  formula installed. A real run on the owner's home.
+- A `brew bundle` run that installs a formula on the owner's real home.
 - `lodge sync` with a repo at a Git host, over SSH or HTTPS: what Git
   prints when it has no password, and a repo that the host protects. The
   tests and the runs above use directories of the same computer. `lodge
@@ -1044,8 +1051,8 @@ above).
   themselves merges.
 - The 3 tests with the real programs in GitHub's CI: the runner has none
   of the 5 programs, so they skip there. `lodge check` on the owner's real
-  home. A login shell's files, a Bash older than 5.3, and other releases of
-  the 5 programs and of the terminal's script.
+  home. A login shell's files, and releases of Bash, the 5 programs and
+  the terminal's script other than those in the runs above.
 - In the pre-release checks above, there was no end-to-end run from a
   pushed tag through the tap pull request to Homebrew installation.
 - The owner's setup on a Git host: the setup repo there has no remote, and
@@ -1082,10 +1089,9 @@ above).
   `XDG_CONFIG_HOME`.
 - The commands in a real terminal: the tests read their output through
   pipes.
-- Zsh and Fish for the clash reader. Debian trixie.
-- The window with a display, beyond one run under Xvfb that ADR-0020
-  records: a Wayland session, a start from the desktop's launcher, and a
-  session whose `PATH` has no Homebrew.
+- Zsh and Fish for the clash reader.
+- The window in a Wayland session, a start from the desktop's launcher,
+  and a session without a `brew` command on `PATH`.
 
 ## References
 
