@@ -33,6 +33,8 @@ var starterBash = []starterBashFile{
 
 func (f starterBashFile) rel() string { return starterBashDir + "/" + f.name }
 
+func (f starterBashFile) sourcePath() string { return "dot_" + strings.TrimPrefix(f.rel(), ".") }
+
 func (f starterBashFile) loader() string {
 	path := `"$HOME/` + f.rel() + `"`
 	return fmt.Sprintf("  if [ -f %[1]s ] && [ -r %[1]s ]; then . %[1]s; fi\n", path)
@@ -70,7 +72,7 @@ func (c *Client) starterBashPlan() ([]starterBashFile, error) {
 // file apply, save, sync and remove paths handle the files from then on.
 func (c *Client) seedStarterBash(files []starterBashFile) error {
 	for _, f := range files {
-		path := filepath.Join(c.source, "dot_"+filepath.FromSlash(strings.TrimPrefix(f.rel(), ".")))
+		path := filepath.Join(c.source, filepath.FromSlash(f.sourcePath()))
 		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 			return err
 		}

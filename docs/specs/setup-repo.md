@@ -59,7 +59,7 @@ Lodge keeps three things outside the repo:
 | --- | --- | --- | --- |
 | `version` | integer | yes | `1` |
 | `tools` | array of strings | yes | Tool names, in order, each once: a catalog name, or the name an installer knows a tool outside the catalog by. Lower-case letters, digits and `._+@-` |
-| `keep_bash_keys` | boolean | no | Defaults to `false`; Lodge writes it only when `true` (rule 75) |
+| `keep_bash_keys` | boolean | no | Defaults to `false`; Lodge writes it only when `true` (rule 76) |
 | `[installer]` | table of strings | no | Each key is in `tools`; each value is `"brew"` or `"mise"`. A catalog tool has a key only when its installer is not the catalog's. A tool outside the catalog always has one |
 | `[versions]` | table of strings | no | Each key is in `tools` and is installed by mise; each value is not empty |
 | `[git]` `name` | string | no | No control character |
@@ -108,24 +108,24 @@ is the settings file of the entry that names it.
 | `starter` | boolean | no | `true` puts the tool in the starter setup (rule 58) |
 | `settings` | string | no | Only with a `.bash` file: the name of the tool's settings file in `lodge/catalog/settings/`. A plain file name, not `shell.bash`, `gitconfig` or `Brewfile`, and not another entry's. The file starts with `# Lodge wrote this file`, a file with the ending `.toml` is valid TOML, and the `.bash` file holds the path `/.config/lodge/<settings>` (rule 59) |
 
-The catalog holds 26 tools, in five groups. `Groups()` returns the groups
+The catalog holds 29 tools, in five groups. `Groups()` returns the groups
 in this order, each with its `ID` and `Title`:
 
 | `ID` | `Title` | Starter tools | Other tools |
 | --- | --- | --- | --- |
 | `shell` | Shell | `atuin`, `fzf`, `starship`, `zoxide` | `direnv`, `tmux` |
-| `files` | Files and text | `bat`, `eza`, `fd`, `ripgrep` | `jq`, `tealdeer`, `yq` |
+| `files` | Files and text | `bat`, `eza`, `fd`, `ripgrep` | `jq`, `micro`, `sd`, `tealdeer`, `yq` |
 | `git` | Git | `gh`, `git-delta` | `glab`, `lazygit` |
-| `system` | System and scripts | none | `btop`, `dust`, `dysk`, `just`, `shellcheck`, `shfmt` |
+| `system` | System and scripts | none | `btop`, `dust`, `dysk`, `just`, `shellcheck`, `shfmt`, `xh` |
 | `languages` | Languages | none | `go`, `node`, `python` |
 
-- Homebrew installs 23. Five have shell lines: `starship` (order 10), `fzf`
+- Homebrew installs 26. Five have shell lines: `starship` (order 10), `fzf`
   (30), `direnv` (40), `atuin` (80) and `zoxide` (90). `fzf` states the keys
   Ctrl+R, Ctrl+T and Alt+C, and `atuin` states Ctrl+R. `starship` has a
   settings file, `starship.toml`. Two have Git
-  settings: `gh` and `git-delta`. The other 16 are `bat`, `btop`, `dust`,
-  `dysk`, `eza`, `fd`, `glab`, `jq`, `just`, `lazygit`, `ripgrep`,
-  `shellcheck`, `shfmt`, `tealdeer`, `tmux` and `yq`.
+  settings: `gh` and `git-delta`. The other 19 are `bat`, `btop`, `dust`,
+  `dysk`, `eza`, `fd`, `glab`, `jq`, `just`, `lazygit`, `micro`, `ripgrep`, `sd`,
+  `shellcheck`, `shfmt`, `tealdeer`, `tmux`, `xh` and `yq`.
 - mise installs 3, each a language: `node` at version `lts`, and `go` and
   `python` without a version of the catalog's.
 
@@ -141,7 +141,7 @@ Lodge wrote it.
 
 | File | Content after the comment |
 | --- | --- |
-| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). With Keep Bash keys, replace the fzf and Atuin steps with the optional shortcut step (rule 75). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
+| `shell.bash` | A guard that returns in a shell that is not interactive. When a chosen tool uses mise, use the fallback in rule 74 before `mise activate bash`. Then each chosen tool's `.bash` file, in the order of the entries' `order`, lowest first (rule 25). With Keep Bash keys, replace the fzf and Atuin steps with the optional shortcut step (rule 76). Then Lodge's own lines, after `# lodge`: the functions `brew` and `mise` with the lists of rule 64 (rules 63 to 68). |
 | `gitconfig` | `[user]` with `name` and `email`, each when set. Then the default set after `# Git defaults`, when `defaults` is on; the alias set after `# Git aliases`, when `aliases` is on; and the `.gitconfig` file of each chosen tool that has one after `# <tool>`, by the tool's name (rule 52). |
 | `Brewfile` | `brew "<package>"` for each chosen tool that Homebrew installs. |
 | a tool's settings file | The catalog's file for each chosen tool that has one, byte for byte. A setup without the tool has no such file, and chezmoi removes it from `~/.config/lodge` (rule 59). |
@@ -178,34 +178,36 @@ The two entries in the person's files are:
 | `Chezmoi`, `Git` | `chezmoi`, `git` | The programs |
 | `Output` | none | Where the install script's output goes while it runs (rule 20) |
 | `DryRun` | `false` | Makes every call check and report instead of change (rule 18) |
-| `SkipSecretScan` | `false` | Lets `AddFile`, `Save` and `Setup` put a file in the repo without the scan for secrets (rule 29) |
+| `SkipSecretScan` | `false` | Skips the content scan in `AddFile`, `Save`, `Setup` and `Sync` (rules 29 and 41) |
 
 Every call below except `HasSetup`, `Entry` and `KeyName` reads chezmoi's
 configuration first (rule 19). `Setup`, `Install`, `AddTool`, `Remove`, `AddFile`,
-`RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save`, `Undo`, `Apply` and `Sync` then take the lock, unless
-the call is a dry run. `Catalog()` and `Groups()` are functions of the
-package: they read the catalog only.
+`RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save`, `Undo`, `UndoAt`, `Apply`
+and `Sync` then take the lock, unless the call is a dry run. `Catalog()`
+and `Groups()` are functions of the package: they read the catalog only.
 
 | Call | What it does | Commit it makes |
 | --- | --- | --- |
-| `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. `Starter` starts it with the starter tools and both Git sets, and seeds personal Bash files (rule 58). Then applies. With a setup: applies it (rule 21). Before it applies a setup that it did not just start, it writes Lodge's files again when this Lodge writes them differently (rule 61). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). | `Start the setup`, for a new setup; `Write Lodge's files again`, when they differed |
+| `Setup(SetupOptions)` | With no setup: starts one with `Tools` (catalog names, or names an installer has, as for `Install`), or clones the one at `From`. `Starter` starts it with the starter tools and both Git sets, and seeds personal Bash files (rule 58). Then applies. With a setup: applies it (rule 21). Before it applies a setup that it did not just start, it writes Lodge's files again when this Lodge writes them differently (rule 61). `ReplaceExisting` lets it replace files that are in the way (rules 5 to 7). On an existing setup, a `Replacement` from `StatusForReplace` makes it refuse if the files listed for approval no longer match. | `Start the setup`, for a new setup; `Write Lodge's files again`, when they differed |
 | `Install(tool, InstallOptions)` | Puts a tool in `tools`, then applies. The tool is a catalog name, a bare Homebrew formula name or a name from the mise registry (rule 23). `With` and `Version` choose the installer and the version, also for a tool that is in the setup (rule 17). | `Install <tool>`, or `Install <tool> [<version>] with <installer>` when the call chose either |
 | `AddTool(tool, AddOptions)` | Keeps an installed Homebrew formula or a tool requested by mise's own config in `tools`, with that installer, then applies. `With` chooses the installer when both hold the tool. See rules 35 and 36. | `Keep <tool> with brew`, or `Keep <tool> <version> with mise` |
 | `Remove(tool)` | Takes a tool out of `tools`, `[installer]` and `[versions]`, then applies. It does not uninstall. | `Remove <tool>` |
 | `AddFile(path)` | Puts a file of the person's in the setup, then applies that file (rules 28 to 31). `path` is absolute, or relative to the home directory. | `Keep ~/<path>` |
 | `RemoveFile(path)` | Takes a file of the person's out of the setup. The file stays on this computer (rule 32). | `Stop keeping ~/<path>` |
 | `SetGit(GitOptions)` | Sets `name`, `email`, `aliases` and `defaults` of `[git]`, each when the option names it, then applies (rule 55). An empty `Name` or `Email` clears the value. | `Set the Git settings: <what changed>`, such as `name, aliases on` |
-| `SetKeepBashKeys(on)` | Saves and applies the Bash key choice (rule 75) | `Turn Keep Bash keys on` or `Turn Keep Bash keys off` |
+| `SetKeepBashKeys(on)` | Saves and applies the Bash key choice (rule 76) | `Turn Keep Bash keys on` or `Turn Keep Bash keys off` |
 | `KeepBashKeys()` | Returns the saved Bash key choice without starting Bash | none |
 | `Git()` | Returns what the setup says about Git: the name, the email address, whether each set is on, the settings of each set, and the settings that the setup's tools bring (rule 55); changes nothing | none |
 | `Save()` | Records the edits to the person's own files in the repo | `Save your edits to <files>` |
 | `Undo()` | Reverses the last commit if it is of a kind listed in rule 9, then applies. It does not uninstall. | `Undo: <subject>`, or `Redo: <subject>` for the reversal of an undo |
+| `UndoAt(commit)` | Like `Undo`, if the full commit name still names the newest change; otherwise refuses (see the [window spec](lodge-window.md#rules)). | As for `Undo` |
 | `Apply()` | Writes Lodge's files in the repo again when this Lodge writes them differently (rule 61). Then writes the files to the home directory and runs the install script, also for a tool that its installer lost (rule 71) | `Write Lodge's files again`, when they differed; else none |
 | `Sync(SyncOptions)` | Brings the changes of the Git repo that the setup syncs with to this computer, applies them, and sends this computer's changes (rules 37 to 43). `To` is the address of that repo, for a setup that syncs with none yet. | `Put the changes of two computers together`, when both sides had changes; else none |
 | `History(limit)` | Lists the setup's changes, the newest first, at most `limit` of them, and says why `Undo` does not reverse the newest (rule 72); changes nothing | none |
 | `Status()` | Compares the home directory with the setup, and lists the tools of the setup that their installer does not hold (rule 70), what the installers hold outside it (rule 34) and the commits that are not sent (rule 44); changes nothing | none |
+| `StatusForReplace()` | Like `Status`, with the file states needed to confirm replacing `Missing`, `Edited` and `Existing` (see the [window spec](lodge-window.md#rules)). | none |
 | `CatalogTools()` | Returns the catalog's tools in the order of the groups, then of the names, and says which of them the setup has. It works on a computer without a setup (rule 62); changes nothing | none |
-| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists catalog keys (rule 49) or observed Keep Bash keys shortcuts (rule 75). It changes nothing itself; the shells run the person's startup files | none |
+| `Check()` | Starts Bash twice, with only the shell lines of the setup's tools and with the person's startup files, and reports how the two differ (rules 45 to 48). It also lists catalog keys (rule 49) or observed Keep Bash keys shortcuts (rule 76). It changes nothing itself; the shells run the person's startup files | none |
 | `HasSetup()` | Reports whether the source directory holds a `.lodge.toml` | none |
 | `Entry(rel)` | Returns the entry for the person's file `rel`, or nothing | none |
 | `KeyName(sequence)` | Returns how a person reads a key sequence that Bash prints: `Ctrl+R` for `\C-r`. It returns the sequence itself for most multi-key sequences and for a key without Ctrl or Alt; it also names Ctrl+X h and Ctrl+X f | none |
@@ -258,14 +260,15 @@ any other error this computer is not in line with them yet (rule 42).
 | `*MissingProgramError` | chezmoi or Git is not on the `PATH`, or Bash for `Check`; `Program` names it (rule 26) |
 | `ErrNotApplied` | `Check` found that `~/.config/lodge/shell.bash` on this computer is not the file that the setup writes (rule 47) |
 | `*ShellError` | A Bash that `Check` started did not get to the end of its startup files: `Yours` says whether it read the person's files, `TimedOut` and `Limit` whether Lodge stopped it, `Output` holds the end of what it wrote to standard error, and `Err` how it ended (rule 48) |
-| `*SecretFileError` | Lodge did not put a file in the repo: `Kind` says what a file of that name usually holds, or `Found` says what chezmoi's scan reported, with the line (rule 29) |
+| `*SecretFileError` | Lodge refused a file in the home directory: `Kind` says what a file of that name usually holds, or `Found` says what chezmoi's scan reported, with the line (rules 29 and 41) |
+| `*HistorySecretError` | Sync refused an outgoing blob: `Path` names the file in the setup repo and `Found` gives the scan finding. `Merging` says the staged merge was refused (rule 41) |
 | `*ConflictError` | Files are in the way: `Existing` (chezmoi never wrote them) and `Edited` (Lodge's files, changed by hand) |
 | `*ConfigError` | chezmoi's configuration has a setting that Lodge does not work with; `Problems` names each (rule 19) |
 | `*CommandError` | chezmoi, Git or the install script failed; `Output` holds what it printed |
 
 | `Status` field | Lists |
 | --- | --- |
-| `KeepBashKeys` | The saved choice for new Bash sessions (rule 75) |
+| `KeepBashKeys` | The saved choice for new Bash sessions (rule 76) |
 | `Tools` | The tools in the setup, each with its `Name`, `About`, `Package`, `Installer` and, for a tool from mise, `Version` |
 | `Files` | The person's own files in the setup, `~/.bashrc` and `~/.gitconfig` included, relative to the home directory |
 | `Unsaved` | The person's files with edits that `Save` has not recorded |
@@ -279,8 +282,8 @@ any other error this computer is not in line with them yet (rule 42).
 | `Outdated` | Lodge's files in the repo that this Lodge writes differently from the same choices, as paths in the repo (rule 61) |
 | `NotInstalled` | The tools of the setup that their installer does not hold on this computer, as in `Tools`, in the setup's order (rule 70) |
 | `NotInSetup` | The tools that an installer holds on this computer and that the setup does not have, each with its `Name`, `Installer`, `Version` and `Keepable` (rule 34). They do not count for `Clean`. |
-| `Remote` | The address of the Git repo that the setup syncs with, or nothing |
-| `Unsent` | The commits here that the repo at `Remote` did not have when this computer last talked to it, oldest first, each with its `Commit` and `Subject` (rule 44) |
+| `Remote` | The first configured push address of `origin`, or nothing |
+| `Unsent` | The estimate from the local tracking ref, oldest first, each with its `Commit` and `Subject` (rule 44) |
 | `Copies` | The copies of the setup's tools that the setup does not install, each with the `Tool`, the `Installer` that holds the copy, the `Name` that installer knows it by and the `Version` (rule 34). They do not count for `Clean`. |
 
 | `GitSettings` field | Holds |
@@ -304,8 +307,8 @@ any other error this computer is not in line with them yet (rule 42).
 | `ShellReport` field | Holds |
 | --- | --- |
 | `Tools` | The parts of Lodge's shell lines in the order they load: `mise` when mise installs a tool of the setup, then each tool with shell lines (or `bash-keys` for the optional fzf and Atuin lines), then `lodge` (`OwnLines`), Lodge's own lines (rule 69) |
-| `Keys` | With the default choice: the keys that the catalog states (rule 49). With Keep Bash keys: the Lodge shortcuts observed with their `Keymaps`, and none if Bash was not started (rule 75). Each entry names its `Key`, `Tool`, and the tools that `Also` bind it |
-| `KeepBashKeys` | Whether the setup uses the optional Bash key choice (rule 75) |
+| `Keys` | With the default choice: the keys that the catalog states (rule 49). With Keep Bash keys: the Lodge shortcuts observed with their `Keymaps`, and none if Bash was not started (rule 76). Each entry names its `Key`, `Tool`, and the tools that `Also` bind it |
+| `KeepBashKeys` | Whether the setup uses the optional Bash key choice (rule 76) |
 | `Compared` | `true` when `Check` started the two shells and compared them: not in a dry run, and not with `NotLoaded` |
 | `NotLoaded` | `true` when `~/.bashrc` does not hold Lodge's entry; `Check` then starts no shell (rule 47) |
 | `Inactive` | The entries of `Tools` whose lines add nothing to a shell (rule 46) |
@@ -482,12 +485,12 @@ has them (rule 50). The
    linked to `/dev/null` is also listed under `NotLoaded`
    (`TestStatusNamesAStartupFileLinkedToDevNull`).
 8. **One change is one commit.** `Install`, `AddTool`, `Remove`, `AddFile`,
-   `RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save` and `Undo` each make
-   one commit. `Sync` makes one when it puts the changes of two computers
+   `RemoveFile`, `SetGit`, `SetKeepBashKeys`, `Save`, `Undo` and `UndoAt`
+   each make one commit. `Sync` makes one when it puts the changes of two computers
    together, and none otherwise.
    `Apply` and `Setup` make one when they write Lodge's files again (rule
-   61). Each refuses to start when the repo has changes that are not committed,
-   and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`,
+   61). A change that would make a commit refuses to start when the repo
+   has changes that are not committed, and leaves them (`TestAChangeStopsWhenTheRepoHasUncommittedChanges`,
    `TestWritingAgainStopsBeforeTheRepoChanges`).
 9. **Undo reverses a change to the tools, to the list of files or to the
    Git or Bash settings.** It reverses a commit of kind `install`, `remove`,
@@ -629,7 +632,7 @@ has them (rule 50). The
     then each tool's lines by its entry's `order`. With the default choice,
     Atuin's lines come after fzf's, so Ctrl+R is Atuin's and Ctrl+T is fzf's,
     and zoxide's come last of the tools'. Keep Bash keys replaces the fzf
-    and Atuin steps with its own step after the other tools (rule 75).
+    and Atuin steps with its own step after the other tools (rule 76).
     Lodge's installer lines come last in both cases (rule 63)
     (`TestShellLinesComeInCatalogOrder`, `TestEveryCatalogEntryIsValid`,
     `TestReadCatalogRejectsABadEntry`).
@@ -769,7 +772,13 @@ has them (rule 50). The
       `TestAddToolKeepsAToolWithTheInstallerThatHoldsIt`).
 37. **A setup syncs with one Git repo**
     ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)): the
-    remote `origin` of the setup repo, on the branch that the repo is on.
+    push destination of `origin` in the setup repo, on the branch the
+    setup repo is on ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)).
+    If `pushurl` is set, Sync queries and fetches from that address, not
+    the fetch URL. Sync refuses
+    multiple push addresses and an address that Git rewrites differently
+    when read (`TestSyncLooksAtItsPushDestination`,
+    `TestFirstSyncUsesThePushInsteadOfAddress`).
     `Setup` with `From` gives it. `Sync` with `To` gives it to a setup that
     has none, and returns `ErrNoRemote` for such a setup without `To`.
     - The first `Sync` from a new setup sends `main`. A second computer
@@ -819,15 +828,24 @@ has them (rule 50). The
     repo has the other side's commits under `refs/remotes/origin/`
     (`TestSyncStopsWhenBothChangedTheSameThing`,
     `TestMergeChoicesTakesEachSidesChange`).
-41. **`Sync` checks for unsaved edits and scans current files before
-    sending** ([ADR-0010](../adr/0010-keep-secrets-out-of-the-setup-repo.md),
-    ADR-0023). It returns `ErrUnsaved` while a file of the person's has
-    an edit that `Save` has not recorded. After asking the other repo for
-    its branches, Sync scans the person's present files when it finds
-    commits to send. `SkipSecretScan` skips the scan. This also applies to
-    a resend when the remote has no branches
-    (`TestSyncStartsOnlyWhenEditsAreSaved`, `TestSyncScansWhatItSends`,
-    `TestSyncScansBeforeSendingTheWholeSetupAgain`).
+41. **`Sync` checks for unsaved edits and scans present files and outgoing
+    history before sending** ([ADR-0025](../adr/0025-scan-unsent-setup-history.md)). It returns `ErrUnsaved` while
+    a file of the person's has an edit that `Save` has not recorded.
+    - When there are commits to send, Sync scans the person's present
+      files. It also scans Git blobs added or changed in commits reachable
+      from the setup branch but not from the tip the push destination
+      reported. If the destination has no branches, every commit of the
+      setup branch is outgoing. A later change, rename or deletion does
+      not hide an outgoing version from the scan.
+    - Both scans run in a dry run. A real Sync that makes a merge also
+      scans staged blobs that differ from the incoming tree before it
+      commits or applies the merge. A finding aborts the merge.
+    - A finding names the file and prevents any push. For a historical
+      version it names the source path in the setup repo. Lodge never
+      rewrites history; `SkipSecretScan` skips these scans.
+    - `TestSyncStartsOnlyWhenEditsAreSaved`, `TestSyncScansWhatItSends`,
+      `TestSyncScansBeforeSendingTheWholeSetupAgain`,
+      `TestSyncScansTheUnsentSideOfAMerge`, `TestSyncScansTheMergeBeforeRecordingIt`.
 42. **What `Sync` received stays when a later step fails** (ADR-0012).
     - A `.lodge.toml` on the other side that this Lodge cannot read stops
       `Sync` before the repo here moves
@@ -855,14 +873,16 @@ has them (rule 50). The
     `TestSyncWithAnIgnoredFileStillRecognizesUnrelatedHistory`,
     `TestSyncNeverLetsGitAsk`).
 44. **`Status` lists the commits that are not sent** (ADR-0012), from the
-    repo's own record of the last sync: every commit, for a setup with a
-    remote that it never talked to. It talks to no other repo. A setup
+    local tracking ref: every commit when it has a remote but no tracking
+    ref for the branch. It shows the configured push address but does not
+    ask it whether the estimate is current. A setup
     without a remote has no `Remote` and no `Unsent`. The list does not
     count for `Clean`
     (`TestSyncSendsASetupToAnEmptyRepo`,
     `TestSyncBringsAChangeToTheOtherComputer`,
     `TestSyncKeepsChangesThatTheRepoDoesNotTake`,
-    `TestStatusListsEveryChangeForARepoItNeverTalkedTo`).
+    `TestStatusListsEveryChangeForARepoItNeverTalkedTo`,
+    `TestSyncLooksAtItsPushDestination`).
 
 45. **`Check` compares two real shells**
     ([ADR-0013](../adr/0013-compare-two-real-shells-to-find-clashes.md)).
@@ -1086,14 +1106,14 @@ has them (rule 50). The
     For a new starter only, setup seeds `env.bash`, `functions.bash` and
     `aliases.bash` in `~/.config/lodge-user/bash/` as ordinary personal
     files in the first commit
-    ([ADR-0025](../adr/0025-seed-personal-bash-files-with-the-starter.md)).
+    ([ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)).
     Each starts with comments only: its purpose, a warning not to put secrets
     there, and a commented example.
     Setup skips occupied paths, including links, and skips the files under a
     blocked or linked parent. A symlink at `~/.config` means no starter
     Bash files are seeded. Setup does not take `~/.bash_aliases` into the
     setup or add another loader for it. A dry run lists the starter files
-    it would seed in `Would`.
+    it would seed in `Would` if Git would commit them (rule 73).
 
     Setup appends a marked block to `~/.bashrc` for the files it seeds.
     The block loads readable regular files in an interactive Bash, in the
@@ -1144,13 +1164,14 @@ has them (rule 50). The
     when its content is not what this Lodge writes from the choices, when
     it is missing, or when it is in Lodge's folder and the choices do not
     give it. `Status.Outdated` lists those files, and `Status` is then not
-    clean. `Apply`, and `Setup` before it applies, write them again and
-    commit that as `Write Lodge's files again`, of kind `refresh`; the
-    result names the commit. They make no commit when nothing is outdated
-    or when only ignored generated files are refreshed. They stop before
-    the repo changes when it has an uncommitted change, or when a file is in
-    the way and `ReplaceExisting` is not set (rules 5 and 6). An ignored
-    personal path in the setup repo can also stop the refresh (rule 73).
+    clean. `Apply`, and `Setup` before it applies, refresh only those paths
+    and commit any Git changes as `Write Lodge's files again`, of kind
+    `refresh`; the result names the commit. When nothing is outdated, they
+    apply the setup without a refresh or a commit. A refresh stops before
+    changing the repo if it has uncommitted changes, Git would omit a file
+    the refresh needs to write, or a file is in the way and `ReplaceExisting`
+    is not set (rules 5, 6 and 73). An ignored personal path can also stop
+    a refresh if it is in the way (rule 73).
     A dry run reports the subject and the files, and
     `install script` when the script or an install list changes. `Undo` does
     not reverse the commit (rule 9). A setup that `Setup` brings from a repo
@@ -1159,6 +1180,8 @@ has them (rule 50). The
     `TestSetupWritesLodgesFilesAgainToo`,
     `TestWritingAgainTakesAwayWhatTheChoicesDoNotGive`,
     `TestWritingAgainStopsBeforeTheRepoChanges`,
+    `TestApplyAndSetupRepairHomeWithAnUnchangedIgnoredGeneratedFile`,
+    `TestRefreshLeavesAnUnchangedIgnoredGeneratedFileAlone`,
     `TestMergeWouldHasEachEntryOnceAndTheScriptLast`,
     `TestPreviewReportsAnOutdatedInstallScript`).
 62. **`CatalogTools` lists the catalog and changes nothing** (ADR-0015). It
@@ -1342,11 +1365,33 @@ has them (rule 50). The
     (`TestApplyLeavesAnIgnoredBackupInTheRepo`,
     `TestSyncLeavesAnIgnoredFileInTheRepo`,
     `TestUndoLeavesAnIgnoredFileInTheRepo`,
-    `TestGeneratedFilesThatGitIgnoresDoNotBlockChanges`,
+    `TestTrackedGeneratedFilesThatMatchIgnoreRulesDoNotBlockChanges`,
     `TestSyncReplacesAnIgnoredGeneratedFile`,
     `TestChoiceChangesAndSetupLeaveAnIgnoredBackupInTheRepo`,
     `TestAddLeavesAnIgnoredRemoveEntryInTheRepo`,
     `TestSaveAndRemoveLeaveAnIgnoredSourceCopyInTheRepo`).
+
+    Separately, `AddFile`, `Save` and `Setup` stop if Git would omit a
+    required source file from a commit. This also applies to a new source
+    name for a saved file, to planned Bash files for a new starter setup
+    (rule 58), and to generated files that `Setup` would restore after
+    cloning. For example, a global `*.bash` rule blocks a new starter setup
+    and its dry run before startup files are changed, naming the planned
+    Bash files and Lodge's generated `shell.bash`. A change to choices uses the same check; a
+    refresh checks only outdated generated files it needs to write, not
+    unchanged files. A refusal names the source path and asks the person
+    to adjust their Git ignore rules. The dry run gives the same refusal;
+    Lodge does not force-add. If an older Lodge left an untracked generated
+    file behind, allow the path, move the untracked copy out of the setup
+    repo and apply again to regenerate and commit it. An ignore rule
+    matching a file already tracked by Git does not stop its edits from
+    being saved (`TestKeepChecksGitIgnoreBeforeWritingTheSourceCopy`,
+    `TestSaveChecksGitIgnoreWhenTheSourceNameChanges`,
+    `TestSetupChecksGitIgnoreForTheFirstCommit`,
+    `TestSetupChecksGitIgnoreForStarterBash`,
+    `TestSetupFromRepoChecksGitIgnoreBeforeRegenerating`,
+    `TestInstallChecksGitIgnoreForNewGeneratedFile`,
+    `TestApplyExplainsHowToRecoverAnOutdatedUntrackedGeneratedFile`).
 
 74. **Find mise separately from Homebrew** ([ADR-0024](../adr/0024-install-mise-separately.md)).
     The engine and the install script look on `PATH` first, then use
@@ -1363,7 +1408,7 @@ has them (rule 50). The
     `TestInactiveStartupEntriesAndMissingMiseAreReportedTogether`,
     `TestNewBashFindsLocalMiseWithoutALogin`).
 
-75. **Keep Bash keys is a choice, not a new default.** An existing setup
+76. **Keep Bash keys is a choice, not a new default.** An existing setup
     without `keep_bash_keys` and a new setup without the choice keep the
     default fzf and Atuin integration. The choice takes effect in a new
     Bash. Sync puts it together as it does the other switches, and Undo
@@ -1389,15 +1434,15 @@ has them (rule 50). The
       the variable or replacing the whole array before the first prompt
       drops the one-shot and its shortcuts. If Lodge is the only thing
       that initializes Atuin, this also prevents Atuin from recording
-      commands in that session. With an older personal bash-preexec on
-      Bash 5.3, Atuin can miss the first command. Readline cannot
+      commands in that session. With a personal bash-preexec,
+      Atuin can miss the first command. Readline cannot
       distinguish a binding identical to Bash's default; in vi insert,
       Ctrl+X bound to `self-insert` counts as the default, even if the
       person set it explicitly, and the chords may take the prefix.
     - `CatalogTools` gives possible chords (`KeysConditional`); `Check`
       gives the optional Lodge chords found in the person's Bash, naming
       their maps. Neither treats Snow's own keys as Lodge's shortcuts.
-      See [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md) (`TestKeepBashKeysFromTheCommand`,
+      See [ADR-0030](../adr/0030-offer-a-choice-to-keep-bash-keys.md) (`TestKeepBashKeysFromTheCommand`,
       `TestCatalogToolsKeepBashKeys`, `TestCatalogToolsKeepPersonalBindingsOnSource`,
       `TestCheckKeepBashKeysAfterPersonalLines`, `TestTerminalKeepBashKeysAfterPersonalStartup`).
 
@@ -1508,10 +1553,13 @@ has them (rule 50). The
   and a link.
 - Nothing keeps a file that rule 29 refuses by name, and the setup holds no
   encrypted file.
-- Not scanned: what the repo holds already, a repo that `Setup` brings
-  with `From`, and what `Sync` receives. `Sync` scans the files as they are
-  on this computer: not an earlier commit, and not a file of the person's
-  that is deleted here and still in the repo.
+- The history scan does not check commits already reachable from the
+  destination branch's reported tip. `Setup` with `From` does not scan the
+  imported history, and Sync does not scan incoming history.
+- If someone rewinds or deletes the destination branch between Lodge's
+  query and Git's own check when it pushes, a non-forced push can resend
+  older commits that were excluded from the scan. Run Sync after a
+  planned rewind or deletion has finished.
 - A dry run of `AddFile` does not say whether the file's permissions would
   change.
 - `RemoveFile` leaves a folder in the repo's working tree that has no file
@@ -1554,7 +1602,7 @@ has them (rule 50). The
   [ADR-0016](../adr/0016-stop-the-other-installer-in-the-shell.md),
   [ADR-0017](../adr/0017-leave-the-terminals-prompt-marks-as-a-new-account-has-them.md),
   [ADR-0019](../adr/0019-ask-the-installers-whether-they-hold-the-setups-tools.md),
-  [ADR-0025](../adr/0025-seed-personal-bash-files-with-the-starter.md)
+  [ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)
 - The command over these calls: [command spec](lodge-command.md)
 - Context: [design overview](../design/overview.md#the-repo), and its
   [changing files safely](../design/overview.md#changing-files-safely)

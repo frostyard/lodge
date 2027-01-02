@@ -27,13 +27,12 @@ func newClient(cmd *cobra.Command) (*sdk.Client, error) {
 	return sdk.New(opts)
 }
 
-// noScanFlag is the flag of the commands that put a file of the person's
-// in the setup repo: add, save and setup.
+// noScanFlag skips scanning when recording or sending setup files.
 const noScanFlag = "no-scan"
 
 // withNoScan gives cmd the --no-scan flag.
 func withNoScan(cmd *cobra.Command) *cobra.Command {
-	cmd.Flags().Bool(noScanFlag, false, "do not scan your files for secrets; use it for a file in which the scan found something that is not a secret")
+	cmd.Flags().Bool(noScanFlag, false, "skip secret scans; use only when the finding is not a secret")
 	return cmd
 }
 
@@ -374,7 +373,7 @@ together. It stops if both changed the same thing in two ways, or if a
 folder is in the way of applying the incoming setup.
 
 Anyone who can read that Git repo can read the files in your setup. Lodge
-scans the files it sends for secrets first, and stops when it finds one.
+scans current files and files in outgoing commits for secrets before pushing.
 Save your edits before you sync: "lodge sync" does not start while a file
 of yours has edits that are not saved.`,
 		Example: `  lodge sync --to git@github.com:you/dotfiles.git

@@ -236,7 +236,7 @@ func keyRows(catalog []lodge.CatalogTool, check *checked) []frostui.KeyValue {
 		who := and(tools[key])
 		if conditional[key] {
 			if key == "Ctrl+X h" && len(tools[key]) > 1 {
-				who = "Atuin, or fzf if Atuin is not available"
+				who = "Atuin if its history picker is enabled, otherwise fzf if available"
 			}
 			who += " (if the key is free)"
 		} else if len(tools[key]) > 1 {

@@ -15,7 +15,7 @@ type Engine interface {
 	HasSetup() (bool, error)
 	CheckChezmoi() error
 	BrewPrefixUnwritable(ctx context.Context) bool
-	Status(ctx context.Context) (*lodge.Status, error)
+	StatusForReplace(ctx context.Context) (*lodge.Status, error)
 	CatalogTools(ctx context.Context) ([]lodge.CatalogTool, error)
 	Git(ctx context.Context) (*lodge.GitSettings, error)
 	History(ctx context.Context, limit int) (*lodge.History, error)
@@ -34,7 +34,7 @@ type Engine interface {
 	SetKeepBashKeys(ctx context.Context, on bool) (*lodge.Result, error)
 	AddFile(ctx context.Context, path string) (*lodge.Result, error)
 	RemoveFile(ctx context.Context, path string) (*lodge.Result, error)
-	Undo(ctx context.Context) (*lodge.Result, error)
+	UndoAt(ctx context.Context, commit string) (*lodge.Result, error)
 }
 
 var _ Engine = (*lodge.Client)(nil)
@@ -88,7 +88,7 @@ func load(ctx context.Context, eng Engine, changes int) snapshot {
 	if !has {
 		return snap
 	}
-	st, err := eng.Status(ctx)
+	st, err := eng.StatusForReplace(ctx)
 	if err != nil {
 		snap.Err = err
 		return snap

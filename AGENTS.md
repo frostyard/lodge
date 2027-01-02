@@ -10,7 +10,7 @@ an ordinary chezmoi repo; it installs tools with Homebrew or mise. Start at
 **State:** The engine and 14 commands work (`lodge setup`,
 `status`, `catalog`, `install`, `remove`, `add`, `save`, `check`, `git`, `shell`,
 `undo`, `history`, `apply`, `sync`), for
-the 26 tools of the catalog, other formulae from Homebrew core and tools
+the 29 tools of the catalog, other formulae from Homebrew core and tools
 from the mise registry.
 The window (`lodge-window`) has its shell and the pages Home (start or
 bring a setup, save, apply, sync), Tools (install, remove, keep),
@@ -124,11 +124,13 @@ design doc as intent.
     window never runs the real `Check`, which reads the startup files of
     the computer: it gives the window `cannedCheck`
     (`internal/window/shell_test.go`), or a dry run.
-  - Only `Main.Replace` passes `ReplaceExisting`, after its question.
+  - Only `Main.Replace` passes `ReplaceExisting`, after its question and
+    with the file states from `StatusForReplace`.
   - `History` and `Undo` decide with one function what an undo reverses
     (`undoRefusal` in `lodge/history.go`): a new kind of change gets its
     case there, and the window's History page offers undo only when
-    `History.CannotUndo` is empty.
+    `History.CannotUndo` is empty. It passes the newest commit it drew to
+    `UndoAt`.
   - The window's words name a button, never a `lodge` command: `said.go`
     and `explain.go` write them, and `cmd/lodge/output.go` stays the
     command's.
@@ -268,13 +270,16 @@ design doc as intent.
 - **`Setup` clones, and only `Sync` pushes; it never forces**
   ([ADR-0012](docs/adr/0012-sync-through-the-setups-git-repo.md)). A clone
   without a checked-out commit takes `main` if it exists, without changing
-  the remote. `Sync` works with `origin` and the local repo's branch. Git
-  calls that talk to the remote get `network` (`GIT_TERMINAL_PROMPT=0`).
+  the remote. `Sync` works with `origin`'s one push destination and the
+  local repo's branch. Git calls that talk to the remote get `network`
+  (`GIT_TERMINAL_PROMPT=0`).
   `Sync` runs those calls from the setup repo, even when the incoming path
   check fetches into a temporary object store (`Client.incomingSource`).
   `Sync` starts only when the person's edits are saved (`ErrUnsaved`), and
-  scans their files before it sends a commit. If the remote has no branches,
-  it sends every commit even when a tracking ref is left over from the last
+  scans their present files and outgoing blobs against the push destination's
+  reported tip ([ADR-0025](docs/adr/0025-scan-unsent-setup-history.md)). It
+  checks a new merge's staged changes before committing. If the destination
+  has no branches, it sends every commit even when a tracking ref is left over from the last
   sync (ADR-0023). Two computers' changes become one merge commit of kind
   `sync`: Git merges the person's files, `mergeChoices` merges `.lodge.toml`,
   and `writeGenerated` writes Lodge's files again, so a new key of
@@ -323,15 +328,17 @@ design doc as intent.
   end of the person's `~/.bashrc` only for the unused paths that setup
   seeds, so distribution defaults do not override the additions. Leave
   `~/.bash_aliases` alone. Use the same path check for the preview and the
-  start; keep the seeded files out of `render` and `lodgeOwned`
-  ([ADR-0025](docs/adr/0025-seed-personal-bash-files-with-the-starter.md)).
+  start, and include the planned source paths in the first-commit Git
+  ignore and staging checks. Keep the seeded files out of `render` and
+  `lodgeOwned`
+  ([ADR-0027](docs/adr/0027-seed-personal-bash-files-with-the-starter.md)).
 - **Keep Bash keys leaves the default integration untouched.** In the
   optional mode, never load fzf's key-writing initializer in the parent
   shell. Wait for the first prompt to let personal lines (including Snow's
   loader) set the editing mode, initialize Atuin and bind keys first.
   Keep the one-shot out of `PROMPT_COMMAND[0]` so a scalar assignment does
   not replace it. Test Readline's functions, macros and shell-command binds
-  before adding a chord ([ADR-0026](docs/adr/0026-offer-a-choice-to-keep-bash-keys.md)).
+  before adding a chord ([ADR-0030](docs/adr/0030-offer-a-choice-to-keep-bash-keys.md)).
 - **A tool's settings file lives in Lodge's folder, and the person's own
   file wins**
   ([ADR-0015](docs/adr/0015-start-from-a-starter-and-ship-a-tools-settings-file.md)).
@@ -350,7 +357,13 @@ design doc as intent.
   of Lodge's generated files are exempt, not editor backups in their
   directory. Check incoming Sync against the tree, not a merge base.
   The same check runs in a dry run; `--replace` does not override it
-  (setup repo spec, rule 73).
+  (setup repo spec, rule 73). Separately, before Keep, Save, starting or
+  bringing a setup, or writing generated files in a refresh or choices
+  change, ask Git whether it would leave a required source path out of
+  the commit. A refresh writes only outdated files and checks only those
+  it would write: an unchanged, ignored generated file must not stop a
+  refresh or a home repair. Name the path and ask the person to adjust the
+  rule; do not force-add. Check the path chezmoi will write, not the home path.
 - **A release that writes a file differently changes the setup on a
   successful `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
   compare Lodge's files in the repo with what this code writes from the
@@ -460,7 +473,10 @@ design doc as intent.
   the key.
 - **Tests under `tests/e2e/` build the real binary** and run it as a
   subprocess. They are part of `go test ./...`, so they stay fast and
-  read-only.
+  read-only outside their temporary directories. The Sync recovery test
+  needs util-linux `script` and `stty`: it copies the Bash block from a
+  narrow terminal and runs it without a configured Git identity. Keep the
+  Bash block out of clix's error formatter.
 - Run `make verify` before you call any change done. CI job `verify` runs
   `make ci`, which also checks the corrections records against the PR base: no
   record removed or renamed, only an empty `promoted_to` filled, and the old

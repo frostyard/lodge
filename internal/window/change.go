@@ -199,9 +199,10 @@ func (m *Main) Sync(to string) {
 // way, after the engine kept a copy of each. It asks first.
 func (m *Main) Replace() {
 	st := m.snap.Status
-	if st == nil {
+	if st == nil || st.Replacement == nil {
 		return
 	}
+	replacement := st.Replacement
 	var details []frostui.KeyValue
 	for _, group := range []struct {
 		what  string
@@ -220,7 +221,7 @@ func (m *Main) Replace() {
 		OnConfirm: func() {
 			m.change("Write the files of your setup again", "apply",
 				func(ctx context.Context) (*lodge.Result, error) {
-					return m.eng.Setup(ctx, lodge.SetupOptions{ReplaceExisting: true})
+					return m.eng.Setup(ctx, lodge.SetupOptions{ReplaceExisting: true, Replacement: replacement})
 				}, applySaid)
 		},
 	})

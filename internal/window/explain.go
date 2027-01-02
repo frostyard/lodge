@@ -36,11 +36,17 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 	var conflict *lodge.ConflictError
 	var folder *lodge.PathTypeError
 	var ignored *lodge.IgnoredFileError
+	var ignoredWrite *lodge.IgnoredWriteError
 	var secret *lodge.SecretFileError
+	var historySecret *lodge.HistorySecretError
 	var config *lodge.ConfigError
 	var missing *lodge.MissingProgramError
 	var diverged *lodge.DivergedError
 	switch {
+	case errors.Is(err, lodge.ErrReplacementChanged):
+		advice = "Review the files on Home before trying again."
+	case errors.Is(err, lodge.ErrHistoryChanged):
+		advice = "Review the newest change in History before trying again."
 	case errors.Is(err, lodge.ErrLocked):
 		advice = "The lodge command in a terminal, or a second window, is at work. Try again when it is done."
 	case errors.As(err, &diverged) && len(diverged.Files) > 0:
@@ -63,12 +69,16 @@ func (m *Main) explain(err error, res *lodge.Result) (text, advice string) {
 		advice = lodge.MiseInstallAdvice
 	case errors.As(err, &unknown):
 		advice = "`brew search <word>` and `mise registry` show the names they know."
+	case errors.As(err, &historySecret) && historySecret.Merging:
+		advice = "Lodge took the merge back. Remove the secret from the content being merged before you use Sync again."
+	case errors.As(err, &historySecret):
+		advice = "Use Git in a terminal to remove the secret from every affected local commit, not just the current file. Keep the changes that are already on the other computer. Then use Sync again."
 	case errors.As(err, &secret) && secret.Found != "":
 		advice = "A setup repo can be public. Take the secret out of the file, then try again."
 	case errors.As(err, &secret):
 		advice = "A setup repo can be public: keep a secret in a password manager."
-	case errors.As(err, &folder) || errors.As(err, &ignored):
-		// The error names what to move and says to try again.
+	case errors.As(err, &folder) || errors.As(err, &ignored) || errors.As(err, &ignoredWrite):
+		// The error names the path and already says what to do.
 	case errors.As(err, &conflict):
 		advice = "These files are as they were. Home lists them. Lodge writes over one only when you ask it to, and it keeps a copy first."
 	case errors.As(err, &config):

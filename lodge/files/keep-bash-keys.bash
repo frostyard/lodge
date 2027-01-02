@@ -66,8 +66,8 @@ if [[ ! ${__lodge_keys_loaded-} ]] && (( BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0
         if init=$(ATUIN_NOBIND=true \command atuin init bash); then
           \builtin eval "$init"
           # bash-preexec appends its installer to PROMPT_COMMAND. Bash
-          # won't run the new entry until the next prompt. Run it at
-          # prompt scope now so Atuin records even the first command.
+          # won't run the new entry until the next prompt. Run it now
+          # at prompt scope instead of waiting for the next prompt.
           if [[ -t 0 ]] && \builtin declare -F __bp_install >/dev/null; then
             for i in "${PROMPT_COMMAND[@]}"; do
               if [[ $i == '__bp_install "$_"' ]]; then

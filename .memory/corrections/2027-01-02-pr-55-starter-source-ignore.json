@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "starter Bash files",
+  "correction": "Include planned starter Bash source paths in the first-commit Git ignore check and require them in the commit. Refuse before adopting startup files if Git would leave a starter file out, in both real and dry-run setup.",
+  "evidence": "Cross-review of frostyard/lodge#55 found that setup could report success while Git omitted an ignored starter file. The #58 merge adds the initial write guard for these paths too.",
+  "promoted_to": "lodge/ignored_test.go"
+}

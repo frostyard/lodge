@@ -86,7 +86,7 @@ type SetupOptions struct {
 	Tools []string
 	// Starter starts a new setup with the catalog's starter tools and both
 	// sets of Git settings (ADR-0015), plus places for personal Bash lines
-	// (ADR-0025). Tools adds to the starter tools.
+	// (ADR-0027). Tools adds to the starter tools.
 	Starter bool
 	// KeepBashKeys selects or matches the choice. Nil leaves it unspecified.
 	KeepBashKeys *bool
@@ -97,6 +97,9 @@ type SetupOptions struct {
 	// It does not override a folder refusal or the checks on entry files
 	// when starting a new setup.
 	ReplaceExisting bool
+	// Replacement limits ReplaceExisting to the file states shown by
+	// StatusForReplace. It is only for applying an existing setup.
+	Replacement *Replacement
 }
 
 // Setup starts a new setup in the source directory, or brings an existing
@@ -126,6 +129,14 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	if err != nil {
 		return nil, err
 	}
+	if opts.Replacement != nil {
+		if !opts.ReplaceExisting || opts.From != "" || opts.Starter || len(opts.Tools) > 0 {
+			return nil, errors.New("a replacement approval is only for writing an existing setup again")
+		}
+		if !has {
+			return nil, ErrReplacementChanged
+		}
+	}
 	// These refusals must not leave even the lock file behind.
 	if !has {
 		if _, err := c.freeSourceMode(); err != nil {
@@ -152,6 +163,18 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 	has, err = c.hasSetup()
 	if err != nil {
 		return nil, err
+	}
+	if opts.Replacement != nil {
+		if !has {
+			return nil, ErrReplacementChanged
+		}
+		f, err := c.inspect(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.checkReplacement(f, opts.Replacement); err != nil {
+			return nil, err
+		}
 	}
 	var starterFiles []starterBashFile
 	switch {
@@ -205,7 +228,7 @@ func (c *Client) Setup(ctx context.Context, opts SetupOptions) (*Result, error) 
 		if c.dryRun {
 			err = c.previewApply(ctx, opts.ReplaceExisting, res)
 		} else {
-			err = c.apply(ctx, opts.ReplaceExisting, res, starterFiles...)
+			err = c.applyReplacing(ctx, opts.ReplaceExisting, opts.Replacement, res, starterFiles...)
 		}
 	}
 	var folder *PathTypeError
@@ -276,6 +299,20 @@ func (c *Client) previewCreate(ctx context.Context, opts SetupOptions, cat catal
 		return err
 	}
 	if err := c.scanEntryFiles(ctx); err != nil {
+		return err
+	}
+	look, clean, err := c.scratchSource()
+	if err != nil {
+		return err
+	}
+	defer clean()
+	if err := os.Mkdir(look.source, 0o700); err != nil {
+		return err
+	}
+	if err := look.initSetupRepo(ctx); err != nil {
+		return err
+	}
+	if err := look.checkInitialWrites(ctx, choices, cat, starterFiles); err != nil {
 		return err
 	}
 	res.Tools = choices.setupTools(cat)
@@ -377,7 +414,10 @@ func (c *Client) cloneAndCheck(ctx context.Context, from string, cat catalog) er
 	if err != nil {
 		return err
 	}
-	return c.checkGenerated(choices, cat)
+	if err := c.checkGenerated(choices, cat); err != nil {
+		return err
+	}
+	return c.checkIgnoredWrites(ctx, generatedPaths(choices, cat)...)
 }
 
 const setupBranch = "main"
@@ -437,9 +477,61 @@ func (c *Client) create(ctx context.Context, opts SetupOptions, cat catalog, res
 	return nil
 }
 
+func (c *Client) initSetupRepo(ctx context.Context) error {
+	_, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch)
+	return err
+}
+
+// checkInitialWrites lets chezmoi name the adopted entry files without
+// changing the real home, then checks all paths needed in the first commit.
+func (c *Client) checkInitialWrites(ctx context.Context, choices Choices, cat catalog, starterFiles []starterBashFile) error {
+	dest, err := os.MkdirTemp("", "lodge-entries-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dest) }()
+	args := []string{"--destination", dest, "add", "--secrets=ignore", "--"}
+	for _, f := range entryFiles {
+		old, err := os.ReadFile(c.abs(f.rel))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		path := filepath.Join(dest, f.rel)
+		if err := os.WriteFile(path, []byte(f.adopted(string(old), starterFiles)), 0o644); err != nil {
+			return err
+		}
+		if info, err := os.Lstat(c.abs(f.rel)); err == nil {
+			if err := os.Chmod(path, info.Mode().Perm()); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		args = append(args, path)
+	}
+	paths, err := c.previewSourceWrites(ctx, args...)
+	if err != nil {
+		return err
+	}
+	return c.checkIgnoredWrites(ctx, append(paths, initialSourcePaths(choices, cat, starterFiles)...)...)
+}
+
+// initialSourcePaths lists the source files Lodge writes for the first commit,
+// apart from the entry files named by chezmoi.
+func initialSourcePaths(choices Choices, cat catalog, starterFiles []starterBashFile) []string {
+	paths := generatedPaths(choices, cat)
+	for _, f := range starterFiles {
+		paths = append(paths, f.sourcePath())
+	}
+	return paths
+}
+
 // buildSetup prepares the initial commit in the staging directory.
 func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, res *Result, starterFiles []starterBashFile) (string, error) {
-	if _, err := c.gitSource(ctx, nil, "init", "--quiet", "--initial-branch="+setupBranch); err != nil {
+	if err := c.initSetupRepo(ctx); err != nil {
+		return "", err
+	}
+	if err := c.checkInitialWrites(ctx, choices, cat, starterFiles); err != nil {
 		return "", err
 	}
 
@@ -467,7 +559,11 @@ func (c *Client) buildSetup(ctx context.Context, choices Choices, cat catalog, r
 	if err := c.writeGenerated(choices, cat); err != nil {
 		return "", err
 	}
-	return c.commit(ctx, startSubject, changeSetup)
+	copies, err := c.sourceCopies(ctx, own...)
+	if err != nil {
+		return "", err
+	}
+	return c.commit(ctx, startSubject, changeSetup, append(copies, initialSourcePaths(choices, cat, starterFiles)...)...)
 }
 
 // checkEntryFiles refuses links and checks access without creating or

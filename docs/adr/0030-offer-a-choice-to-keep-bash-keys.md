@@ -1,4 +1,4 @@
-# 0026 — Offer a choice to keep Bash keys
+# 0030 — Offer a choice to keep Bash keys
 
 - **Status:** Accepted
 - **Date:** 2027-01-02

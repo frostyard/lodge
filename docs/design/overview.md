@@ -15,7 +15,7 @@ Order of work: [roadmap](../plans/roadmap.md).
 
 **State on 2027-01-02:** the engine and 14 commands are built, and the
 window has its shell and its five pages. The catalog
-has 26 tools. Other Homebrew core formulae and tools from the mise registry
+has 29 tools. Other Homebrew core formulae and tools from the mise registry
 install without Lodge's settings (see [Architecture](#architecture)). A
 section under [Design](#design) says what of it is built; the rest is
 intent until its roadmap phase lands. Update each section in place when it does.
@@ -39,7 +39,7 @@ lodge window ──┘        │             └─► install script ─► br
 
 | Path | State | What it is |
 | --- | --- | --- |
-| `lodge/` | built; 26 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
+| `lodge/` | built; 29 catalog tools | The engine: choices, generated files, setup, install with a choice of installer and version, remove, apply, save, undo, history, status, the dry run, the check of chezmoi's configuration and the lock (ADR-0006; [spec](../specs/setup-repo.md)) |
 | `lodge/catalog/`, `lodge/files/` | built | The catalog entries with their shell lines, Git settings and settings files, the two sets of Git settings, and the install script, built into the program |
 | `cmd/lodge/` | built; 14 commands | Cobra handlers: parse flags, call `lodge/`, format output as text or JSON ([spec](../specs/lodge-command.md)) |
 | `cmd/lodge-cli/main.go` | built | Entry point: `clix.App` runs the root command, with the version set by `-ldflags` |
@@ -64,9 +64,13 @@ lodge window ──┘        │             └─► install script ─► br
    Lodge can write them again if nothing is in the way.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
    key and alias in the catalog has one tool.
-5. **The repo works without Lodge.** It holds plain files, plus one short
-   script that calls `brew` and `mise`.
-6. **Bash first.** Zsh and Fish come later, if someone needs them.
+5. **Applying the repo does not require Lodge.** It holds plain files, plus one
+   short script that calls `brew` and `mise`. That does not guarantee a working
+   setup on macOS.
+6. **Bash today.** [Phase 5](../plans/roadmap.md#phase-5--zsh-and-the-macos-command-large)
+   plans Zsh on Linux first, then the macOS command. The macOS window is an
+   open question ([ADR-0026](../adr/0026-plan-zsh-and-the-macos-command.md)).
+   Fish remains an idea.
 
 ### The repo
 
@@ -75,6 +79,7 @@ lodge window ──┘        │             └─► install script ─► br
   .lodge.toml                         your choices         Lodge writes
   dot_bashrc                          ~/.bashrc            yours
   dot_gitconfig                       ~/.gitconfig         yours
+  dot_config/lodge-user/bash/         personal Bash files  yours (new starter)
   dot_config/exact_lodge/             ~/.config/lodge/     Lodge writes
     shell.bash
     gitconfig
@@ -222,15 +227,15 @@ starter = true
 | Group | On in the starter setup | Available |
 | --- | --- | --- |
 | Shell | starship, zoxide, fzf (Ctrl+T by default), atuin (Ctrl+R by default) | direnv, tmux |
-| Files and text | bat, eza, fd, ripgrep | jq, yq, tealdeer |
+| Files and text | bat, eza, fd, ripgrep | jq, micro, sd, yq, tealdeer |
 | Git | delta, short aliases, sensible defaults, gh | glab, lazygit |
-| System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt |
+| System and scripts | none | btop, dust, dysk, just, shellcheck, shfmt, xh |
 | Languages (mise) | none | node, python, go |
 
 Other Homebrew core formulae and tools from the mise registry can be
 installed without Lodge's settings.
 
-All 26 tools of the table are built: `delta` is the entry `git-delta`, the
+All 29 tools of the table are built: `delta` is the entry `git-delta`, the
 formula's own name. `lodge catalog` lists them by group and marks the ones
 of the setup.
 
@@ -240,7 +245,7 @@ tools of the middle column and with both Git sets on; `--tools` adds more
 It also seeds `env.bash`, `functions.bash` and `aliases.bash` under
 `~/.config/lodge-user/bash/` where the paths are unused, and wires those
 files into the end of `~/.bashrc`, after the existing startup lines
-([ADR-0025](../adr/0025-seed-personal-bash-files-with-the-starter.md)).
+([ADR-0027](../adr/0027-seed-personal-bash-files-with-the-starter.md)).
 It is a way to start, not a state: the setup holds plain choices, and
 nothing records where they came from. `lodge setup` without the flag still
 starts with the tools it is given. The window offers the same set: its
@@ -266,7 +271,7 @@ Lodge starts Atuin, unsetting `PROMPT_COMMAND` or replacing its whole
 array before the first prompt also prevents Atuin from recording commands
 in that session.
 `lodge check` reports the Ctrl+X shortcuts it found in the person's Bash.
-See [ADR-0026](../adr/0026-offer-a-choice-to-keep-bash-keys.md) and [the setup rules](../specs/setup-repo.md#rules).
+See [ADR-0030](../adr/0030-offer-a-choice-to-keep-bash-keys.md) and [the setup rules](../specs/setup-repo.md#rules).
 
 **A tool's settings file.** An entry can name one file that Lodge writes to
 `~/.config/lodge/` while the tool is in the setup (ADR-0015). Starship has
@@ -364,8 +369,8 @@ working directory is `./name`.
 the choices and from the catalog inside the program, so a new release can
 write them differently: new lines for a tool, or a settings file that did
 not exist. `lodge status` lists such files, and `lodge apply` writes them
-again as one change before it applies (ADR-0015;
-[spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
+again as one change before it applies, unless a check stops the refresh
+(ADR-0015; [spec](../specs/setup-repo.md#rules), rule 61). `lodge setup` does the
 same on a second computer. `lodge undo` does not take that change back,
 because the choices did not change. Lodge does not record which release
 wrote the files, so two computers should run the same release.
@@ -378,13 +383,14 @@ refuses files that usually hold secrets, such as SSH private keys and saved
 logins, and `add`, `save` and a new `setup` scan the files they record.
 `--no-scan` skips the scan for a finding that is not a secret.
 
-`lodge sync` works with one Git repo, the remote `origin` of the setup repo
+`lodge sync` works with one Git repo, the push destination of `origin` in the setup repo
 ([ADR-0012](../adr/0012-sync-through-the-setups-git-repo.md)). A new setup's
 first sync sends `main`. When a bare repo still points to a branch that does
 not exist, `lodge setup REPO` checks out and tracks `main` if it is there,
 without changing the remote ([setup repo spec](../specs/setup-repo.md#rules),
 rules 1 and 37). `sync` starts only when the person's edits are saved, and
-scans the files it sends. A remote with no branches gets the whole setup,
+scans present files and the blobs added or changed by outgoing commits
+([ADR-0025](../adr/0025-scan-unsent-setup-history.md)). A remote with no branches gets the whole setup,
 even if it held the setup before ([ADR-0023](../adr/0023-check-folder-types-before-applying-a-setup.md)).
 `sync` uses the setup repo's Git settings even when fetching into a temporary
 object store for the incoming path check (rule 43). When two computers both
@@ -457,8 +463,11 @@ and a switch in `.lodge.toml`.
    edited by hand, offer to move the edit into the person's own file.
    If a Git-ignored personal path is in the way of a setup repo write or
    removal, Lodge asks the person to move it out of the repo. The check
-   leaves out the paths of Lodge's generated files ([setup repo
-   spec](../specs/setup-repo.md#derived-artifacts), rule 73).
+   leaves out the exact paths of Lodge's generated files. Separately, if
+   Git would leave a source file Lodge needs to write out of a commit,
+   Lodge names it and asks the person to adjust their ignore rules. A
+   refresh checks only the source files it needs to write ([setup repo
+   spec](../specs/setup-repo.md#rules), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
@@ -492,7 +501,7 @@ and a switch in `.lodge.toml`.
    records a file of the person's, chezmoi scans it for secrets, in a dry
    run against an empty directory. A finding stops the call before it
    writes the repo or the person's files (ADR-0010). `sync` scans the
-   person's files again before it sends a commit. If the other repo has no
+   person's present files and outgoing history before it sends a commit. If the other repo has no
    branches, every commit is outgoing again (ADR-0023).
 9. **Never leave a merge half-made.** `sync` checks the choices of both
    computers before Git touches the working tree, and takes a merge back
@@ -540,7 +549,8 @@ without a setup it starts one or brings one from a Git repo. The **Bring your
 setup here** card [warns about running code from the repo](../specs/lodge-window.md#rules).
 Home also lists tools outside the setup and says that keeping one from the
 Tools page may install it. Lodge writes over a file only after a question
-that lists the files.
+that lists the files. If a listed file changes or another file needs approval,
+Home refreshes without replacing those files.
 
 **Tools** shows the catalog by group, with a switch for each tool: on
 installs it, off takes it out of the setup. Under the catalog are the
@@ -564,8 +574,9 @@ file stays on the computer.
 **History** lists the changes of the setup, the newest first, with the
 time and the commit of each. The changes of another computer that a sync
 brought are among them, and a change that is not sent says so. A button
-undoes the newest change, when it is one that the engine reverses;
-otherwise the page says why not.
+undoes the newest change shown, when it is still newest and the engine can
+reverse it; when the change shown cannot be undone, the page says why. If a
+different change is newest, the window reports that and refreshes History.
 
 **A change.** A button makes one call of the engine, as a job that cannot
 be stopped; the window does not close while it runs. The job then asks the
@@ -803,8 +814,7 @@ get the command and window. Here is how a release is made
   amd64 and arm64. It holds the program, a desktop entry and an icon, and
   not the command. It depends on GTK 4, Pango with cairo and Git. The
   release attaches it to the GitHub release. After attestation, the
-  workflow asks `frostyard/apt-publisher` to publish it. The publisher
-  needs Lodge's producer row before it can accept the request.
+  workflow asks `frostyard/apt-publisher` to publish it.
 
 Still to come: the rolling `dev` prerelease of core ADR-0012 and release
 notes from `changelog.d/`.
@@ -950,6 +960,11 @@ with direnv 2.38.2, Starship 1.28.1 and zoxide 0.11.0. The terminal-title
 and installer-name checks did not run: dev had no VTE startup script or
 Homebrew.
 
+After merging main on 2027-01-02, the real-tool checks passed with those
+same shell tool versions, Homebrew 7.0.24, mise 2026.12.15 and the VTE
+0.84.3-2 startup script in an isolated environment. The Keep Bash keys
+checks passed under umasks 0022, 0077 and 0002. This did not run Snow.
+
 The seventh slice added the Git settings and the other 19 catalog tools.
 Observed on 2026-12-31, same machine, on the branch `phase-2-git-catalog`
 from commit `f0fda92`, in throwaway homes, with Git 2.53.0, chezmoi 2.75.1,
@@ -1047,6 +1062,14 @@ its own clock:
 | On the owner's home, with the real Homebrew and mise, the `lodge status` of the fix listed none of the 24 tools (22 from Homebrew, 2 from mise) as not installed, and took 0.78 seconds | 1 run, read-only |
 | `brew list --formula --full-name -1` printed 134 formulae in 0.27 seconds. `mise ls --current --json` with `MISE_OFFLINE=1` took 0.02 seconds. The first such question in a home without mise's record created `~/.local/state/mise/`; the second changed none of the home's 12 entries | 1 run each; the mise runs in throwaway homes |
 
+Observed on 2027-01-02 on Debian trixie x86-64, in throwaway homes:
+
+| Observed | How |
+| --- | --- |
+| The catalog's installer names, key bindings, clash and terminal checks passed | `go test -count=1 -run 'TestCatalogTools\|TestTerminal' ./lodge/` with `LODGE_TEST_REAL_TOOLS=require`, Homebrew at `4c23a85`, mise 2026.12.15, Go 1.27.5 without shims, Bash 5.2.37, the `libvte-2.91-common` 0.84.3-2 startup script, Atuin 18.30.0, direnv 2.38.2, fzf 0.77.0, Starship 1.28.1 and zoxide 0.11.0 |
+| `brew bundle` installed `xh`, `sd` and `micro`; `lodge status` then said the computer matched. Their binaries reported 0.26.4, 1.0.0 and 2.0.15, respectively | `lodge setup --tools xh,sd,micro` with Homebrew at `4c23a85` in a temporary prefix and chezmoi 2.75.1; no install on arm64 or macOS |
+| The three Tools switches added their tools and the window's shell check found no clash | The built window under Xvfb with a stand-in for Homebrew |
+
 **Reported, not observed:** the ChairLift session reported on 2026-12-31
 that its own terminal switches lost the window title and the exit status on
 forky when the terminal's script was also loaded (its ticket 1154). That
@@ -1072,8 +1095,7 @@ above).
   notes, not run: `push.autoSetupRemote` needs 2.37 and `zdiff3` needs 2.35.
 - `git add -p` with delta in a real terminal window, which answers delta's
   question about its colours.
-- A `brew bundle` run that installs a formula: the runs above found every
-  formula installed. A real run on the owner's home.
+- A `brew bundle` run that installs a formula on the owner's real home.
 - `lodge sync` with a repo at a Git host, over SSH or HTTPS: what Git
   prints when it has no password, and a repo that the host protects. The
   tests and the runs above use directories of the same computer. `lodge
@@ -1082,8 +1104,8 @@ above).
   themselves merges.
 - The 3 tests with the real programs in GitHub's CI: the runner has none
   of the 5 programs, so they skip there. `lodge check` on the owner's real
-  home. A login shell's files, a Bash older than 5.3, and other releases of
-  the 5 programs and of the terminal's script.
+  home. A login shell's files, and releases of Bash, the 5 programs and
+  the terminal's script other than those in the runs above.
 - In the pre-release checks above, there was no end-to-end run from a
   pushed tag through the tap pull request to Homebrew installation.
 - The owner's setup on a Git host: the setup repo there has no remote, and
@@ -1120,10 +1142,9 @@ above).
   `XDG_CONFIG_HOME`.
 - The commands in a real terminal: the tests read their output through
   pipes.
-- Zsh and Fish for the clash reader. Debian trixie.
-- The window with a display, beyond one run under Xvfb that ADR-0020
-  records: a Wayland session, a start from the desktop's launcher, and a
-  session whose `PATH` has no Homebrew.
+- Zsh and Fish for the clash reader.
+- The window in a Wayland session, a start from the desktop's launcher,
+  and a session without a `brew` command on `PATH`.
 
 ## References
 
