@@ -61,7 +61,7 @@ lodge window ──┘        │             └─► install script ─► br
    A new setup removes [Snow's loader](#working-with-snow-manager)
    from `~/.bashrc`.
 3. **Lodge's files are generated whole.** Nobody edits them by hand, and
-   Lodge can always write them again.
+   Lodge can write them again if nothing is in the way.
 4. **One owner for everything.** Each tool has one installer (ADR-0005). Each
    key and alias in the catalog has one tool.
 5. **The repo works without Lodge.** It holds plain files, plus one short
@@ -428,11 +428,14 @@ and a switch in `.lodge.toml`.
    Lodge file changed by hand (in the way), or a change from the repo
    (applied). chezmoi can write some files and then stop at a conflict, so
    Lodge stops before it starts.
-2. **Never overwrite silently.** A file that would be replaced or removed
-   and is in the way stays as it was unless the person allows replacement.
-   Lodge copies each such file to
+2. **Never overwrite silently.** A home file in the way stays as it was
+   unless the person allows replacement. Lodge copies each such file to
    `~/.local/share/lodge/backups/` first. Later: for a Lodge file that was
    edited by hand, offer to move the edit into the person's own file.
+   If a Git-ignored personal path is in the way of a setup repo write or
+   removal, Lodge asks the person to move it out of the repo. The check
+   leaves out the paths of Lodge's generated files ([setup repo
+   spec](../specs/setup-repo.md#derived-artifacts), rule 73).
 3. **Check types and leave folders in place.** A folder where the setup
    needs a file or link, and a file where it needs a folder, stop the call.
    So does a subtree that chezmoi would remove under `~/.config/lodge`.
@@ -450,9 +453,9 @@ and a switch in `.lodge.toml`.
    chezmoi runs the script only when one of the two lists changed. When an
    installer lost a tool of the setup, Lodge takes the script out of
    chezmoi's record first, so that chezmoi runs it (ADR-0019).
-5. **Show a change before making it.** A dry run makes the same checks as
-   the real call, then lists the files it would write and says whether the
-   install script would run. It changes nothing in the home or setup repo
+5. **Show a change before making it.** A dry run checks for paths in the
+   way, then lists the files it would write and says whether the install
+   script would run. It changes nothing in the home or setup repo
    and takes no lock. An import and an incoming Sync can check for folders
    in a temporary checkout. Later: list the packages too.
 6. **One writer.** The command and the window share a lock.

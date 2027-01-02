@@ -454,11 +454,14 @@ names five there, for the same reason, and rules 18 and 20 name one each.
       setup it names `lodge install` and `lodge remove`.
     - With `--json`, `catalog` prints the catalog document. A chezmoi
       setting that does not fit stops it.
-    - `status` names the files of the setup repo that another release of
-      Lodge wrote differently, says that `lodge apply` writes them again,
-      and is not clean. The status document has them in `outdated`.
-    - `apply` then writes them again as one change, names that change, and
-      `status` is clean.
+    - `status` lists paths that differ from what Lodge generates, says
+      that `lodge apply` checks them before writing the files again, and
+      is not clean. The status document has them in `outdated`.
+    - With no file in the way, `apply` updates outdated files from another
+      release as one change, names that change, and `status` is clean. An
+      ignored personal path in the way stops it, also with `--dry-run`.
+      Lodge's generated paths are outside this check ([setup repo spec](setup-repo.md#derived-artifacts),
+      rule 73).
 
     (`TestAPersonStartsWithTheStarter`,
     `TestFilesOfAnotherReleaseAreWrittenAgain`,

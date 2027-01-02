@@ -529,8 +529,8 @@ func writeStatus(w io.Writer, home string, st *sdk.Status, source string) error 
 		"Put the lines back, then run `lodge save`.")
 	section("Your setup repo has changes that are not committed:", st.Uncommitted,
 		fmt.Sprintf("Commit or revert them in %s. Lodge makes no change until then.", source))
-	section("Another release of Lodge wrote these files of your setup repo, and this one writes them differently:", st.Outdated,
-		"`lodge apply` writes them again from your choices.")
+	section("These paths in your setup repo differ from what Lodge generates:", st.Outdated,
+		"`lodge apply` checks these paths before writing Lodge's files again.")
 
 	// What follows is not a difference from the setup: a computer may have
 	// tools of its own.

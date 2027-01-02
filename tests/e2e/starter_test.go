@@ -121,8 +121,8 @@ func TestFilesOfAnotherReleaseAreWrittenAgain(t *testing.T) {
 
 	stdout, _ := p.ok("status")
 	mustSay(t, "status", stdout,
-		"Another release of Lodge wrote these files of your setup repo, and this one writes them differently:\n  dot_config/exact_lodge/shell.bash\n",
-		"`lodge apply` writes them again from your choices.\n")
+		"These paths in your setup repo differ from what Lodge generates:\n  dot_config/exact_lodge/shell.bash\n",
+		"`lodge apply` checks these paths before writing Lodge's files again.\n")
 	mustNotSay(t, "status", stdout, "This computer matches your setup")
 
 	before := p.snapshot()

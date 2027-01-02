@@ -155,8 +155,8 @@ func TestStatusNamesTheFilesOfAnotherRelease(t *testing.T) {
 	if err := writeStatus(&out, "/home/you", st, "/home/you/.local/share/chezmoi"); err != nil {
 		t.Fatal(err)
 	}
-	const want = "\nAnother release of Lodge wrote these files of your setup repo, and this one writes them differently:\n" +
-		"  dot_config/exact_lodge/shell.bash\n`lodge apply` writes them again from your choices.\n"
+	const want = "\nThese paths in your setup repo differ from what Lodge generates:\n" +
+		"  dot_config/exact_lodge/shell.bash\n`lodge apply` checks these paths before writing Lodge's files again.\n"
 	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "This computer matches your setup") {
 		t.Fatalf("status prints\n%s", out.String())
 	}

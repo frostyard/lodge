@@ -173,11 +173,6 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(unsent) > 0 {
-		if err := c.scan(ctx, present(f)...); err != nil {
-			return nil, err
-		}
-	}
 	// Look at incoming targets outside the home before either a dry run
 	// or a real sync can accept a folder in their way.
 	var incoming *Client
@@ -196,6 +191,14 @@ func (c *Client) Sync(ctx context.Context, opts SyncOptions) (*Result, error) {
 		}
 		incoming = look
 		if _, _, _, err := look.sourceTargets(ctx); err != nil {
+			return nil, err
+		}
+		if err := c.checkIgnoredIncoming(ctx, look, cat, there); err != nil {
+			return nil, err
+		}
+	}
+	if len(unsent) > 0 {
+		if err := c.scan(ctx, present(f)...); err != nil {
 			return nil, err
 		}
 	}

@@ -292,7 +292,8 @@ design doc as intent.
   [ADR-0023](docs/adr/0023-check-folder-types-before-applying-a-setup.md).
 - **Lodge's files are generated whole, from `.lodge.toml` and the catalog**
   (`render` in `lodge/render.go`). A new generated file goes into `render`,
-  into `lodgeOwned` and into the spec's path table. A catalog entry is
+  into `lodgeOwned`, into the ignored-path exemption and into the spec's
+  path table. A catalog entry is
   `lodge/catalog/<name>.toml`, with `<name>.bash` for shell lines and
   `<name>.gitconfig` for Git settings;
   `TestEveryCatalogEntryIsValid` loads every entry. An entry with shell
@@ -314,8 +315,15 @@ design doc as intent.
   a test like `TestStarshipReadsLodgesSettingsUnlessYouHaveYourOwn`, which
   runs the lines in a real Bash with a stand-in, and one with the real
   program that skips without it.
-- **A release that writes a file differently changes every setup at its
-  next `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
+- **Protect ignored personal paths in the setup repo.** Check Git's ignored
+  paths before regenerating Lodge's files, integrating incoming changes,
+  undoing, or keeping, saving or forgetting a file. Only the exact paths
+  of Lodge's generated files are exempt, not editor backups in their
+  directory. Check incoming Sync against the tree, not a merge base.
+  The same check runs in a dry run; `--replace` does not override it
+  (setup repo spec, rule 73).
+- **A release that writes a file differently changes the setup on a
+  successful `lodge apply`** (ADR-0015; `lodge/refresh.go`). `Apply` and `Setup`
   compare Lodge's files in the repo with what this code writes from the
   same choices, and commit the difference as `Write Lodge's files again`.
   So a change to a `.bash` file, a `.gitconfig` file, a settings file, the

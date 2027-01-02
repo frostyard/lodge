@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "setup repo",
+  "correction": "Check the incoming tree for ignored personal paths without computing a merge base in the temporary checkout. Leave the exact paths Lodge generates outside the check, but still protect other ignored entries in the same directory.",
+  "evidence": "Blocking cross-review of d9f6989 on fix/keep-ignored-files, ticket 1246: incoming Sync failed in shallow clones, and a personal Git ignore rule matching generated files blocked Install and Undo.",
+  "promoted_to": "lodge/ignored_test.go"
+}

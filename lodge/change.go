@@ -223,6 +223,9 @@ func (c *Client) changeChoices(ctx context.Context, edit func(*Choices, catalog,
 	if err := c.checkGenerated(choices, cat); err != nil {
 		return nil, err
 	}
+	if err := c.checkIgnoredGenerated(ctx, cat); err != nil {
+		return nil, err
+	}
 	if c.dryRun {
 		res.DryRun = true
 		res.Would, err = c.wouldWrite(choices, cat)
@@ -261,6 +264,9 @@ func (c *Client) Save(ctx context.Context) (*Result, error) {
 
 	if len(f.unsaved) == 0 {
 		return nil, fmt.Errorf("%w: no file of yours has an edit to save", ErrNoChange)
+	}
+	if err := c.checkIgnoredTargets(ctx, f.unsaved...); err != nil {
+		return nil, err
 	}
 	// `chezmoi re-add` records a secret that its scan finds, and only warns.
 	if err := c.scan(ctx, f.unsaved...); err != nil {
@@ -319,6 +325,9 @@ func (c *Client) Undo(ctx context.Context) (*Result, error) {
 	}
 	cat, err := loadCatalog()
 	if err != nil {
+		return nil, err
+	}
+	if err := c.checkIgnoredUndo(ctx, cat); err != nil {
 		return nil, err
 	}
 	res := &Result{Subject: undoSubject(last)}
@@ -445,8 +454,8 @@ type Status struct {
 	// committed.
 	Uncommitted []string
 	// Outdated are Lodge's files in the setup repo that this Lodge writes
-	// differently from the same choices, as paths in the setup repo:
-	// another release of Lodge wrote them. Apply writes them again.
+	// differently from the same choices, as paths in the setup repo. Apply
+	// checks for paths in the way before writing them again.
 	Outdated []string
 	// NotInSetup are the tools that an installer holds on this computer
 	// and that the setup does not have, in the order of their names: the

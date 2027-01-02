@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "setup repo",
+  "correction": "Check the paths a change will remove or overwrite against Git's ignored files before writing generated files or changing the worktree. A clean Git status does not mean an ignored file is safe to replace.",
+  "evidence": "First-release readiness review, deletion finding F2. A live follow-up reproduced the ignored-file loss in Apply, Sync and Undo; regressions cover them in real and dry-run calls.",
+  "promoted_to": "docs/specs/setup-repo.md"
+}

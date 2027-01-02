@@ -77,13 +77,13 @@ func render(choices Choices, cat catalog) map[string]string {
 	}
 
 	files := map[string]string{
-		choicesFile:                 string(choices.encode()),
-		srcLodgeDir + "/shell.bash": shell.String(),
-		srcLodgeDir + "/gitconfig":  gitConfig(choices, cat),
-		srcBrewfile:                 brewfile.String(),
-		srcMiseFile:                 mise.String(),
-		srcSessionFile:              session.String(),
-		srcScript:                   installScript,
+		choicesFile:    string(choices.encode()),
+		srcShellFile:   shell.String(),
+		srcGitFile:     gitConfig(choices, cat),
+		srcBrewfile:    brewfile.String(),
+		srcMiseFile:    mise.String(),
+		srcSessionFile: session.String(),
+		srcScript:      installScript,
 	}
 	// A tool's settings file is there exactly while the tool is in the
 	// setup: chezmoi removes what the repo's Lodge folder does not hold.
@@ -177,8 +177,11 @@ func shellSteps(choices Choices, cat catalog) []shellStep {
 	return append(steps, installerStep(choices, cat))
 }
 
-// srcBrewfile is the Brewfile's path in the source directory.
-const srcBrewfile = srcLodgeDir + "/Brewfile"
+const (
+	srcBrewfile  = srcLodgeDir + "/Brewfile"
+	srcShellFile = srcLodgeDir + "/shell.bash"
+	srcGitFile   = srcLodgeDir + "/gitconfig"
+)
 
 // homePath returns where chezmoi writes the generated file at src, a path
 // in the source directory, as a path relative to the home directory. The

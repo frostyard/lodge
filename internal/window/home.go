@@ -114,8 +114,8 @@ func differences(st *lodge.Status) []difference {
 		Title: "Your setup repo has changes that are not committed",
 		Note:  "Commit or revert them in your setup repo. Lodge makes no change until then."})
 	add(difference{ID: "outdated", Icon: "view-refresh", Items: items(st.Outdated),
-		Title:  "Another release of Lodge wrote these files of your setup repo, and this one writes them differently",
-		Note:   "Lodge writes them again from your choices, as one change.",
+		Title:  "These paths in your setup repo differ from what Lodge generates",
+		Note:   "Bring in line checks these paths before writing Lodge's files again.",
 		Action: applyLabel, Run: (*Main).Apply})
 	return out
 }
