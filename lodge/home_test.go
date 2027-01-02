@@ -45,9 +45,28 @@ func newHome(t *testing.T) *home {
 	if err := testhome.WriteStandIns(bin); err != nil {
 		t.Fatal(err)
 	}
-	h.env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LC_ALL=C", "LODGE_TEST_LOG=" + h.log}
+	h.env = []string{"PATH=" + bin + ":/usr/bin:/bin", "LC_ALL=C", "LODGE_TEST_LOG=" + h.log, gitConfigEnv(t, root)}
 	h.Client = h.client()
 	return h
+}
+
+// gitConfigEnv keeps background maintenance out of snapshots that include
+// Git's files. The system config override also reaches local receive-pack
+// and leaves the fixture's ~/.gitconfig available to lodge.
+func gitConfigEnv(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "test.gitconfig")
+	const config = `[maintenance]
+	auto = false
+[gc]
+	auto = 0
+[receive]
+	autogc = false
+`
+	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return "GIT_CONFIG_SYSTEM=" + path
 }
 
 // client returns a Client for the home with extra environment variables.
