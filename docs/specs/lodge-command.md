@@ -73,6 +73,9 @@ it compares shells, whether or not it finds a difference.
 print this document with `--json`, and so does `git` with a flag that names
 a setting. A key with no value is left out, except `dry_run`.
 
+The `apply --json` result has no field for inactive startup entries. Use
+[`status --json`](#the-status-document) to see them in `not_loaded`.
+
 | Key | Type | Holds |
 | --- | --- | --- |
 | `dry_run` | boolean | `true` when the command only checked and reported |
@@ -565,8 +568,8 @@ names five there, for the same reason, and rules 18 and 20 name one each.
 - `install` does not say when the other installer holds the tool already.
   `status` lists the second copy afterwards.
 - `add` and `status` print what removes a second copy; they do not run it.
-- `status` does not say that Homebrew or mise itself is missing from the
-  `PATH`: it lists each of that installer's tools as not installed, and
+- `status` does not say that Homebrew itself is missing from the `PATH`:
+  it lists each of the setup's Homebrew tools as not installed, and
   `apply` prints what the install script says about it.
 - A tool outside the catalog comes without a description and without
   settings. `install` does not take casks, formula names written with a tap
