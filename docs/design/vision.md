@@ -12,6 +12,7 @@ In this order:
 2. Snow Linux users who have never kept dotfiles and want a good terminal
    without learning chezmoi.
 3. Other people on Linux who use Homebrew.
+4. People who want to bring that setup to a Mac, once the command is supported there.
 
 Each of them wants their terminal, command-line tools and Git set up the way
 they like, and the same on every machine they use.
@@ -29,7 +30,8 @@ You should be able to rely on these:
   without asking.
 - See what is different on this computer, and decide what to keep.
 - See whether the newest change can be undone, and undo it when it can.
-- Set up a new machine from your repo, even without Lodge.
+- Set up a new machine from your repo, even without Lodge. Applying a full
+  setup on macOS this way is a goal, not a guarantee for today's repos.
 
 Lodge is opinionated. It requires chezmoi, it keeps one repo layout
 ([ADR-0004](../adr/0004-keep-the-setup-in-one-fixed-chezmoi-layout.md)), and
@@ -44,13 +46,18 @@ one entry for each tool. Lodge leaves out its system-changing scripts.
 settings and aliases, which installer owns each tool, checks for clashing keys
 and aliases, and moving the setup between machines.
 
+**Planned:** Zsh on Linux first, then the command on macOS. Whether the window
+comes to macOS is open. See
+[ADR-0025](../adr/0025-plan-zsh-and-the-macos-command.md) and
+[roadmap Phase 5](../plans/roadmap.md#phase-5--zsh-and-the-macos-command-large).
+
 **Left to other products:**
 
 - System settings and system updates: Snow Manager
   ([ChairLift](https://github.com/frostyard/chairlift)).
 - Desktop apps.
 - Secrets and encrypted files.
-- Windows and macOS. The repo Lodge writes still works there without Lodge.
+- Windows.
 
 **Agreed with the owner on 2026-12-31:** Lodge is a separate app from Snow
 Manager; it owns the whole chezmoi setup; Homebrew is the default installer

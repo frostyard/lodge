@@ -1,7 +1,8 @@
 # Plan: Roadmap
 
 This plan takes Lodge from an empty repository to a tool that sets up a fresh
-Snow install. It implements the [design overview](../design/overview.md) for
+Snow install, then adds Zsh and brings the command to macOS. It implements
+the [design overview](../design/overview.md) for
 the [product vision](../design/vision.md). Each phase ends with something
 that can be seen working. Sizes are relative.
 
@@ -232,9 +233,62 @@ The owner's old dotfiles (`bketelsen/dotfiles`, read at commit `1e745f4` on
 - **Done when:** someone on a fresh Snow install gets a working setup, and
   brings it to a second machine, without typing a `git` or `chezmoi` command.
 
+## Phase 5 — Zsh and the macOS command (large)
+
+**Planned, not built.** Start with Zsh on Linux, then bring the command to
+macOS, where Zsh is the default. Whether to bring the window to macOS is
+open. See the [vision](../design/vision.md#scope), the
+[design overview](../design/overview.md#the-rules-that-keep-it-simple) and
+[ADR-0025](../adr/0025-plan-zsh-and-the-macos-command.md).
+
+### Zsh first
+
+- Design how to add Zsh startup and generated files to new and existing
+  setups without losing the person's lines or breaking Bash. The current
+  [layout](../../lodge/render.go) loads only `shell.bash` from `~/.bashrc`;
+  test migration and sync with older Lodge releases that rewrite generated
+  files.
+- Add Zsh versions of the [catalog's shell lines](../../lodge/catalog/),
+  `mise activate` and the [`brew`/`mise` wrappers](../../lodge/files/installers.bash).
+  Check that the wrappers still preserve the function from `mise activate`
+  and pass through calls they don't stop.
+- Extend [`lodge check`](../../lodge/check.go) and the Shell and Git page.
+  Today the comparison reads two Bash sessions, including Readline bindings
+  and Bash prompt hooks. Add Zsh keymaps and hooks, and shell-specific
+  catalog keys. Exercise real Zsh startup, keys and prompt behavior in Linux
+  test sessions without dropping the Bash checks.
+- **Done when:** a new or existing setup loads its tools in Zsh on Linux,
+  the wrappers and clash checks work in a real Zsh session, and an existing
+  Bash setup still works.
+
+### macOS command
+
+- Make the command and [chezmoi install script](../../lodge/files/install.sh.tmpl)
+  agree on finding Homebrew (`/opt/homebrew/bin` on Apple Silicon,
+  `/usr/local/bin` on Intel). Today [command lookup](../../lodge/resolve.go)
+  and the script look for `brew` on `PATH`. Check setup and apply with a
+  login shell and a minimal `PATH`.
+- Decide whether to support macOS's stock Bash 3.2 or require a newer Bash
+  for Bash setups: the clash reader uses `BASH_ALIASES` and `bind -X`.
+  Keep the systemd `environment.d` file Linux-specific, decide what to
+  promise for apps launched outside the terminal on a Mac, and audit the
+  catalog and starter for tools unavailable on a supported Mac. The
+  [catalog](../../lodge/catalog.go) has no OS availability field and the
+  renderer writes every selected Homebrew tool into one Brewfile.
+- Add Darwin command archives to the [release builds](../../.goreleaser.yaml)
+  and check the generated cask for the chosen architectures. In Linux CI,
+  cross-build and test rendered files and installer lookup with stand-ins.
+  Use native macOS runners or a Mac for Homebrew and cask installation, real
+  startup and setup transfer. A Linux cross-build cannot verify those.
+- **Done when:** on the supported Macs, a person installs the command, brings
+  a setup from Linux, and can check and apply it in the default shell. Apply
+  the same setup with chezmoi alone on a Mac without Lodge and verify the
+  supported tools, shell lines and Git settings. The repo has a standalone
+  install script today; that is not proof the whole setup works on macOS.
+
 ## Later / ideas
 
-Zsh and Fish. Differences between machines, such as work and home. SSH hosts.
+Fish. Differences between machines, such as work and home. SSH hosts.
 tmux and Neovim settings. Fonts. Secrets. Taking over an existing chezmoi repo.
 
 ## Open questions
@@ -248,6 +302,24 @@ tmux and Neovim settings. Fonts. Secrets. Taking over an existing chezmoi repo.
 - **Are the command and the window one install or two?** Suggested: two,
   because the window needs GTK and the command does not. The owner decides,
   by Phase 3.
+- **Which shell and startup files does Lodge manage?** Decide how a person
+  selects or detects a shell, whether one setup loads in both shells, and
+  which login files, custom Zsh startup directories and keymaps to support.
+  Decide how an existing setup moves forward, and whether older Lodge versions
+  can keep sharing it or must be upgraded first.
+- **Which Macs and shells do we support?** Decide the minimum macOS version,
+  whether to ship for Intel as well as Apple Silicon, whether Bash 3.2 is
+  supported, and whether Lodge finds Homebrew outside `PATH` or documents a
+  required setup step.
+- **What varies by platform?** Decide what to do when a chosen or starter
+  tool is unavailable (skip and report, refuse, or offer a substitute), and
+  whether to support mise tools in apps launched outside a terminal on macOS.
+- **What is required for a Mac release?** Decide whether to sign and notarize
+  the command for macOS, how CI gets the real shell tools, which macOS runners
+  or Macs are available, and who checks setup transfer (including chezmoi
+  alone) and the cask before release.
+- **Does the window come to macOS?** If so, decide separately what to do about
+  the UI stack and packaging. It is not required for Phase 5.
 
 ## References
 
